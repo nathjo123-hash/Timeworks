@@ -196,6 +196,8 @@ func _cook(delta: float) -> void:
 	if _timer == 0.0 and _carry.is_empty():
 		if Village.take(manager.state, "raw_fish", 1) == 1:
 			_carry = {"raw_fish": 1}
+		elif Village.take(manager.state, "raw_meat", 1) == 1:
+			_carry = {"raw_meat": 1}
 		elif Village.take(manager.state, "wheat", 3) == 3:
 			_carry = {"wheat": 3}
 		else:
@@ -207,7 +209,7 @@ func _cook(delta: float) -> void:
 	if _timer < WORK_TIME["cook"]:
 		return
 	_timer = 0.0
-	var made := "cooked_fish" if _carry.has("raw_fish") else "flatbread"
+	var made := "cooked_fish" if _carry.has("raw_fish") else ("cooked_meat" if _carry.has("raw_meat") else "flatbread")
 	_carry.clear()
 	if _rng.randf() >= 0.1:
 		_add_carry(made, 1)

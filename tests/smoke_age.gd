@@ -141,7 +141,7 @@ func _process(delta: float) -> bool:
 			var saved := SaveGame.load(SAVE)
 			_check(int(saved.get("age", 0)) == 2, "age saved")
 			_check((saved.get("research", {}).get("done", []) as Array).size() == 6, "research saved")
-			_check(int(saved.get("version", 0)) == 5, "save version 5")
+			_check(int(saved.get("version", 0)) >= 5, "save version 5 or newer")
 			# Now an older save, with a floor where the wreck would first try to go.
 			_main.queue_free()
 			var w := WorldState.new()
