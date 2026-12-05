@@ -1,0 +1,90 @@
+class_name Ages
+extends RefCounted
+## The ages, the time machine part each one needs, and the age-up check.
+## The time machine wreck is a structure; its "parts" field maps part id -> steps finished.
+
+const AGES := [
+	{"name": "Stone Age", "part": "ember_core", "village": 30},
+	{"name": "Bronze Age", "part": "bronze_casing", "village": 50},
+	{"name": "Iron Age", "part": "iron_frame", "village": 100},
+	{"name": "Medieval Age", "part": "rune_lens", "village": 150},
+	{"name": "Renaissance", "part": "clockwork_regulator", "village": 200},
+	{"name": "Industrial Age", "part": "pressure_drive", "village": 300},
+	{"name": "Electric Age", "part": "dynamo_coil", "village": 400},
+	{"name": "Modern Age", "part": "navigation_computer", "village": 500},
+	{"name": "Space Age", "part": "quantum_drive", "village": 0},
+]
+
+const PARTS := {
+	"ember_core": {"name": "Ember Core", "steps": [
+		{"name": "Stone hearth", "needs": {"stone": 40, "log": 20}, "text": "A ring of stone to hold the heat."},
+		{"name": "Ember heart", "needs": {"ember_shard": 12, "flint": 20}, "text": "Ember shards packed around flint to wake the core."},
+		{"name": "Binding and feast", "needs": {"fiber": 30, "flatbread": 10}, "text": "Bind it tight, and feed the builders."},
+	]},
+}
+
+
+static func age_name(age: int) -> String:
+	return AGES[clampi(age, 1, AGES.size()) - 1]["name"]
+
+
+static func info(age: int) -> Dictionary:
+	return AGES[clampi(age, 1, AGES.size()) - 1]
+
+
+static func part_for(age: int) -> String:
+	return info(age)["part"]
+
+
+static func part_name(part: String) -> String:
+	return PARTS.get(part, {}).get("name", part.capitalize())
+
+
+static func steps(part: String) -> Array:
+	return PARTS.get(part, {}).get("steps", [])
+
+
+static func part_step(tm: Dictionary, part: String) -> int:
+	return int(tm.get("parts", {}).get(part, 0))
+
+
+static func part_complete(tm: Dictionary, part: String) -> bool:
+	var n := steps(part).size()
+	return n > 0 and part_step(tm, part) >= n
+
+
+## The items the next step needs, or {} when finished or unknown.
+static func step_needs(tm: Dictionary, part: String) -> Dictionary:
+	var st := steps(part)
+	var i := part_step(tm, part)
+	return st[i]["needs"] if i < st.size() else {}
+
+
+## "" when the next step can be handed in now, otherwise the reason.
+static func hand_in_problem(tm: Dictionary, part: String, inv: Inventory, state: WorldState, research: Research) -> String:
+	if steps(part).is_empty():
+		return "This part can't be built yet"
+	if not research.part_unlocked(part):
+		return "Research %s first" % Research.node(Research.unlocked_by("parts", part)).get("name", "it")
+	if part_complete(tm, part):
+		return "Already built"
+	if not Cost.have(step_needs(tm, part), inv, state):
+		return "You don't have everything yet (bag and village chests)"
+	return ""
+
+
+static func hand_in(tm: Dictionary, part: String, inv: Inventory, state: WorldState, research: Research) -> bool:
+	if hand_in_problem(tm, part, inv, state, research) != "":
+		return false
+	if not Cost.pay(step_needs(tm, part), inv, state):
+		return false
+	if not tm.has("parts") or not (tm["parts"] is Dictionary):
+		tm["parts"] = {}
+	tm["parts"][part] = part_step(tm, part) + 1
+	return true
+
+
+static func can_age_up(tm: Dictionary, villagers: int, age: int) -> bool:
+	if age >= AGES.size():
+		return false
+	return part_complete(tm, part_for(age)) and villagers >= int(info(age)["village"])
