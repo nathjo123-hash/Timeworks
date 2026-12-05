@@ -30,11 +30,15 @@ var guide := Guide.new()
 var age := 1
 var research_panel: ResearchPanel
 var machine_panel: TimeMachinePanel
+var creatures: CreatureManager
+var kills := 0
+var rng := RandomNumberGenerator.new()
 
 var _autosave := 0.0
 var _target_timer := 0.0
 var _target := {}
 var _progress := 0.0
+var _attack_cooldown := 0.0
 
 
 func _ready() -> void:
@@ -50,6 +54,7 @@ func _ready() -> void:
 	research.from_data(data.get("research", {}))
 	age = clampi(int(data.get("age", 1)), 1, Ages.AGES.size())
 	guide.from_data(data.get("guide", []))
+	kills = int(data.get("stats", {}).get("kills", 0))
 	_add_environment()
 	day_night.time = float(data.get("time", 0.3))
 	chunks = ChunkManager.new()
@@ -96,6 +101,13 @@ func _ready() -> void:
 	tribe.load_data(data.get("village", {}))
 	_place_wreck()
 	tribe.update_totem()
+	creatures = CreatureManager.new()
+	creatures.gen = gen
+	creatures.chunks = chunks
+	creatures.state = state
+	creatures.player = player
+	add_child(creatures)
+	creatures.player_hit.connect(_on_player_hit)
 	var saved_spawn = data.get("spawn")
 	if saved_spawn is Array and saved_spawn.size() == 3:
 		player.spawn_point = Vector3(float(saved_spawn[0]), float(saved_spawn[1]), float(saved_spawn[2]))
@@ -115,6 +127,10 @@ func _ready() -> void:
 	hud.bag.craft.connect(craft)
 	hud.build_pressed.connect(_toggle_build)
 	hud.build_bar_pressed.connect(_on_build_bar)
+	hud.attack_pressed.connect(attack)
+	hud.dodge_pressed.connect(func() -> void:
+		if not hud.blocked and player.dodge():
+			gatherer.stop())
 	build.message.connect(func(t: String) -> void: hud.toasts.show_text(t))
 	gatherer.used.connect(_use_structure)
 	tribe.message.connect(func(t: String) -> void: hud.toasts.show_text(t, Color(1.0, 0.9, 0.6)))
@@ -191,6 +207,7 @@ func _process(delta: float) -> void:
 		var ch: Chunk = chunks.get_chunk(parts[0])
 		if ch:
 			ch.set_hidden(parts[1], false)
+	_attack_cooldown = maxf(0.0, _attack_cooldown - delta)
 	_progress += delta
 	if _progress >= PROGRESS_EVERY:
 		_tick_progress(_progress)
@@ -220,9 +237,10 @@ func _physics_process(delta: float) -> void:
 	if v == Vector2.ZERO and not hud.blocked:
 		v = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 	player.move_input = v
+	player.blocking = hud.is_held("block") and not hud.blocked
 	player.frozen = not chunks.is_loaded(ChunkManager.chunk_coord(player.global_position))
 	if vitals.tick(delta):
-		_faint()
+		_die("You starved")
 	_autosave += delta
 	if _autosave >= AUTOSAVE_SECONDS:
 		save_game()
@@ -296,6 +314,17 @@ func _use_structure(s: Dictionary) -> void:
 			machine_panel.age = age
 			machine_panel.refresh()
 			hud.open_panel(machine_panel)
+		"grave":
+			var loot := Inventory.new()
+			loot.from_data(s.get("items", []))
+			loot.changed.connect(func() -> void:
+				s["items"] = loot.to_data()
+				if BuildMode._chest_empty(s):
+					structures.remove(s)
+					state.remove_structure(s)
+					hud.close_panel()
+					hud.toasts.show_text("You got everything back"))
+			hud.open_chest(inventory, loot)
 
 
 func near_campfire() -> bool:
@@ -355,13 +384,82 @@ func craft(recipe_id: String) -> void:
 		hud.toasts.show_text("Your bag is full")
 
 
-func _faint() -> void:
+## Swings your best weapon at the nearest creature in front of you.
+func attack() -> void:
+	if hud.blocked or build.active or player.blocking or _attack_cooldown > 0.0:
+		return
 	gatherer.stop()
+	var w := Combat.weapon(inventory)
+	_attack_cooldown = float(w["cooldown"])
+	player.swing()
+	var target := creatures.target_for(player.global_position, player.facing(), float(w["reach"]))
+	if target == null:
+		return
+	player.face_point(target.position)
+	var level := skills.level("combat")
+	if rng.randf() > Combat.hit_chance(level, int(target.info["level"])):
+		target.miss()
+		return
+	var dmg := Combat.damage_dealt(float(w["damage"]), level) * rng.randf_range(0.8, 1.1)
+	var xp := int(round(dmg * Combat.XP_PER_DAMAGE))
+	skills.add_xp("combat", xp)
+	if target.hurt(dmg, player.global_position):
+		_on_kill(target)
+
+
+func _on_kill(c: Creature) -> void:
+	creatures.on_killed(c)
+	kills += 1
+	var got := []
+	var lost := false
+	for id in c.info["drops"]:
+		var n: int = c.info["drops"][id]
+		var left := inventory.add(id, n)
+		if left > 0:
+			lost = true
+		if n - left > 0:
+			got.append("+%d %s" % [n - left, ItemDB.item_name(id)])
+	hud.toasts.show_text("%s down! %s" % [c.info["name"], ", ".join(got)], Color(1.0, 0.85, 0.4))
+	if lost:
+		hud.toasts.show_text("Your bag is full, some of it was left behind")
+	_check_guide()
+
+
+func _on_player_hit(amount: float, by: Creature) -> void:
+	if player.is_dodging():
+		return
+	var dmg := Combat.damage_taken(amount, Combat.armour(inventory), player.blocking)
+	vitals.health -= dmg
+	hud.hurt()
+	gatherer.stop()
+	if vitals.health <= 0.0:
+		_die("The %s got you" % by.info["name"].to_lower())
+
+
+## Everything you carry goes into a grave where you fell; you wake up at home.
+func _die(reason: String) -> void:
+	gatherer.stop()
+	if build.active:
+		_toggle_build()
+	hud.close_panel()
+	var had_items := false
+	for slot in inventory.slots:
+		if slot != null:
+			had_items = true
+	var where := player.global_position
+	if had_items:
+		var grave := state.add_structure("grave", Vector3(where.x, chunks.ground_height(where.x, where.z), where.z), 0.0)
+		grave["items"] = inventory.to_data()
+		inventory.from_data([])
+		structures.add(grave)
 	player.global_position = player.spawn_point
 	player.velocity = Vector3.ZERO
 	vitals.reset()
 	vitals.food = 40.0
-	hud.toasts.show_text("You fainted from hunger and woke up at home", Color(1.0, 0.5, 0.5))
+	hud.toasts.show_text(reason + ". You wake up at home.", Color(1.0, 0.5, 0.5))
+	if had_items:
+		hud.guide.say("Ouch. Everything you carried is in a grave where you fell. Look for the white light and tap the grave to get it back.")
+	save_game()
 
 
 func save_game() -> void:
@@ -381,6 +479,7 @@ func save_game() -> void:
 		"age": age,
 		"research": research.to_data(),
 		"guide": guide.to_data(),
+		"stats": {"kills": kills},
 	})
 
 
@@ -412,12 +511,22 @@ func _guide_facts() -> Dictionary:
 		"villagers": tribe.village.villagers.size(),
 		"fire_circle": _count_structures("fire_circle"),
 		"researched": research.done.size() + (1 if research.current != "" else 0),
+		"weapon": _count_items(["wooden_club", "flint_spear", "stone_club"]),
+		"kills": kills,
+		"armour": _count_items(["hide_hood", "hide_vest", "hide_leggings"]),
 		"ember_lore": 1 if research.is_done("ember_lore") else 0,
 		"ember_shards": Cost.count("ember_shard", inventory, state) + (3 if research.is_done("ember_core") or research.current == "ember_core" else 0),
 		"ember_core_research": 1 if research.is_done("ember_core") else 0,
 		"core_step": Ages.part_step(tm, "ember_core"),
 		"age": age,
 	}
+
+
+func _count_items(ids: Array) -> int:
+	var n := 0
+	for id in ids:
+		n += Cost.count(id, inventory, state)
+	return n
 
 
 func _count_structures(type: String) -> int:
