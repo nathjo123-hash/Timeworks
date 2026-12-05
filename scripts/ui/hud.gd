@@ -6,6 +6,7 @@ extends CanvasLayer
 signal jump_pressed
 signal camera_pressed
 signal looked(delta: Vector2)
+signal menu_pressed
 
 const LAYOUT_PATH := "user://controls.cfg"
 const MIN_SIZE := 64.0
@@ -15,11 +16,15 @@ const MARGIN := 60.0
 var stick: TouchStick
 var look_pad: LookPad
 var editing := false
+## While true (a menu is open) touches go to the menu's buttons, not the game controls.
+var blocked := false
+var menu: MenuPanel
 
 var _root: Control
 var _buttons := {}          # name -> TouchButton
 var _editable := {}         # name -> Control
 var _edit_button: TouchButton
+var _menu_button: TouchButton
 var _fps: Label
 var _held := {}             # touch index -> TouchButton
 var _edit_drag := {}        # touch index -> {name, resize, start, rect}
@@ -45,6 +50,14 @@ func _ready() -> void:
 	_edit_button.label = "Edit"
 	_edit_button.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_edit_button)
+	_menu_button = TouchButton.new()
+	_menu_button.label = "Menu"
+	_menu_button.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_menu_button)
+	menu = MenuPanel.new()
+	menu.visible = false
+	add_child(menu)
+	menu.closed.connect(close_menu)
 	_fps = Label.new()
 	_fps.position = Vector2(24, 16)
 	_fps.add_theme_font_size_override("font_size", 28)
@@ -86,6 +99,10 @@ func _layout() -> void:
 		_place(_editable[name], TouchLayout.clamp_rect(rects[name], screen))
 	_place(look_pad, Rect2(screen.x * 0.5, 0, screen.x * 0.5, screen.y))
 	_place(_edit_button, Rect2(screen.x - MARGIN - 96, 24, 96, 96))
+	_place(_menu_button, Rect2(screen.x - MARGIN - 216, 24, 96, 96))
+	if menu:
+		menu.reset_size()
+		menu.position = (screen - menu.size) * 0.5
 
 
 func _place(c: Control, r: Rect2) -> void:
@@ -110,7 +127,28 @@ func _input(event: InputEvent) -> void:
 		_on_drag(event.index, event.position)
 
 
+func open_menu() -> void:
+	blocked = true
+	stick.release_all()
+	look_pad.release_all()
+	menu.reset()
+	menu.visible = true
+	menu.reset_size()
+	menu.position = (screen_size() - menu.size) * 0.5
+
+
+func close_menu() -> void:
+	menu.visible = false
+	blocked = false
+
+
 func _on_press(index: int, pos: Vector2) -> void:
+	if blocked:
+		return
+	if _menu_button.get_global_rect().has_point(pos) and not editing:
+		open_menu()
+		menu_pressed.emit()
+		return
 	if _edit_button.get_global_rect().has_point(pos):
 		_set_editing(not editing)
 		return
@@ -136,6 +174,8 @@ func _on_press(index: int, pos: Vector2) -> void:
 
 
 func _on_drag(index: int, pos: Vector2) -> void:
+	if blocked:
+		return
 	if _edit_drag.has(index):
 		var d: Dictionary = _edit_drag[index]
 		var r: Rect2 = d["rect"]
