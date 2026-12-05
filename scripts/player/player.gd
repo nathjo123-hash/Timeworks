@@ -22,13 +22,15 @@ var frozen := false
 var water_level := 0.0
 ## While true (Block held) you move at half speed and take far less damage.
 var blocking := false
+## While true (gathering or cooking) the body does a working animation.
+var working := false
 
 var _dodge_time := 0.0
 var _dodge_cooldown := 0.0
 var _dodge_dir := Vector3.ZERO
 
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
-var _model: Node3D
+var _model: Humanoid
 
 
 static func move_direction(input: Vector2, yaw: float) -> Vector3:
@@ -47,7 +49,7 @@ func _ready() -> void:
 	shape.shape = capsule
 	shape.position.y = 0.9
 	add_child(shape)
-	_model = _build_model()
+	_model = Humanoid.new()
 	add_child(_model)
 
 
@@ -73,11 +75,17 @@ func facing() -> Vector3:
 	return Vector3(0, 0, -1).rotated(Vector3.UP, _model.rotation.y)
 
 
-## A quick lunge forward for an attack.
+## The attack swing.
 func swing() -> void:
-	var tw := create_tween()
-	tw.tween_property(_model, "rotation:x", -0.35, 0.08)
-	tw.tween_property(_model, "rotation:x", 0.0, 0.15)
+	_model.swing()
+
+
+func _process(delta: float) -> void:
+	_model.blocking = blocking
+	_model.working = working
+	_model.roll = 1.0 - _dodge_time / DODGE_TIME if _dodge_time > 0.0 else 0.0
+	var swimming := is_swimming()
+	_model.animate(delta, Vector2(velocity.x, velocity.z).length(), not frozen and not swimming and not is_on_floor(), swimming)
 
 
 func jump() -> void:
@@ -103,9 +111,6 @@ func _physics_process(delta: float) -> void:
 		_dodge_time -= delta
 		velocity.x = _dodge_dir.x * DODGE_SPEED
 		velocity.z = _dodge_dir.z * DODGE_SPEED
-		_model.rotation.x = -TAU * (1.0 - _dodge_time / DODGE_TIME)
-		if _dodge_time <= 0.0:
-			_model.rotation.x = 0.0
 	move_and_slide()
 	if face_movement and dir.length() > 0.05:
 		var target := atan2(-dir.x, -dir.z)
@@ -133,28 +138,6 @@ func is_swimming() -> bool:
 func set_body_visible(v: bool) -> void:
 	_model.visible = v
 
-
-func _build_model() -> Node3D:
-	var root := Node3D.new()
-	root.name = "Model"
-	var body := MeshInstance3D.new()
-	var capsule := CapsuleMesh.new()
-	capsule.radius = 0.4
-	capsule.height = 1.8
-	capsule.radial_segments = 8
-	capsule.rings = 2
-	body.mesh = capsule
-	body.position.y = 0.9
-	body.material_override = _flat(Color(0.78, 0.52, 0.32))
-	root.add_child(body)
-	var pack := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = Vector3(0.5, 0.6, 0.25)
-	pack.mesh = box
-	pack.position = Vector3(0, 1.1, 0.42)
-	pack.material_override = _flat(Color(0.35, 0.6, 0.75))
-	root.add_child(pack)
-	return root
 
 
 static func _flat(c: Color) -> StandardMaterial3D:
