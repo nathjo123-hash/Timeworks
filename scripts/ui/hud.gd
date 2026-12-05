@@ -9,6 +9,8 @@ signal looked(delta: Vector2)
 signal menu_pressed
 signal action_pressed
 signal hotbar_pressed(slot: int)
+signal build_pressed
+signal build_bar_pressed(action: String)
 
 const LAYOUT_PATH := "user://controls.cfg"
 const MIN_SIZE := 64.0
@@ -24,6 +26,9 @@ var menu: MenuPanel
 var bag: BagPanel
 var hotbar: Hotbar
 var toasts: Toasts
+var build_bar: BuildBar
+var chest_panel: ChestPanel
+var building := false
 ## Set these before adding the HUD to the tree.
 var inventory: Inventory
 var skills: Skills
@@ -36,6 +41,8 @@ var _editable := {}         # name -> Control
 var _edit_button: TouchButton
 var _menu_button: TouchButton
 var _bag_button: TouchButton
+var _build_button: TouchButton
+var _open_panel: Control
 var _vitals_bar: VitalsBar
 var _fps: Label
 var _held := {}             # touch index -> TouchButton
@@ -73,6 +80,14 @@ func _ready() -> void:
 	_bag_button.label = "Bag"
 	_bag_button.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_bag_button)
+	_build_button = TouchButton.new()
+	_build_button.label = "Build"
+	_build_button.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_build_button)
+	build_bar = BuildBar.new()
+	build_bar.inventory = inventory
+	build_bar.visible = false
+	_root.add_child(build_bar)
 	_edit_button = TouchButton.new()
 	_edit_button.label = "Edit"
 	_edit_button.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -92,6 +107,10 @@ func _ready() -> void:
 	bag.visible = false
 	add_child(bag)
 	bag.closed.connect(close_bag)
+	chest_panel = ChestPanel.new()
+	chest_panel.visible = false
+	add_child(chest_panel)
+	chest_panel.closed.connect(close_panel)
 	_fps = Label.new()
 	_fps.position = Vector2(24, 92)
 	_fps.add_theme_font_size_override("font_size", 28)
@@ -136,10 +155,12 @@ func _layout() -> void:
 	_place(_edit_button, Rect2(screen.x - MARGIN - 96, 24, 96, 96))
 	_place(_menu_button, Rect2(screen.x - MARGIN - 216, 24, 96, 96))
 	_place(_bag_button, Rect2(screen.x - MARGIN - 336, 24, 96, 96))
+	_place(_build_button, Rect2(screen.x - MARGIN - 456, 24, 96, 96))
 	hotbar.position = Vector2((screen.x - hotbar.size.x) * 0.5, screen.y - hotbar.size.y - 24)
+	build_bar.position = Vector2((screen.x - build_bar.size.x) * 0.5, screen.y - build_bar.size.y - 24)
 	toasts.position = Vector2(screen.x * 0.25, 130)
 	toasts.size = Vector2(screen.x * 0.5, 320)
-	for p in [menu, bag]:
+	for p in [menu, bag, chest_panel]:
 		if p:
 			p.reset_size()
 			p.position = (screen - p.size) * 0.5
@@ -197,6 +218,42 @@ func close_bag() -> void:
 	blocked = false
 
 
+func open_chest(bag_inv: Inventory, chest_inv: Inventory) -> void:
+	chest_panel.open(bag_inv, chest_inv)
+	open_panel(chest_panel)
+
+
+## Shows a full-screen panel; game controls ignore touches until it closes.
+func open_panel(p: Control) -> void:
+	blocked = true
+	stick.release_all()
+	look_pad.release_all()
+	_open_panel = p
+	p.visible = true
+	_center(p)
+	get_tree().process_frame.connect(_center.bind(p), CONNECT_ONE_SHOT)
+
+
+func _center(p: Control) -> void:
+	p.reset_size()
+	p.position = ((screen_size() - p.size) * 0.5).max(Vector2.ZERO)
+
+
+func close_panel() -> void:
+	if _open_panel:
+		_open_panel.visible = false
+	_open_panel = null
+	blocked = false
+
+
+func set_building(v: bool) -> void:
+	building = v
+	build_bar.visible = v
+	hotbar.visible = not v
+	_build_button.set_label("Done" if v else "Build", true)
+	build_bar.queue_redraw()
+
+
 func set_action(text: String, is_enabled: bool) -> void:
 	_buttons["action"].set_label(text, is_enabled)
 
@@ -211,6 +268,9 @@ func _on_press(index: int, pos: Vector2) -> void:
 	if _bag_button.get_global_rect().has_point(pos) and not editing:
 		open_bag()
 		return
+	if _build_button.get_global_rect().has_point(pos) and not editing:
+		build_pressed.emit()
+		return
 	if _edit_button.get_global_rect().has_point(pos):
 		_set_editing(not editing)
 		return
@@ -223,7 +283,11 @@ func _on_press(index: int, pos: Vector2) -> void:
 				_edit_drag[index] = {"name": name, "resize": resize, "start": pos, "rect": r}
 				return
 		return
-	var slot := hotbar.slot_at(pos)
+	var act := build_bar.action_at(pos)
+	if act != "":
+		build_bar_pressed.emit(act)
+		return
+	var slot := hotbar.slot_at(pos) if hotbar.visible else -1
 	if slot >= 0:
 		hotbar_pressed.emit(slot)
 		return
