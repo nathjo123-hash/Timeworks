@@ -238,6 +238,7 @@ func _physics_process(delta: float) -> void:
 		v = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 	player.move_input = v
 	player.blocking = hud.is_held("block") and not hud.blocked
+	player.working = gatherer.busy
 	player.frozen = not chunks.is_loaded(ChunkManager.chunk_coord(player.global_position))
 	if vitals.tick(delta):
 		_die("You starved")
