@@ -12,8 +12,15 @@ const ALL := [
 	{"id": "stone_axe", "out": "stone_axe", "count": 1, "needs": {"stick": 1, "stone": 3, "flint": 1, "fiber": 2}},
 	{"id": "stone_pick", "out": "stone_pick", "count": 1, "needs": {"stick": 1, "stone": 4, "fiber": 2}},
 	{"id": "fishing_net", "out": "fishing_net", "count": 1, "needs": {"fiber": 12, "stick": 2}},
+	{"id": "wooden_club", "out": "wooden_club", "count": 1, "needs": {"log": 2}},
+	{"id": "flint_spear", "out": "flint_spear", "count": 1, "needs": {"stick": 2, "flint": 3, "fiber": 2}},
+	{"id": "stone_club", "out": "stone_club", "count": 1, "needs": {"log": 1, "stone": 4, "fiber": 2}},
+	{"id": "hide_hood", "out": "hide_hood", "count": 1, "needs": {"hide": 3, "fiber": 4}},
+	{"id": "hide_vest", "out": "hide_vest", "count": 1, "needs": {"hide": 6, "fiber": 6}},
+	{"id": "hide_leggings", "out": "hide_leggings", "count": 1, "needs": {"hide": 4, "fiber": 4}},
 	{"id": "farm_plot", "out": "farm_plot", "count": 1, "needs": {"stick": 4}, "tool": "hoe"},
 	{"id": "cooked_fish", "out": "cooked_fish", "count": 1, "needs": {"raw_fish": 1}, "station": "campfire", "skill": "cooking", "level": 1, "xp": 30},
+	{"id": "cooked_meat", "out": "cooked_meat", "count": 1, "needs": {"raw_meat": 1}, "station": "campfire", "skill": "cooking", "level": 1, "xp": 35},
 	{"id": "flatbread", "out": "flatbread", "count": 1, "needs": {"wheat": 3}, "station": "campfire", "skill": "cooking", "level": 5, "xp": 50},
 ]
 

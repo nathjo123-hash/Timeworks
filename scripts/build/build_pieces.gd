@@ -30,6 +30,7 @@ const OTHER_FOOTPRINTS := {
 	"campfire": {"layer": "object", "size": Vector3(1.4, 0.6, 1.4)},
 	"farm_plot": {"layer": "floor", "size": Vector3(2, 0.2, 2)},
 	"time_machine": {"layer": "object", "size": Vector3(4.5, 3, 4.5)},
+	"grave": {"layer": "object", "size": Vector3(1.0, 0.5, 1.8)},
 }
 
 const ORDER := ["foundation", "stone_floor", "wall", "stone_wall", "doorway", "roof", "fence", "chest", "reed_basket", "bed", "totem", "fire_circle"]
