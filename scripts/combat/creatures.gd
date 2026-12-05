@@ -1,0 +1,38 @@
+class_name Creatures
+extends RefCounted
+## Every creature type. temper: "flee" runs from you, "defend" fights back when hit,
+## "hostile" attacks anyone who comes close to its home.
+
+const TYPES := {
+	"deer": {"name": "Deer", "temper": "flee", "hp": 20, "hit": 0, "level": 1, "speed": 4.8,
+		"drops": {"raw_meat": 2, "hide": 2}, "colour": Color(0.62, 0.42, 0.24), "size": 1.0},
+	"boar": {"name": "Boar", "temper": "defend", "hp": 30, "hit": 5, "level": 3, "speed": 4.2,
+		"drops": {"raw_meat": 3, "hide": 1}, "colour": Color(0.35, 0.26, 0.2), "size": 0.85},
+	"dire_wolf": {"name": "Dire wolf", "temper": "hostile", "hp": 35, "hit": 6, "level": 6, "speed": 5.2,
+		"drops": {"raw_meat": 1, "hide": 2}, "colour": Color(0.42, 0.42, 0.45), "size": 1.0},
+	"rift_raptor": {"name": "Rift raptor", "temper": "hostile", "hp": 50, "hit": 9, "level": 12, "speed": 6.0,
+		"drops": {"raw_meat": 2, "ember_shard": 1}, "colour": Color(0.35, 0.55, 0.3), "size": 1.0},
+	"sabre_tooth": {"name": "Sabre-tooth", "temper": "hostile", "hp": 60, "hit": 10, "level": 14, "speed": 5.6,
+		"drops": {"raw_meat": 2, "hide": 3}, "colour": Color(0.8, 0.6, 0.3), "size": 1.2},
+	"cave_bear": {"name": "Cave bear", "temper": "hostile", "hp": 90, "hit": 14, "level": 20, "speed": 4.3,
+		"drops": {"raw_meat": 4, "hide": 4}, "colour": Color(0.3, 0.2, 0.14), "size": 1.5},
+}
+## Which hostile guards each danger ring.
+const RING_GUARDIANS := {1: "dire_wolf", 2: "sabre_tooth", 3: "cave_bear"}
+
+const AGGRO := 10.0          # hostiles notice you this close
+const LEASH := 18.0          # and give up this far from home
+const WANDER := 6.0
+const FLEE_RANGE := 7.0
+const ATTACK_RANGE := 1.9
+const WINDUP := 0.6          # the creature rears up this long before the hit lands
+const ATTACK_COOLDOWN := 1.4
+const RESPAWN := 300.0
+
+
+static func info(type: String) -> Dictionary:
+	return TYPES.get(type, {})
+
+
+static func is_hostile(type: String) -> bool:
+	return info(type).get("temper", "") == "hostile"

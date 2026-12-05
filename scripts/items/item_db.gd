@@ -26,6 +26,15 @@ const ITEMS := {
 	"stone_pick": {"name": "Stone pick", "colour": Color(0.62, 0.6, 0.56), "stack": 1, "tool": "pick", "power": 0.1},
 	"fishing_net": {"name": "Fishing net", "colour": Color(0.75, 0.7, 0.5), "stack": 1, "tool": "spear", "power": 0.1},
 	"ember_shard": {"name": "Ember shard", "colour": Color(1.0, 0.45, 0.1)},
+	"raw_meat": {"name": "Raw meat", "colour": Color(0.75, 0.3, 0.3)},
+	"cooked_meat": {"name": "Cooked meat", "colour": Color(0.6, 0.35, 0.2), "food": 30, "heal": 15},
+	"hide": {"name": "Hide", "colour": Color(0.6, 0.45, 0.3)},
+	"wooden_club": {"name": "Wooden club", "colour": Color(0.5, 0.33, 0.18), "stack": 1, "weapon": {"damage": 7, "reach": 2.0, "cooldown": 0.8}},
+	"flint_spear": {"name": "Flint spear", "colour": Color(0.45, 0.42, 0.4), "stack": 1, "weapon": {"damage": 6, "reach": 2.8, "cooldown": 0.7}},
+	"stone_club": {"name": "Stone club", "colour": Color(0.55, 0.55, 0.57), "stack": 1, "weapon": {"damage": 11, "reach": 2.1, "cooldown": 0.9}},
+	"hide_hood": {"name": "Hide hood", "colour": Color(0.62, 0.47, 0.3), "stack": 1, "armour": 3, "slot": "head"},
+	"hide_vest": {"name": "Hide vest", "colour": Color(0.6, 0.45, 0.28), "stack": 1, "armour": 6, "slot": "body"},
+	"hide_leggings": {"name": "Hide leggings", "colour": Color(0.55, 0.42, 0.26), "stack": 1, "armour": 4, "slot": "legs"},
 }
 
 const DEFAULT_STACK := 50

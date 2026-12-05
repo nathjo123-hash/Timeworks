@@ -142,6 +142,26 @@ func _add(s: Dictionary) -> void:
 			_collider(root, Vector3(0.9, 0.9, 0.9), Vector3(0, 0.45, 0))
 		"time_machine":
 			_wreck(root, s)
+		"grave":
+			_block(root, Vector3(1.0, 0.35, 1.8), Vector3(0, 0.15, 0), DIRT, false)
+			_block(root, Vector3(0.12, 1.1, 0.12), Vector3(0, 0.75, -0.7), STICK, false)
+			_block(root, Vector3(0.6, 0.12, 0.12), Vector3(0, 1.0, -0.7), STICK, false)
+			var gbeam := MeshInstance3D.new()
+			gbeam.mesh = _cylinder(0.12, 30.0)
+			var gm := StandardMaterial3D.new()
+			gm.albedo_color = Color(1, 1, 1, 0.3)
+			gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			gm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			gbeam.material_override = gm
+			gbeam.position.y = 15.0
+			gbeam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(gbeam)
+			var glight := OmniLight3D.new()
+			glight.light_energy = 0.8
+			glight.omni_range = 5.0
+			glight.position.y = 1.5
+			root.add_child(glight)
 		"campfire":
 			for k in 7:
 				var a := k * TAU / 7.0

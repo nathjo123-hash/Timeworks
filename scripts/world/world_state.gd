@@ -10,6 +10,7 @@ const CLEARED := 1.0e9
 var clock := 0.0
 var depleted := {}          # "cx:cz:id" -> clock time it regrows
 var structures: Array = []  # {type, pos: [x,y,z], rot, crop, planted}
+var slain := {}             # "cx:cz:creature id" -> clock time it comes back
 
 
 static func key(c: Vector2i, id: int) -> String:
@@ -30,9 +31,20 @@ func is_depleted(c: Vector2i, id: int) -> bool:
 	return depleted.has(key(c, id))
 
 
+func slay(c: Vector2i, creature_id: int, seconds: float) -> void:
+	slain[key(c, creature_id)] = clock + seconds
+
+
+func is_slain(c: Vector2i, creature_id: int) -> bool:
+	return slain.has(key(c, creature_id))
+
+
 ## Advances the clock. Returns the keys of props that just regrew.
 func tick(delta: float) -> Array:
 	clock += delta
+	for k in slain.keys():
+		if slain[k] <= clock:
+			slain.erase(k)
 	var back := []
 	for k in depleted:
 		if depleted[k] <= clock:
@@ -70,7 +82,7 @@ func crop_progress(s: Dictionary) -> float:
 
 
 func to_data() -> Dictionary:
-	return {"clock": clock, "depleted": depleted.duplicate(), "structures": structures.duplicate(true)}
+	return {"clock": clock, "depleted": depleted.duplicate(), "structures": structures.duplicate(true), "slain": slain.duplicate()}
 
 
 func from_data(d: Dictionary) -> void:
@@ -80,15 +92,29 @@ func from_data(d: Dictionary) -> void:
 	if dep is Dictionary:
 		for k in dep:
 			depleted[str(k)] = float(dep[k])
+	slain.clear()
+	var sl = d.get("slain", {})
+	if sl is Dictionary:
+		for k in sl:
+			slain[str(k)] = float(sl[k])
 	structures.clear()
 	var st = d.get("structures", [])
 	if st is Array:
 		for s in st:
 			if s is Dictionary and s.has("type") and s.get("pos") is Array and s["pos"].size() == 3:
-				var copy := {
-					"type": str(s["type"]), "pos": [float(s["pos"][0]), float(s["pos"][1]), float(s["pos"][2])],
-					"rot": float(s.get("rot", 0.0)), "crop": str(s.get("crop", "")), "planted": float(s.get("planted", 0.0)),
-				}
-				if s.get("items") is Array:
-					copy["items"] = s["items"]
+				# Keep every field (chest items, time machine parts, totem tier...), tidying the common ones.
+				var copy: Dictionary = s.duplicate(true)
+				copy["type"] = str(s["type"])
+				copy["pos"] = [float(s["pos"][0]), float(s["pos"][1]), float(s["pos"][2])]
+				copy["rot"] = float(s.get("rot", 0.0))
+				copy["crop"] = str(s.get("crop", ""))
+				copy["planted"] = float(s.get("planted", 0.0))
+				if copy.has("items") and not (copy["items"] is Array):
+					copy.erase("items")
+				if copy.has("parts"):
+					var parts := {}
+					if copy["parts"] is Dictionary:
+						for k in copy["parts"]:
+							parts[str(k)] = int(copy["parts"][k])
+					copy["parts"] = parts
 				structures.append(copy)

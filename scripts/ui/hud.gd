@@ -12,6 +12,8 @@ signal hotbar_pressed(slot: int)
 signal build_pressed
 signal build_bar_pressed(action: String)
 signal guide_pressed
+signal attack_pressed
+signal dodge_pressed
 
 const LAYOUT_PATH := "user://controls.cfg"
 const MIN_SIZE := 64.0
@@ -32,6 +34,7 @@ var chest_panel: ChestPanel
 var guide: GuideBubble
 var age_overlay: AgeUpOverlay
 var building := false
+var _hurt: ColorRect
 ## Set these before adding the HUD to the tree.
 var inventory: Inventory
 var skills: Skills
@@ -71,6 +74,9 @@ func _ready() -> void:
 	_add_button("camera", "Cam", func() -> void: camera_pressed.emit())
 	_add_button("action", "Use", func() -> void: action_pressed.emit())
 	_buttons["action"].enabled = false
+	_add_button("attack", "Attack", func() -> void: attack_pressed.emit())
+	_add_button("dodge", "Dodge", func() -> void: dodge_pressed.emit())
+	_add_button("block", "Block", func() -> void: pass)
 	hotbar = Hotbar.new()
 	hotbar.inventory = inventory
 	_root.add_child(hotbar)
@@ -126,6 +132,11 @@ func _ready() -> void:
 	guide = GuideBubble.new()
 	guide.position = Vector2(24, 140)
 	_root.add_child(guide)
+	_hurt = ColorRect.new()
+	_hurt.color = Color(0.8, 0.05, 0.0, 0.0)
+	_hurt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hurt.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(_hurt)
 	age_overlay = AgeUpOverlay.new()
 	add_child(age_overlay)
 	get_viewport().size_changed.connect(_layout)
@@ -152,6 +163,9 @@ func default_rects(screen: Vector2) -> Dictionary:
 		"jump": Rect2(screen.x - MARGIN - 170, screen.y - MARGIN - 170, 170, 170),
 		"camera": Rect2(screen.x - MARGIN - 330, screen.y - MARGIN - 120, 120, 120),
 		"action": Rect2(screen.x - MARGIN - 170, screen.y - MARGIN - 380, 170, 170),
+		"attack": Rect2(screen.x - MARGIN - 400, screen.y - MARGIN - 330, 150, 150),
+		"dodge": Rect2(screen.x - MARGIN - 540, screen.y - MARGIN - 200, 110, 110),
+		"block": Rect2(screen.x - MARGIN - 560, screen.y - MARGIN - 350, 110, 110),
 	}
 
 
@@ -265,6 +279,19 @@ func set_building(v: bool) -> void:
 	hotbar.visible = not v
 	_build_button.set_label("Done" if v else "Build", true)
 	build_bar.queue_redraw()
+
+
+## True while a finger is holding that button (used for Block).
+func is_held(name: String) -> bool:
+	return _buttons.has(name) and _buttons[name].held
+
+
+## Red flash when you get hurt.
+func hurt() -> void:
+	_hurt.size = screen_size()
+	_hurt.color.a = 0.45
+	var tw := create_tween()
+	tw.tween_property(_hurt, "color:a", 0.0, 0.5)
 
 
 func set_action(text: String, is_enabled: bool) -> void:

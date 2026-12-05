@@ -61,6 +61,51 @@ func test_ember_rocks_far_from_spawn_and_last() -> void:
 					found += 1
 					var pos: Vector3 = p["pos"]
 					assert_true(Vector2(pos.x, pos.z).length() >= WorldGen.EMBER_MIN_DIST, "ember rock near spawn")
-				else:
+				elif p["type"] != "rift":
 					assert_true(not seen_ember, "ember rocks come after the normal props")
 	assert_true(found > 10, "ember rocks found: %d" % found)
+
+
+func test_rifts_far_out_and_appended_last() -> void:
+	var g := WorldGen.new(5)
+	var found := 0
+	for rx in range(-3, 3):
+		for rz in range(-3, 3):
+			var r := g.rift_in_region(rx, rz, 32.0)
+			if r.is_empty():
+				continue
+			found += 1
+			var c: Vector2i = r["chunk"]
+			var pos: Vector3 = r["pos"]
+			assert_true(Vector2(pos.x, pos.z).length() >= WorldGen.RIFT_MIN_DIST, "rift too close to spawn")
+			var props := g.props_for_chunk(c.x, c.y, 32.0)
+			assert_eq(props.back()["type"], "rift", "the rift is the last prop")
+			var mobs := g.creatures_for_chunk(c.x, c.y, 32.0)
+			assert_true(mobs.any(func(m: Dictionary) -> bool: return m["type"] == "rift_raptor"), "raptors guard the rift")
+	assert_true(found >= 3, "rifts found: %d" % found)
+
+
+func test_creatures_safe_near_spawn() -> void:
+	var g := WorldGen.new(5)
+	var animals := 0
+	for i in range(-3, 3):
+		for j in range(-3, 3):
+			for m in g.creatures_for_chunk(i, j, 32.0):
+				assert_true(not Creatures.is_hostile(m["type"]), "hostile %s near spawn" % m["type"])
+				animals += 1
+	assert_true(animals > 3, "some animals near spawn (%d)" % animals)
+	var a := g.creatures_for_chunk(9, -7, 32.0)
+	assert_eq(a, g.creatures_for_chunk(9, -7, 32.0), "deterministic")
+
+
+func test_guardians_in_rings() -> void:
+	var g := WorldGen.new(8)
+	var seen := {}
+	for i in range(-30, 30, 3):
+		for j in range(-30, 30, 3):
+			for m in g.creatures_for_chunk(i, j, 32.0):
+				if m["type"] != "rift_raptor" and Creatures.is_hostile(m["type"]):
+					var ring := Combat.ring(m["home"])
+					assert_true(ring > 0, "guardian in the safe ring")
+					seen[m["type"]] = true
+	assert_true(seen.has("dire_wolf") and seen.has("sabre_tooth") and seen.has("cave_bear"), "all guardians appear: %s" % str(seen.keys()))
