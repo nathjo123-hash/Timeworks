@@ -1,0 +1,186 @@
+class_name Hud
+extends CanvasLayer
+## Landscape touch controls. Routes every finger itself so moving, looking and buttons work together.
+## Edit mode lets the player drag any control by its middle and resize it from its corner.
+
+signal jump_pressed
+signal camera_pressed
+signal looked(delta: Vector2)
+
+const LAYOUT_PATH := "user://controls.cfg"
+const MIN_SIZE := 64.0
+const RESIZE_GRAB := 56.0
+const MARGIN := 60.0
+
+var stick: TouchStick
+var look_pad: LookPad
+var editing := false
+
+var _root: Control
+var _buttons := {}          # name -> TouchButton
+var _editable := {}         # name -> Control
+var _edit_button: TouchButton
+var _fps: Label
+var _held := {}             # touch index -> TouchButton
+var _edit_drag := {}        # touch index -> {name, resize, start, rect}
+
+
+func _ready() -> void:
+	_root = Control.new()
+	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_root)
+	look_pad = LookPad.new()
+	look_pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	look_pad.looked.connect(func(d: Vector2) -> void: looked.emit(d))
+	_root.add_child(look_pad)
+	stick = TouchStick.new()
+	stick.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(stick)
+	_editable["stick"] = stick
+	_add_button("jump", "Jump", func() -> void: jump_pressed.emit())
+	_add_button("camera", "Cam", func() -> void: camera_pressed.emit())
+	_edit_button = TouchButton.new()
+	_edit_button.label = "Edit"
+	_edit_button.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_edit_button)
+	_fps = Label.new()
+	_fps.position = Vector2(24, 16)
+	_fps.add_theme_font_size_override("font_size", 28)
+	_root.add_child(_fps)
+	get_viewport().size_changed.connect(_layout)
+	_layout()
+
+
+func _add_button(name: String, text: String, action: Callable) -> void:
+	var b := TouchButton.new()
+	b.label = text
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.pressed.connect(action)
+	_root.add_child(b)
+	_buttons[name] = b
+	_editable[name] = b
+
+
+func screen_size() -> Vector2:
+	return get_viewport().get_visible_rect().size
+
+
+func default_rects(screen: Vector2) -> Dictionary:
+	return {
+		"stick": Rect2(MARGIN, screen.y - MARGIN - 320, 320, 320),
+		"jump": Rect2(screen.x - MARGIN - 170, screen.y - MARGIN - 170, 170, 170),
+		"camera": Rect2(screen.x - MARGIN - 330, screen.y - MARGIN - 120, 120, 120),
+	}
+
+
+func _layout() -> void:
+	var screen := screen_size()
+	var rects := default_rects(screen)
+	rects.merge(TouchLayout.load_layout(LAYOUT_PATH), true)
+	for name in _editable:
+		_place(_editable[name], TouchLayout.clamp_rect(rects[name], screen))
+	_place(look_pad, Rect2(screen.x * 0.5, 0, screen.x * 0.5, screen.y))
+	_place(_edit_button, Rect2(screen.x - MARGIN - 96, 24, 96, 96))
+
+
+func _place(c: Control, r: Rect2) -> void:
+	c.position = r.position
+	c.size = r.size
+	c.queue_redraw()
+
+
+func _process(_delta: float) -> void:
+	_fps.text = "%d fps" % Engine.get_frames_per_second()
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			_on_press(event.index, event.position)
+		else:
+			_on_release(event.index)
+	elif event is InputEventScreenDrag:
+		_on_drag(event.index, event.position)
+
+
+func _on_press(index: int, pos: Vector2) -> void:
+	if _edit_button.get_global_rect().has_point(pos):
+		_set_editing(not editing)
+		return
+	if editing:
+		for name in _editable:
+			var c: Control = _editable[name]
+			var r := c.get_global_rect()
+			if r.has_point(pos):
+				var resize := pos.distance_to(r.end) < RESIZE_GRAB
+				_edit_drag[index] = {"name": name, "resize": resize, "start": pos, "rect": r}
+				return
+		return
+	for name in _buttons:
+		var b: TouchButton = _buttons[name]
+		if b.get_global_rect().has_point(pos):
+			_held[index] = b
+			b.set_held(true)
+			b.pressed.emit()
+			return
+	if stick.press(index, pos):
+		return
+	look_pad.press(index, pos)
+
+
+func _on_drag(index: int, pos: Vector2) -> void:
+	if _edit_drag.has(index):
+		var d: Dictionary = _edit_drag[index]
+		var r: Rect2 = d["rect"]
+		var delta: Vector2 = pos - d["start"]
+		if d["resize"]:
+			var s := maxf(MIN_SIZE, maxf(r.size.x + delta.x, r.size.y + delta.y))
+			r.size = Vector2(s, s)
+		else:
+			r.position += delta
+		_place(_editable[d["name"]], TouchLayout.clamp_rect(r, screen_size()))
+		return
+	stick.drag(index, pos)
+	look_pad.drag(index, pos)
+
+
+func _on_release(index: int) -> void:
+	if _edit_drag.has(index):
+		_edit_drag.erase(index)
+		_save()
+		return
+	if _held.has(index):
+		_held[index].set_held(false)
+		_held.erase(index)
+	stick.release(index)
+	look_pad.release(index)
+
+
+func _set_editing(v: bool) -> void:
+	editing = v
+	_edit_button.label = "Done" if v else "Edit"
+	_edit_button.queue_redraw()
+	stick.release_all()
+	look_pad.release_all()
+	for c in _editable.values():
+		c.modulate = Color(1, 0.85, 0.4) if v else Color.WHITE
+	if not v:
+		_save()
+
+
+func _save() -> void:
+	var rects := {}
+	for name in _editable:
+		rects[name] = _editable[name].get_rect()
+	TouchLayout.save_layout(LAYOUT_PATH, rects)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
+		for b in _held.values():
+			b.set_held(false)
+		_held.clear()
+		_edit_drag.clear()
+		if look_pad:
+			look_pad.release_all()
