@@ -1,0 +1,85 @@
+class_name CameraRig
+extends Node3D
+## Follows the player. First person, third person (default) or tilted top-down.
+
+signal mode_changed(mode: int)
+
+enum Mode { FIRST, THIRD, TOP_DOWN }
+
+const SENSITIVITY := 0.005
+const FOLLOW_SPEED := 14.0
+const SETTINGS := {
+	Mode.FIRST: {"arm": 0.0, "height": 1.6, "min": -1.4, "max": 1.4},
+	Mode.THIRD: {"arm": 5.0, "height": 1.5, "min": -1.2, "max": 0.5},
+	Mode.TOP_DOWN: {"arm": 16.0, "height": 1.0, "min": -1.05, "max": -1.05},
+}
+
+var mode := Mode.THIRD
+var yaw := 0.0
+var pitch := -0.35
+var target: Player
+
+var _pivot: Node3D
+var _arm: SpringArm3D
+var camera: Camera3D
+
+
+static func next_mode(m: int) -> int:
+	return (m + 1) % Mode.size()
+
+
+static func clamp_pitch(m: int, p: float) -> float:
+	return clampf(p, SETTINGS[m]["min"], SETTINGS[m]["max"])
+
+
+func _ready() -> void:
+	_pivot = Node3D.new()
+	add_child(_pivot)
+	_arm = SpringArm3D.new()
+	_arm.margin = 0.3
+	_pivot.add_child(_arm)
+	camera = Camera3D.new()
+	camera.fov = 70.0
+	camera.far = 600.0
+	_arm.add_child(camera)
+	camera.make_current()
+	if target:
+		_arm.add_excluded_object(target.get_rid())
+		global_position = target.global_position
+	_apply_mode()
+
+
+func look(delta: Vector2) -> void:
+	yaw -= delta.x * SENSITIVITY
+	pitch = clamp_pitch(mode, pitch - delta.y * SENSITIVITY)
+
+
+func cycle_mode() -> void:
+	set_mode(next_mode(mode))
+
+
+func set_mode(m: int) -> void:
+	mode = m
+	_apply_mode()
+	mode_changed.emit(mode)
+
+
+func arm_length() -> float:
+	return _arm.spring_length
+
+
+func _apply_mode() -> void:
+	var s: Dictionary = SETTINGS[mode]
+	_arm.spring_length = s["arm"]
+	_pivot.position.y = s["height"]
+	pitch = clamp_pitch(mode, pitch)
+	if target:
+		target.set_body_visible(mode != Mode.FIRST)
+		target.face_movement = mode != Mode.FIRST
+
+
+func _process(delta: float) -> void:
+	if target:
+		global_position = global_position.lerp(target.global_position, clampf(FOLLOW_SPEED * delta, 0.0, 1.0))
+		target.camera_yaw = yaw
+	_pivot.rotation = Vector3(pitch, yaw, 0.0)
