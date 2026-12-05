@@ -11,6 +11,7 @@ static var _ground_material: StandardMaterial3D
 var coord := Vector2i.ZERO
 var props: Array = []           # from WorldGen.props_for_chunk; index = prop id
 var hidden := {}                # prop id -> true while depleted (Stage 2)
+var cleared := {}               # prop id -> true when built over (never comes back)
 var heights := PackedFloat32Array()
 var samples := 0
 
@@ -108,6 +109,12 @@ func apply(data: Dictionary, size: float) -> void:
 	rebuild_props()
 
 
+func clear_prop(id: int) -> void:
+	cleared[id] = true
+	hidden[id] = true
+	rebuild_props()
+
+
 func set_hidden(id: int, v: bool) -> void:
 	if v:
 		hidden[id] = true
@@ -124,6 +131,8 @@ func rebuild_props() -> void:
 	for id in props.size():
 		var p: Dictionary = props[id]
 		var t: String = p["type"]
+		if cleared.has(id):
+			continue
 		if hidden.has(id):
 			t = Harvest.rule(t).get("left", "")
 			if t == "":

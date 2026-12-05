@@ -37,3 +37,10 @@ func test_crop_growth() -> void:
 	assert_near(w.crop_progress(s), 0.5)
 	w.tick(WorldState.GROW_TIME)
 	assert_near(w.crop_progress(s), 1.0)
+
+
+func test_cleared_ground_never_regrows() -> void:
+	var w := WorldState.new()
+	w.depleted[WorldState.key(Vector2i(0, 0), 1)] = w.clock + WorldState.CLEARED
+	w.tick(100000.0)
+	assert_true(w.is_depleted(Vector2i(0, 0), 1))
