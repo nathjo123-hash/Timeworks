@@ -1,0 +1,189 @@
+class_name VillageManager
+extends Node3D
+## Runs the tribe: new arrivals in the morning, feeding, happiness, and the villager nodes.
+
+signal message(text: String)
+signal arrived(villager: Dictionary)
+
+const CHECK_EVERY := 5.0
+const FOOD_DRAIN := 100.0 / 1200.0    # a full villager gets hungry over 20 minutes
+const EAT_BELOW := 50.0
+const SEARCH_RADIUS := 45.0
+
+var village := Village.new()
+var state: WorldState
+var chunks: ChunkManager
+var day_night: DayNight
+var structures: Structures
+
+var _nodes := {}         # name -> Villager
+var _check := 0.0
+
+
+func load_data(d: Dictionary) -> void:
+	village.from_data(d)
+	for v in village.villagers:
+		_spawn_node(v)
+
+
+func to_data() -> Dictionary:
+	return village.to_data()
+
+
+func totem_position() -> Vector3:
+	var t := Village.totem(state)
+	return state.structure_position(t) if not t.is_empty() else Vector3.ZERO
+
+
+func _process(delta: float) -> void:
+	for v in village.villagers:
+		_feed(v, delta)
+	_check += delta
+	if _check < CHECK_EVERY:
+		return
+	_check = 0.0
+	var morning := day_night.time > 0.26 and day_night.time < 0.45
+	var day := int(state.clock / DayNight.DAY_LENGTH)
+	if morning and village.can_arrive(state, day):
+		_arrive(day)
+	for name in _nodes:
+		_nodes[name].update_label()
+
+
+func _feed(v: Dictionary, delta: float) -> void:
+	v["food"] = maxf(0.0, float(v["food"]) - FOOD_DRAIN * delta)
+	if float(v["food"]) < EAT_BELOW:
+		var f := Village.take_food(state)
+		if f > 0.0:
+			v["food"] = minf(100.0, float(v["food"]) + f * 2.0)
+	var target := 40.0
+	target += 30.0 if float(v["food"]) > 30.0 else -25.0
+	var bed := bed_for(v)
+	if not bed.is_empty():
+		target += 20.0 if _under_roof(state.structure_position(bed)) else 8.0
+	target += minf(10.0, Village.structures_of(state, "fence").size() * 0.5)
+	v["happiness"] = move_toward(float(v["happiness"]), clampf(target, 0.0, 100.0), delta * 0.2)
+
+
+func _arrive(day: int) -> void:
+	var taken := []
+	for v in village.villagers:
+		taken.append(v["name"])
+	var name := VillagerNames.pick(taken)
+	var spot := totem_position() + Vector3(3, 0, 3)
+	spot.y = chunks.ground_height(spot.x, spot.z)
+	var v := village.add_villager(name, spot)
+	var n := village.villagers.size()
+	if n <= Village.STORY_QUESTS.size():
+		v["quest"] = Village.STORY_QUESTS[n - 1]
+	else:
+		v["quest"] = Village.WELCOME_QUESTS[(n + day) % Village.WELCOME_QUESTS.size()]
+	village.last_arrival_day = day
+	_spawn_node(v)
+	message.emit("%s has joined your tribe! Talk to them at the totem" % name)
+	arrived.emit(v)
+
+
+## For tests and debugging: brings someone in now, ignoring the morning rule.
+func force_arrival() -> Dictionary:
+	_arrive(int(state.clock / DayNight.DAY_LENGTH))
+	return village.villagers.back()
+
+
+func _spawn_node(v: Dictionary) -> void:
+	var node := Villager.new()
+	node.data = v
+	node.manager = self
+	add_child(node)
+	_nodes[v["name"]] = node
+
+
+func node_for(name: String) -> Villager:
+	return _nodes.get(name)
+
+
+## Each villager sleeps in their own bed, in order of arrival.
+func bed_for(v: Dictionary) -> Dictionary:
+	var beds := Village.structures_of(state, "bed")
+	var i := village.villagers.find(v)
+	return beds[i] if i >= 0 and i < beds.size() else {}
+
+
+func _under_roof(p: Vector3) -> bool:
+	for s in state.structures:
+		if s["type"] == "roof" and BuildGrid.on_foundation(p, state.structure_position(s), 0.0):
+			return true
+	return false
+
+
+func nearest_of(type: String, from: Vector3) -> Dictionary:
+	var best := {}
+	var best_d := INF
+	for s in Village.structures_of(state, type):
+		var d := Gatherer._flat_dist(state.structure_position(s), from)
+		if d < best_d:
+			best_d = d
+			best = s
+	return best
+
+
+## A farm plot that needs work: ripe first, then empty ones when there are seeds in store.
+func farm_task() -> Dictionary:
+	var empty := {}
+	for s in Village.structures_of(state, "farm_plot"):
+		var p := state.crop_progress(s)
+		if p >= 1.0:
+			return s
+		if p < 0.0 and empty.is_empty():
+			empty = s
+	if not empty.is_empty():
+		for c in Village.structures_of(state, "chest"):
+			if Village.chest_inventory(c).count("wheat_seeds") > 0:
+				return empty
+	return {}
+
+
+## Nearest free prop of these types around the totem; claims it for this villager.
+func find_prop(types: Array, who: String) -> Dictionary:
+	var center := totem_position()
+	var best := {}
+	var best_d := SEARCH_RADIUS
+	var reach := int(ceil(SEARCH_RADIUS / ChunkManager.CHUNK_SIZE))
+	var cc := ChunkManager.chunk_coord(center)
+	for dz in range(-reach, reach + 1):
+		for dx in range(-reach, reach + 1):
+			var ch: Chunk = chunks.get_chunk(cc + Vector2i(dx, dz))
+			if ch == null:
+				continue
+			for id in ch.props.size():
+				if ch.hidden.has(id):
+					continue
+				var p: Dictionary = ch.props[id]
+				if not types.has(p["type"]):
+					continue
+				var key := WorldState.key(ch.coord, id)
+				if village.is_claimed(key):
+					continue
+				var d := Gatherer._flat_dist(p["pos"], center)
+				if d < best_d:
+					best_d = d
+					best = {"chunk": ch.coord, "id": id, "pos": p["pos"], "rule": Harvest.rule(p["type"]), "key": key}
+	if not best.is_empty():
+		village.release(who)
+		village.claim(best["key"], who)
+	return best
+
+
+func prop_available(t: Dictionary, who: String) -> bool:
+	var ch: Chunk = chunks.get_chunk(t["chunk"])
+	if ch == null or ch.hidden.has(t["id"]):
+		return false
+	return village.claim(t["key"], who)
+
+
+func deplete(t: Dictionary) -> void:
+	var r: Dictionary = t["rule"]
+	state.deplete(t["chunk"], t["id"], r["regrow"])
+	var ch: Chunk = chunks.get_chunk(t["chunk"])
+	if ch:
+		ch.set_hidden(t["id"], true)
