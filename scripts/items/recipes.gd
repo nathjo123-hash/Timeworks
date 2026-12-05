@@ -1,0 +1,48 @@
+class_name Recipes
+extends RefCounted
+## Everything that can be made. station "campfire" means you must stand by a campfire;
+## tool means you must carry a tool of that kind (it is not used up).
+
+const ALL := [
+	{"id": "flint_axe", "out": "flint_axe", "count": 1, "needs": {"stick": 1, "flint": 2, "fiber": 2}},
+	{"id": "flint_pick", "out": "flint_pick", "count": 1, "needs": {"stick": 1, "flint": 3, "fiber": 2}},
+	{"id": "fishing_spear", "out": "fishing_spear", "count": 1, "needs": {"stick": 2, "flint": 1, "fiber": 1}},
+	{"id": "digging_stick", "out": "digging_stick", "count": 1, "needs": {"stick": 2}},
+	{"id": "campfire", "out": "campfire", "count": 1, "needs": {"stone": 5, "log": 3}},
+	{"id": "farm_plot", "out": "farm_plot", "count": 1, "needs": {"stick": 4}, "tool": "hoe"},
+	{"id": "cooked_fish", "out": "cooked_fish", "count": 1, "needs": {"raw_fish": 1}, "station": "campfire", "skill": "cooking", "level": 1, "xp": 30},
+	{"id": "flatbread", "out": "flatbread", "count": 1, "needs": {"wheat": 3}, "station": "campfire", "skill": "cooking", "level": 5, "xp": 50},
+]
+
+
+static func find(id: String) -> Dictionary:
+	for r in ALL:
+		if r["id"] == id:
+			return r
+	return {}
+
+
+static func can_craft(r: Dictionary, inv: Inventory, near_campfire: bool, skills: Skills) -> bool:
+	if r.is_empty():
+		return false
+	if r.get("station", "") == "campfire" and not near_campfire:
+		return false
+	if r.has("tool") and not inv.has_tool(r["tool"]):
+		return false
+	if r.has("skill") and skills.level(r["skill"]) < r.get("level", 1):
+		return false
+	for id in r["needs"]:
+		if inv.count(id) < r["needs"][id]:
+			return false
+	return true
+
+
+## Takes the materials and gives the result. Checks only materials (callers check the rest).
+static func craft(r: Dictionary, inv: Inventory, out_id := "") -> bool:
+	for id in r["needs"]:
+		if inv.count(id) < r["needs"][id]:
+			return false
+	for id in r["needs"]:
+		inv.remove(id, r["needs"][id])
+	var leftover := inv.add(out_id if out_id != "" else r["out"], r["count"])
+	return leftover == 0
