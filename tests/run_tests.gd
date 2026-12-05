@@ -27,5 +27,17 @@ func _initialize() -> void:
 			else:
 				failed += 1
 				print("FAIL %s.%s: %s" % [file, name, "; ".join(t.failures)])
+	# Extra smoke runs (smoke_main.gd is run on its own by the build).
+	for file in Array(dir.get_files()):
+		if file.begins_with("smoke_") and file.ends_with(".gd") and file != "smoke_main.gd":
+			var out := []
+			var code := OS.execute(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"), "--script", "res://tests/" + file], out, true)
+			var text := "".join(out)
+			if code == 0 and text.contains("SMOKE OK") and not text.contains("SCRIPT ERROR"):
+				passed += 1
+				print("PASS %s" % file)
+			else:
+				failed += 1
+				print("FAIL %s (exit %d)\n%s" % [file, code, text])
 	print("%d passed, %d failed" % [passed, failed])
 	quit(0 if failed == 0 and passed > 0 else 1)
