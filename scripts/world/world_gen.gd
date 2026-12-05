@@ -1,0 +1,158 @@
+class_name WorldGen
+extends RefCounted
+## Pure world maths from a seed: heights, biomes, ground colours and props.
+## Safe to call from worker threads (noise objects are only read after _init).
+
+enum Biome { OCEAN, BEACH, GRASSLAND, FOREST, HILLS, MOUNTAINS, DESERT, TUNDRA, SWAMP }
+
+const SEA_LEVEL := 0.0
+const SPAWN_SAFE_RADIUS := 60.0
+const SPAWN_BLEND_RADIUS := 170.0
+const PROP_CELL := 4.0
+
+## Chance per 4 m cell of each prop type, by biome.
+const PROP_TABLE := {
+	Biome.GRASSLAND: {"oak": 0.04, "pine": 0.01, "berry_bush": 0.03, "rock": 0.02, "stick": 0.02, "flint": 0.012, "fiber": 0.05, "wild_wheat": 0.03},
+	Biome.FOREST: {"pine": 0.13, "oak": 0.09, "berry_bush": 0.03, "rock": 0.02, "stick": 0.05, "fiber": 0.03, "flint": 0.01},
+	Biome.HILLS: {"pine": 0.05, "rock": 0.06, "boulder": 0.03, "flint": 0.03, "fiber": 0.02, "stick": 0.01},
+	Biome.MOUNTAINS: {"rock": 0.06, "boulder": 0.06, "pine": 0.02, "flint": 0.02},
+	Biome.DESERT: {"cactus": 0.03, "rock": 0.02, "boulder": 0.01, "flint": 0.02, "dead_tree": 0.01},
+	Biome.TUNDRA: {"pine": 0.04, "dead_tree": 0.02, "rock": 0.03, "boulder": 0.02, "stick": 0.01},
+	Biome.SWAMP: {"dead_tree": 0.05, "oak": 0.02, "fiber": 0.08, "berry_bush": 0.02, "stick": 0.03},
+	Biome.BEACH: {"palm": 0.03, "rock": 0.01, "stick": 0.01, "flint": 0.02},
+	Biome.OCEAN: {},
+}
+
+var world_seed: int
+var _cont := FastNoiseLite.new()
+var _hill := FastNoiseLite.new()
+var _mount := FastNoiseLite.new()
+var _temp := FastNoiseLite.new()
+var _moist := FastNoiseLite.new()
+
+
+func _init(s: int) -> void:
+	world_seed = s
+	_setup(_cont, s, 0.0008, 3, FastNoiseLite.FRACTAL_FBM)
+	_setup(_hill, s + 1, 0.006, 4, FastNoiseLite.FRACTAL_FBM)
+	_setup(_mount, s + 2, 0.0025, 4, FastNoiseLite.FRACTAL_RIDGED)
+	_setup(_temp, s + 3, 0.0007, 2, FastNoiseLite.FRACTAL_FBM)
+	_setup(_moist, s + 4, 0.0009, 2, FastNoiseLite.FRACTAL_FBM)
+
+
+static func _setup(n: FastNoiseLite, s: int, f: float, octaves: int, fractal: int) -> void:
+	n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	n.seed = s
+	n.frequency = f
+	n.fractal_type = fractal
+	n.fractal_octaves = octaves
+
+
+func height(x: float, z: float) -> float:
+	var c := _cont.get_noise_2d(x, z)
+	var hills := _hill.get_noise_2d(x, z) * 6.0
+	var ridge := clampf((_mount.get_noise_2d(x, z) + 1.0) * 0.5, 0.0, 1.0)
+	var mask := smoothstep(0.2, 0.55, c)
+	var h := c * 30.0 + 6.0 + hills + ridge * ridge * 70.0 * mask
+	var d := sqrt(x * x + z * z)
+	var safe := 4.0 + hills * 0.4
+	return lerpf(safe, h, smoothstep(SPAWN_SAFE_RADIUS, SPAWN_BLEND_RADIUS, d))
+
+
+func biome(x: float, z: float) -> int:
+	return _biome_at(x, z, height(x, z))
+
+
+func _biome_at(x: float, z: float, h: float) -> int:
+	var t := _temp.get_noise_2d(x, z)
+	var m := _moist.get_noise_2d(x, z)
+	if x * x + z * z < SPAWN_BLEND_RADIUS * SPAWN_BLEND_RADIUS:
+		return Biome.GRASSLAND if h > 1.5 else Biome.BEACH
+	if h < SEA_LEVEL - 0.5:
+		return Biome.OCEAN
+	if h < 1.5:
+		return Biome.SWAMP if (m > 0.2 and t > -0.1) else Biome.BEACH
+	if h > 38.0:
+		return Biome.MOUNTAINS
+	if h > 22.0:
+		return Biome.HILLS
+	if t > 0.2 and m < -0.05:
+		return Biome.DESERT
+	if t < -0.25:
+		return Biome.TUNDRA
+	if m > 0.3 and t > 0.0 and h < 7.0:
+		return Biome.SWAMP
+	if m > 0.05:
+		return Biome.FOREST
+	return Biome.GRASSLAND
+
+
+func ground_colour(b: int, h: float) -> Color:
+	match b:
+		Biome.OCEAN:
+			return Color(0.62, 0.58, 0.42)
+		Biome.BEACH:
+			return Color(0.86, 0.79, 0.55)
+		Biome.FOREST:
+			return Color(0.27, 0.48, 0.22)
+		Biome.HILLS:
+			return Color(0.47, 0.57, 0.31)
+		Biome.MOUNTAINS:
+			return Color(0.93, 0.94, 0.96) if h > 58.0 else Color(0.5, 0.48, 0.46)
+		Biome.DESERT:
+			return Color(0.88, 0.75, 0.48)
+		Biome.TUNDRA:
+			return Color(0.8, 0.84, 0.82)
+		Biome.SWAMP:
+			return Color(0.32, 0.4, 0.24)
+	return Color(0.44, 0.64, 0.29)
+
+
+## Props for one chunk, in a fixed order: a prop's index is its id.
+func props_for_chunk(cx: int, cz: int, chunk_size: float) -> Array:
+	var out := []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash_chunk(world_seed, cx, cz)
+	var cells := int(chunk_size / PROP_CELL)
+	var ox := cx * chunk_size
+	var oz := cz * chunk_size
+	for j in cells:
+		for i in cells:
+			var jx := rng.randf()
+			var jz := rng.randf()
+			var roll := rng.randf()
+			var rot := rng.randf() * TAU
+			var scl := rng.randf_range(0.8, 1.25)
+			var x := ox + (i + jx) * PROP_CELL
+			var z := oz + (j + jz) * PROP_CELL
+			x = minf(x, ox + chunk_size - 0.01)
+			z = minf(z, oz + chunk_size - 0.01)
+			if x * x + z * z < 16.0:
+				continue
+			var h := height(x, z)
+			if h > SEA_LEVEL - 1.5 and h < SEA_LEVEL + 0.3:
+				if roll < 0.03:
+					out.append({"type": "fishing_spot", "pos": Vector3(x, SEA_LEVEL + 0.02, z), "rot": rot, "scale": 1.0})
+				continue
+			if h <= SEA_LEVEL + 0.3:
+				continue
+			var t := _pick(PROP_TABLE[_biome_at(x, z, h)], roll)
+			if t != "":
+				out.append({"type": t, "pos": Vector3(x, h, z), "rot": rot, "scale": scl})
+	return out
+
+
+static func _pick(table: Dictionary, roll: float) -> String:
+	var acc := 0.0
+	for t in table:
+		acc += table[t]
+		if roll < acc:
+			return t
+	return ""
+
+
+static func hash_chunk(s: int, cx: int, cz: int) -> int:
+	var h := s * 1000003
+	h = (h ^ (cx * 73856093)) & 0x7fffffff
+	h = (h ^ (cz * 19349663)) & 0x7fffffff
+	return h

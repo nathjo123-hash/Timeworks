@@ -1,0 +1,142 @@
+class_name ChunkManager
+extends Node3D
+## Streams chunks in around a focus node. Data is built on worker threads; a few chunks are
+## turned into meshes per frame so the game never stalls.
+
+signal chunk_loaded(c: Vector2i)
+signal chunk_unloaded(c: Vector2i)
+
+const CHUNK_SIZE := 32.0
+const MAX_IN_FLIGHT := 4
+const APPLY_PER_FRAME := 2
+const NEAR_RADIUS := 2
+
+var view_radius := 6
+var gen: WorldGen
+var focus: Node3D
+## Called with (chunk) right after a chunk is built, so game state can hide depleted props.
+var on_chunk_built: Callable
+
+var _chunks := {}       # Vector2i -> Chunk
+var _tasks := {}        # Vector2i -> WorkerThreadPool task id
+var _results := {}      # Vector2i -> data, written by worker threads
+var _mutex := Mutex.new()
+
+
+static func chunk_coord(p: Vector3) -> Vector2i:
+	return Vector2i(floori(p.x / CHUNK_SIZE), floori(p.z / CHUNK_SIZE))
+
+
+static func wanted_chunks(center: Vector2i, radius: int) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for dz in range(-radius, radius + 1):
+		for dx in range(-radius, radius + 1):
+			out.append(center + Vector2i(dx, dz))
+	out.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return (a - center).length_squared() < (b - center).length_squared())
+	return out
+
+
+func loaded_count() -> int:
+	return _chunks.size()
+
+
+func is_loaded(c: Vector2i) -> bool:
+	return _chunks.has(c)
+
+
+func get_chunk(c: Vector2i) -> Chunk:
+	return _chunks.get(c)
+
+
+func loaded_chunks() -> Array:
+	return _chunks.values()
+
+
+## Ground height at a world position, from a loaded chunk if there is one.
+func ground_height(x: float, z: float) -> float:
+	var ch: Chunk = _chunks.get(chunk_coord(Vector3(x, 0, z)))
+	return ch.height_at(x, z) if ch else gen.height(x, z)
+
+
+## Loads the 3 x 3 chunks around the focus straight away (used when spawning).
+func update_now() -> void:
+	var center := chunk_coord(focus.global_position)
+	for c in wanted_chunks(center, 1):
+		if not _chunks.has(c):
+			_add_chunk(Chunk.build_data(gen, c, CHUNK_SIZE))
+	_update_near(center)
+
+
+func _process(_delta: float) -> void:
+	if focus == null or gen == null:
+		return
+	var center := chunk_coord(focus.global_position)
+	var wanted := wanted_chunks(center, view_radius)
+	for c in wanted:
+		if _tasks.size() >= MAX_IN_FLIGHT:
+			break
+		if not _chunks.has(c) and not _tasks.has(c):
+			_tasks[c] = WorkerThreadPool.add_task(_build_task.bind(c))
+	_apply_finished(center)
+	for c in _chunks.keys():
+		if _cheb(c, center) > view_radius + 1:
+			_chunks[c].queue_free()
+			_chunks.erase(c)
+			chunk_unloaded.emit(c)
+	_update_near(center)
+
+
+func _build_task(c: Vector2i) -> void:
+	var data := Chunk.build_data(gen, c, CHUNK_SIZE)
+	_mutex.lock()
+	_results[c] = data
+	_mutex.unlock()
+
+
+func _apply_finished(center: Vector2i) -> void:
+	_mutex.lock()
+	var done := _results.keys()
+	_mutex.unlock()
+	done.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return (a - center).length_squared() < (b - center).length_squared())
+	var applied := 0
+	for c in done:
+		WorkerThreadPool.wait_for_task_completion(_tasks[c])
+		_tasks.erase(c)
+		_mutex.lock()
+		var data: Dictionary = _results[c]
+		_results.erase(c)
+		_mutex.unlock()
+		if _chunks.has(c) or _cheb(c, center) > view_radius + 1:
+			continue
+		_add_chunk(data)
+		applied += 1
+		if applied >= APPLY_PER_FRAME:
+			break
+
+
+func _add_chunk(data: Dictionary) -> void:
+	var ch := Chunk.new()
+	add_child(ch)
+	ch.apply(data, CHUNK_SIZE)
+	_chunks[ch.coord] = ch
+	if on_chunk_built.is_valid():
+		on_chunk_built.call(ch)
+	chunk_loaded.emit(ch.coord)
+
+
+func _update_near(center: Vector2i) -> void:
+	for c in _chunks:
+		_chunks[c].set_near(_cheb(c, center) <= NEAR_RADIUS)
+
+
+static func _cheb(a: Vector2i, b: Vector2i) -> int:
+	return maxi(absi(a.x - b.x), absi(a.y - b.y))
+
+
+func _exit_tree() -> void:
+	for c in _tasks:
+		WorkerThreadPool.wait_for_task_completion(_tasks[c])
+	_tasks.clear()
+	_results.clear()
