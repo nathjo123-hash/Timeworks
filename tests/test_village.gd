@@ -112,3 +112,53 @@ func test_old_save_loads() -> void:
 	v.from_data({"villagers": [{"name": "Cai"}], "last_arrival_day": 2})
 	assert_eq(v.villagers.size(), 1)
 	assert_eq(v.villagers[0]["job"], "")
+
+
+func test_arrivals_grow_with_tribe() -> void:
+	var v := Village.new()
+	var types := ["chest", "totem"]
+	for i in 15:
+		types.append("bed")
+	var w := _state_with(types)
+	var c := Village.chest_inventory(_chest(w))
+	c.add("cooked_fish", 50)
+	_chest(w)["items"] = c.to_data()
+	assert_eq(v.arrivals_today(w, 1), 1, "small tribe: one a day")
+	for i in 10:
+		v.add_villager("P%d" % i, Vector3.ZERO)
+	assert_eq(v.arrivals_today(w, 1), 2, "ten people: two a day")
+	for i in 3:
+		v.add_villager("Q%d" % i, Vector3.ZERO)
+	assert_eq(v.arrivals_today(w, 1), 2, "still two")
+	for i in 1:
+		v.add_villager("R%d" % i, Vector3.ZERO)
+	assert_eq(v.arrivals_today(w, 1), 1, "only one bed left")
+	c.remove("cooked_fish", 45)
+	_chest(w)["items"] = c.to_data()
+	assert_eq(v.arrivals_today(w, 1), 0, "not enough food")
+
+
+func test_scholar_needs_storytelling() -> void:
+	var s := Skills.new()
+	var r := Research.new()
+	assert_true(not Village.job_unlocked("scholar", s, r))
+	assert_true(not Village.job_unlocked("scholar", s))
+	r.done = ["storytelling"]
+	assert_true(Village.job_unlocked("scholar", s, r))
+	assert_true(Village.job_unlocked("gatherer", s, r))
+
+
+func test_baskets_count_as_storage() -> void:
+	var w := _state_with(["reed_basket", "totem"])
+	var b: Dictionary = w.structures[0]
+	b["items"] = []
+	assert_eq(Village.deliver(w, "berries", 4), 0)
+	assert_eq(Village.food_in_store(w), 4)
+
+
+func test_tier_index() -> void:
+	assert_eq(Village.tier_index(0), 0)
+	assert_eq(Village.tier_index(29), 0)
+	assert_eq(Village.tier_index(30), 1)
+	assert_eq(Village.tier_index(99), 2)
+	assert_eq(Village.tier_index(150), 4)

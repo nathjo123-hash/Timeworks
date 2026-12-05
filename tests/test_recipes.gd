@@ -51,3 +51,16 @@ func test_every_recipe_uses_known_items() -> void:
 		assert_true(ItemDB.exists(r["out"]), "out " + r["out"])
 		for id in r["needs"]:
 			assert_true(ItemDB.exists(id), "needs " + id)
+
+
+func test_stone_tools_need_research() -> void:
+	var inv := Inventory.new()
+	for id in ["stick", "stone", "flint", "fiber"]:
+		inv.add(id, 10)
+	var r := Research.new()
+	var axe := Recipes.find("stone_axe")
+	assert_true(not Recipes.can_craft(axe, inv, false, Skills.new(), r))
+	r.done = ["stone_tools"]
+	assert_true(Recipes.can_craft(axe, inv, false, Skills.new(), r))
+	inv.add("stone_axe", 1)
+	assert_near(inv.tool_power("axe"), 0.1)

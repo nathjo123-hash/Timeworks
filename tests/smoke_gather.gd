@@ -48,6 +48,10 @@ func _stand_by(pos: Vector3, gap: float) -> void:
 
 
 func _process(delta: float) -> bool:
+	if Time.get_ticks_msec() > 240000:
+		print("SMOKE FAILED: timed out after 4 minutes")
+		quit(1)
+		return true
 	_t += delta
 	_wait -= delta
 	if _wait > 0.0 or _t < 1.0:
@@ -55,6 +59,11 @@ func _process(delta: float) -> bool:
 	var m = _main
 	match _step:
 		0:
+			# This run is about gathering; move the time machine wreck out of the way.
+			var wreck: Dictionary = m.time_machine()
+			_check(not wreck.is_empty(), "a new world has the time machine wreck")
+			m.structures.remove(wreck)
+			m.state.remove_structure(wreck)
 			var tree := _find_prop(["pine", "dead_tree"])
 			_check(not tree.is_empty(), "found a tree")
 			_stand_by(tree["pos"], 1.6)
@@ -115,7 +124,7 @@ func _process(delta: float) -> bool:
 			var inv := Inventory.new()
 			inv.from_data(saved.get("inventory", []))
 			_check(inv.count("log") == m.inventory.count("log"), "logs saved")
-			_check((saved.get("world", {}).get("structures", []) as Array).size() == 1, "campfire saved")
+			_check((saved.get("world", {}).get("structures", []) as Array).size() == 1, "campfire saved (and nothing else)")
 			SaveGame.delete(SAVE)
 			print("SMOKE OK" if _failures.is_empty() else "SMOKE FAILED: " + "; ".join(_failures))
 			quit(0 if _failures.is_empty() else 1)

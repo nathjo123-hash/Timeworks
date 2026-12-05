@@ -44,3 +44,26 @@ func test_every_piece_costs_known_items() -> void:
 		var p: Dictionary = BuildPieces.PIECES[id]
 		for item in p["cost"]:
 			assert_true(ItemDB.exists(item), "%s costs %s" % [id, item])
+
+
+func test_locked_pieces_hidden() -> void:
+	var r := Research.new()
+	var open := BuildPieces.available(r)
+	assert_true(open.has("fire_circle"), "fire circle needs no research")
+	assert_true(not open.has("stone_wall"))
+	assert_true(not open.has("reed_basket"))
+	r.done = ["stone_tools", "stone_building", "weaving"]
+	open = BuildPieces.available(r)
+	assert_true(open.has("stone_wall") and open.has("stone_floor") and open.has("reed_basket"))
+
+
+func test_stone_floor_holds_a_roof() -> void:
+	assert_true(BuildPieces.is_floor("stone_floor"))
+	assert_true(BuildPieces.is_storage("reed_basket"))
+
+
+func test_wreck_not_removable() -> void:
+	assert_true(not BuildPieces.is_piece("time_machine"), "not a build piece, so build mode can't remove it")
+	var w := WorldState.new()
+	w.add_structure("time_machine", Vector3(8, 0, 8), 0.0)
+	assert_true(BuildGrid.conflicts("chest", Vector3(8, 0, 8), 0.0, w.structures), "can't build on the wreck")

@@ -46,3 +46,21 @@ func test_some_props_exist() -> void:
 		for j in range(-3, 4):
 			total += g.props_for_chunk(i, j, 32.0).size()
 	assert_true(total > 50, "props %d" % total)
+
+
+func test_ember_rocks_far_from_spawn_and_last() -> void:
+	var g := WorldGen.new(5)
+	var found := 0
+	for i in range(-12, 13):
+		for j in range(-12, 13):
+			var props := g.props_for_chunk(i, j, 32.0)
+			var seen_ember := false
+			for p in props:
+				if p["type"] == "ember_rock":
+					seen_ember = true
+					found += 1
+					var pos: Vector3 = p["pos"]
+					assert_true(Vector2(pos.x, pos.z).length() >= WorldGen.EMBER_MIN_DIST, "ember rock near spawn")
+				else:
+					assert_true(not seen_ember, "ember rocks come after the normal props")
+	assert_true(found > 10, "ember rocks found: %d" % found)

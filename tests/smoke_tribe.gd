@@ -46,6 +46,10 @@ func _gathered_in_chest() -> int:
 
 
 func _process(delta: float) -> bool:
+	if Time.get_ticks_msec() > 240000:
+		print("SMOKE FAILED: timed out after 4 minutes")
+		quit(1)
+		return true
 	_t += delta
 	_wait -= delta
 	if _wait > 0.0 or _t < 1.0:

@@ -31,6 +31,10 @@ func _on_ground(label: String) -> void:
 
 
 func _process(_delta: float) -> bool:
+	if Time.get_ticks_msec() > 240000:
+		print("SMOKE FAILED: timed out after 4 minutes")
+		quit(1)
+		return true
 	_frame += 1
 	var hud: Hud = _main.hud
 	if _frame == 1:

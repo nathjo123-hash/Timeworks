@@ -34,6 +34,10 @@ func _count(type: String) -> int:
 
 
 func _process(delta: float) -> bool:
+	if Time.get_ticks_msec() > 240000:
+		print("SMOKE FAILED: timed out after 4 minutes")
+		quit(1)
+		return true
 	_t += delta
 	_wait -= delta
 	if _wait > 0.0 or _t < 1.0:
@@ -103,7 +107,8 @@ func _process(delta: float) -> bool:
 			_check(m.player.spawn_point.distance_to(m.state.structure_position(bed)) < 1.0, "bed sets spawn")
 			m.save_game()
 			var saved := SaveGame.load(SAVE)
-			_check((saved["world"]["structures"] as Array).size() == 4, "4 pieces saved (got %d)" % (saved["world"]["structures"] as Array).size())
+			var pieces := (saved["world"]["structures"] as Array).filter(func(x: Dictionary) -> bool: return x["type"] != "time_machine")
+			_check(pieces.size() == 4, "4 pieces saved (got %d)" % pieces.size())
 			SaveGame.delete(SAVE)
 			print("SMOKE OK" if _failures.is_empty() else "SMOKE FAILED: " + "; ".join(_failures))
 			quit(0 if _failures.is_empty() else 1)
