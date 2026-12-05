@@ -15,6 +15,7 @@ const RULES := {
 	"palm": {"action": "Chop", "tool": "axe", "skill": "woodcutting", "level": 5, "xp": 30, "item": "log", "amount": [1, 1], "deplete": 0.2, "regrow": 180.0, "left": "stump"},
 	"oak": {"action": "Chop", "tool": "axe", "skill": "woodcutting", "level": 10, "xp": 38, "item": "log", "amount": [1, 1], "deplete": 0.15, "regrow": 180.0, "left": "stump"},
 	"rock": {"action": "Mine", "tool": "pick", "skill": "mining", "level": 1, "xp": 17, "item": "stone", "amount": [1, 1], "deplete": 0.35, "regrow": 120.0, "extra": {"flint": 0.2}},
+	"ember_rock": {"action": "Mine", "tool": "pick", "skill": "mining", "level": 5, "xp": 45, "item": "ember_shard", "amount": [1, 1], "deplete": 0.5, "regrow": 600.0, "research": "ember_lore"},
 	"fishing_spot": {"action": "Fish", "tool": "spear", "skill": "fishing", "level": 1, "xp": 20, "item": "raw_fish", "amount": [1, 1], "deplete": 0.0, "regrow": 0.0},
 }
 

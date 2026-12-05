@@ -22,6 +22,10 @@ const ITEMS := {
 	"digging_stick": {"name": "Digging stick", "colour": Color(0.45, 0.3, 0.15), "stack": 1, "tool": "hoe"},
 	"campfire": {"name": "Campfire", "colour": Color(0.95, 0.5, 0.15), "stack": 5, "place": "campfire"},
 	"farm_plot": {"name": "Farm plot", "colour": Color(0.45, 0.32, 0.2), "stack": 10, "place": "farm_plot"},
+	"stone_axe": {"name": "Stone axe", "colour": Color(0.58, 0.58, 0.6), "stack": 1, "tool": "axe", "power": 0.1},
+	"stone_pick": {"name": "Stone pick", "colour": Color(0.62, 0.6, 0.56), "stack": 1, "tool": "pick", "power": 0.1},
+	"fishing_net": {"name": "Fishing net", "colour": Color(0.75, 0.7, 0.5), "stack": 1, "tool": "spear", "power": 0.1},
+	"ember_shard": {"name": "Ember shard", "colour": Color(1.0, 0.45, 0.1)},
 }
 
 const DEFAULT_STACK := 50

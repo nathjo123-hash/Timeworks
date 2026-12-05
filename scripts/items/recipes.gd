@@ -9,6 +9,9 @@ const ALL := [
 	{"id": "fishing_spear", "out": "fishing_spear", "count": 1, "needs": {"stick": 2, "flint": 1, "fiber": 1}},
 	{"id": "digging_stick", "out": "digging_stick", "count": 1, "needs": {"stick": 2}},
 	{"id": "campfire", "out": "campfire", "count": 1, "needs": {"stone": 5, "log": 3}},
+	{"id": "stone_axe", "out": "stone_axe", "count": 1, "needs": {"stick": 1, "stone": 3, "flint": 1, "fiber": 2}},
+	{"id": "stone_pick", "out": "stone_pick", "count": 1, "needs": {"stick": 1, "stone": 4, "fiber": 2}},
+	{"id": "fishing_net", "out": "fishing_net", "count": 1, "needs": {"fiber": 12, "stick": 2}},
 	{"id": "farm_plot", "out": "farm_plot", "count": 1, "needs": {"stick": 4}, "tool": "hoe"},
 	{"id": "cooked_fish", "out": "cooked_fish", "count": 1, "needs": {"raw_fish": 1}, "station": "campfire", "skill": "cooking", "level": 1, "xp": 30},
 	{"id": "flatbread", "out": "flatbread", "count": 1, "needs": {"wheat": 3}, "station": "campfire", "skill": "cooking", "level": 5, "xp": 50},
@@ -22,8 +25,10 @@ static func find(id: String) -> Dictionary:
 	return {}
 
 
-static func can_craft(r: Dictionary, inv: Inventory, near_campfire: bool, skills: Skills) -> bool:
+static func can_craft(r: Dictionary, inv: Inventory, near_campfire: bool, skills: Skills, research: Research = null) -> bool:
 	if r.is_empty():
+		return false
+	if research != null and not research.recipe_unlocked(r["id"]):
 		return false
 	if r.get("station", "") == "campfire" and not near_campfire:
 		return false

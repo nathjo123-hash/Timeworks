@@ -84,6 +84,15 @@ func has_tool(tool: String) -> bool:
 	return false
 
 
+## Extra success chance from the best tool of this kind you carry (0 for flint tools).
+func tool_power(tool: String) -> float:
+	var best := 0.0
+	for s in slots:
+		if s != null and ItemDB.get_item(s["id"]).get("tool", "") == tool:
+			best = maxf(best, float(ItemDB.get_item(s["id"]).get("power", 0.0)))
+	return best
+
+
 func is_full_for(id: String) -> bool:
 	for s in slots:
 		if s == null or (s["id"] == id and s["count"] < ItemDB.stack(id)):
