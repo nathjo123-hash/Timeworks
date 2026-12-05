@@ -9,7 +9,7 @@ const NODES := {
 	"storytelling": {"name": "Storytelling", "age": 1, "tier": 1, "needs": [], "cost": {"berries": 10, "stick": 5}, "time": 60.0,
 		"jobs": ["scholar"], "text": "Elders pass on what they know. Unlocks the Scholar job: scholars speed up research."},
 	"stone_tools": {"name": "Stone tools", "age": 1, "tier": 1, "needs": [], "cost": {"stone": 10, "flint": 8}, "time": 120.0,
-		"recipes": ["stone_axe", "stone_pick"], "text": "Ground stone heads. Unlocks the stone axe and stone pick, which work faster."},
+		"recipes": ["stone_axe", "stone_pick", "stone_club"], "text": "Ground stone heads. Unlocks the stone axe, stone pick and stone club."},
 	"weaving": {"name": "Weaving", "age": 1, "tier": 1, "needs": [], "cost": {"fiber": 20}, "time": 90.0,
 		"recipes": ["fishing_net"], "pieces": ["reed_basket"], "text": "Twisting fibre into cord. Unlocks the fishing net and the reed basket."},
 	"stone_building": {"name": "Stone building", "age": 1, "tier": 2, "needs": ["stone_tools"], "cost": {"stone": 25, "log": 10}, "time": 150.0,

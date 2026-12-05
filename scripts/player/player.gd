@@ -8,6 +8,10 @@ const RESPAWN_Y := -50.0
 const TURN_SPEED := 12.0
 const SWIM_DEPTH := 1.3       # body floats with the head out of the water
 const SWIM_SPEED := 0.55      # fraction of walking speed in deep water
+const DODGE_SPEED := 13.0
+const DODGE_TIME := 0.3
+const DODGE_COOLDOWN := 0.9
+const BLOCK_SPEED := 0.5
 
 var move_input := Vector2.ZERO
 var camera_yaw := 0.0
@@ -16,6 +20,12 @@ var face_movement := true
 ## While true the player hangs still (used until the ground under them has loaded).
 var frozen := false
 var water_level := 0.0
+## While true (Block held) you move at half speed and take far less damage.
+var blocking := false
+
+var _dodge_time := 0.0
+var _dodge_cooldown := 0.0
+var _dodge_dir := Vector3.ZERO
 
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
 var _model: Node3D
@@ -41,6 +51,35 @@ func _ready() -> void:
 	add_child(_model)
 
 
+## Rolls in the stick direction (or backwards when standing still). No damage lands mid-roll.
+func dodge() -> bool:
+	if frozen or _dodge_cooldown > 0.0:
+		return false
+	var dir := move_direction(move_input, camera_yaw)
+	if dir.length() < 0.1:
+		dir = -facing()
+	_dodge_dir = Vector3(dir.x, 0.0, dir.z).normalized()
+	_dodge_time = DODGE_TIME
+	_dodge_cooldown = DODGE_COOLDOWN
+	return true
+
+
+func is_dodging() -> bool:
+	return _dodge_time > 0.0
+
+
+## The way the body is facing, flat on the ground.
+func facing() -> Vector3:
+	return Vector3(0, 0, -1).rotated(Vector3.UP, _model.rotation.y)
+
+
+## A quick lunge forward for an attack.
+func swing() -> void:
+	var tw := create_tween()
+	tw.tween_property(_model, "rotation:x", -0.35, 0.08)
+	tw.tween_property(_model, "rotation:x", 0.0, 0.15)
+
+
 func jump() -> void:
 	if is_on_floor():
 		velocity.y = JUMP_VELOCITY
@@ -55,10 +94,18 @@ func _physics_process(delta: float) -> void:
 		velocity.y = move_toward(velocity.y, 1.5, 12.0 * delta)
 	elif not is_on_floor():
 		velocity.y -= _gravity * delta
+	_dodge_cooldown = maxf(0.0, _dodge_cooldown - delta)
 	var dir := move_direction(move_input, camera_yaw)
-	var speed := SPEED * (SWIM_SPEED if swimming else 1.0)
+	var speed := SPEED * (SWIM_SPEED if swimming else 1.0) * (BLOCK_SPEED if blocking else 1.0)
 	velocity.x = dir.x * speed
 	velocity.z = dir.z * speed
+	if _dodge_time > 0.0:
+		_dodge_time -= delta
+		velocity.x = _dodge_dir.x * DODGE_SPEED
+		velocity.z = _dodge_dir.z * DODGE_SPEED
+		_model.rotation.x = -TAU * (1.0 - _dodge_time / DODGE_TIME)
+		if _dodge_time <= 0.0:
+			_model.rotation.x = 0.0
 	move_and_slide()
 	if face_movement and dir.length() > 0.05:
 		var target := atan2(-dir.x, -dir.z)

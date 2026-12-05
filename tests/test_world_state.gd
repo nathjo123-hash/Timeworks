@@ -44,3 +44,28 @@ func test_cleared_ground_never_regrows() -> void:
 	w.depleted[WorldState.key(Vector2i(0, 0), 1)] = w.clock + WorldState.CLEARED
 	w.tick(100000.0)
 	assert_true(w.is_depleted(Vector2i(0, 0), 1))
+
+
+func test_structure_extras_survive_a_reload() -> void:
+	var w := WorldState.new()
+	var tm := w.add_structure("time_machine", Vector3(10, 4, 3), 0.6)
+	tm["parts"] = {"ember_core": 2}
+	var t := w.add_structure("totem", Vector3.ZERO, 0.0)
+	t["tier"] = 1
+	var c := WorldState.new()
+	c.from_data(JSON.parse_string(JSON.stringify(w.to_data())))
+	assert_eq(Ages.part_step(c.structures[0], "ember_core"), 2, "time machine steps kept")
+	assert_eq(int(c.structures[1].get("tier", 0)), 1, "totem tier kept")
+
+
+func test_world_state_roundtrip_slain() -> void:
+	var w := WorldState.new()
+	w.slay(Vector2i(2, -1), 3, 300.0)
+	var c := WorldState.new()
+	c.from_data(JSON.parse_string(JSON.stringify(w.to_data())))
+	assert_true(c.is_slain(Vector2i(2, -1), 3))
+	c.tick(301.0)
+	assert_true(not c.is_slain(Vector2i(2, -1), 3), "creature comes back")
+	var old := WorldState.new()
+	old.from_data({"clock": 5.0})
+	assert_true(old.slain.is_empty(), "Stage 5 saves have no slain list")

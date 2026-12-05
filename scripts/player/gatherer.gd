@@ -10,9 +10,9 @@ signal changed
 signal used(structure: Dictionary)
 
 const USABLE := {"campfire": true, "farm_plot": true, "chest": true, "bed": true, "totem": true,
-	"reed_basket": true, "fire_circle": true, "time_machine": true}
+	"reed_basket": true, "fire_circle": true, "time_machine": true, "grave": true}
 ## Structures that open a screen (or sleep) instead of being worked.
-const OPENS := ["chest", "reed_basket", "bed", "totem", "fire_circle", "time_machine"]
+const OPENS := ["chest", "reed_basket", "bed", "totem", "fire_circle", "time_machine", "grave"]
 ## Bigger structures can be used from further away.
 const REACH := {"fire_circle": 3.2, "time_machine": 3.6}
 
@@ -80,6 +80,8 @@ func label_for(t: Dictionary) -> String:
 			return "Research"
 		"time_machine":
 			return "Machine"
+		"grave":
+			return "Grave"
 		"bed":
 			return "Sleep"
 		"totem":
@@ -103,7 +105,7 @@ func start(t: Dictionary) -> void:
 			_use_farm(t["structure"])
 			return
 		if _cook_recipe().is_empty():
-			message.emit("Nothing to cook. Raw fish, or 3 wheat at Cooking 5")
+			message.emit("Nothing to cook. Raw fish, raw meat, or 3 wheat at Cooking 5")
 			return
 	else:
 		var r: Dictionary = t["rule"]
@@ -193,7 +195,7 @@ func _gather() -> void:
 
 
 func _cook_recipe() -> Dictionary:
-	for id in ["cooked_fish", "flatbread"]:
+	for id in ["cooked_fish", "cooked_meat", "flatbread"]:
 		var r := Recipes.find(id)
 		if Recipes.can_craft(r, inventory, true, skills):
 			return r
