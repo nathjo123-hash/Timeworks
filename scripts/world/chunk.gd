@@ -108,18 +108,29 @@ func apply(data: Dictionary, size: float) -> void:
 	rebuild_props()
 
 
+func set_hidden(id: int, v: bool) -> void:
+	if v:
+		hidden[id] = true
+	else:
+		hidden.erase(id)
+	rebuild_props()
+
+
 ## Rebuilds prop visuals (and colliders when near) after props are hidden or shown.
 func rebuild_props() -> void:
 	for ch in _prop_root.get_children():
 		ch.queue_free()
 	var by_type := {}
 	for id in props.size():
-		if hidden.has(id):
-			continue
 		var p: Dictionary = props[id]
-		if not by_type.has(p["type"]):
-			by_type[p["type"]] = []
-		by_type[p["type"]].append(p)
+		var t: String = p["type"]
+		if hidden.has(id):
+			t = Harvest.rule(t).get("left", "")
+			if t == "":
+				continue
+		if not by_type.has(t):
+			by_type[t] = []
+		by_type[t].append(p)
 	for t in by_type:
 		var list: Array = by_type[t]
 		var mm := MultiMesh.new()

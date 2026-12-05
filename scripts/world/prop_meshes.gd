@@ -82,6 +82,10 @@ static func _build(type: String) -> Mesh:
 		"wild_wheat":
 			for p in [Vector3(0, 0, 0), Vector3(0.15, 0, 0.1), Vector3(-0.12, 0, 0.12), Vector3(0.05, 0, -0.15)]:
 				b.add(_cyl(0.0, 0.05, 1.0, 4), p + Vector3(0, 0.5, 0), WHEAT)
+		"bush":
+			b.add(_sphere(0.7, 6, 3), Vector3(0, 0.55, 0), LEAF)
+		"stump":
+			b.add(_cyl(0.26, 0.32, 0.45, 6), Vector3(0, 0.22, 0), BARK)
 		"fishing_spot":
 			b.add(_torus(0.6, 0.75), Vector3.ZERO, WATER)
 			b.add(_torus(1.0, 1.1), Vector3.ZERO, WATER)
