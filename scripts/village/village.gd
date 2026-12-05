@@ -1,0 +1,213 @@
+class_name Village
+extends RefCounted
+## Village rules: who lives here, when someone new arrives, food store, jobs, quests and tiers.
+
+const RADIUS := 40.0
+const TIERS := [[150, "City"], [100, "Town"], [50, "Large village"], [30, "Village"], [0, "Camp"]]
+const MIN_FOOD_FOR_ARRIVAL := 10
+const MAX_JOB_LEVEL := 10
+const XP_PER_LEVEL := 100
+
+## Job -> the skill Nathan must reach level 5 in by hand first ("" = always open).
+const JOBS := {"gatherer": "", "woodcutter": "woodcutting", "fisher": "fishing", "farmer": "farming", "cook": "cooking"}
+const JOB_ORDER := ["", "gatherer", "woodcutter", "fisher", "farmer", "cook"]
+const UNLOCK_LEVEL := 5
+
+## Questlines: each step asks for items; finishing the last step lets the villager work.
+const QUESTS := {
+	"elder": {"steps": [{"berries": 10}, {"cooked_fish": 5}], "intro": "I've led this tribe for many winters. Show me you can feed us.", "reward": {"wheat_seeds": 5}},
+	"hunter": {"steps": [{"fishing_spear": 1}, {"raw_fish": 5}], "intro": "My spear broke in the river. Make me a new one and I'll fish for us.", "reward": {"flint": 6}},
+	"crafter": {"steps": [{"log": 10}, {"flint": 5}], "intro": "Bring me wood and flint and I'll help build our camp.", "reward": {"stone": 6}},
+	"welcome_berries": {"steps": [{"berries": 6}], "intro": "I walked a long way. Do you have something to eat?", "reward": {}},
+	"welcome_logs": {"steps": [{"log": 5}], "intro": "Bring me some logs so I can mend my shelter.", "reward": {}},
+	"welcome_fish": {"steps": [{"cooked_fish": 3}], "intro": "A warm meal would help me settle in.", "reward": {}},
+	"welcome_fibre": {"steps": [{"fiber": 8}], "intro": "I need plant fibre to weave a sleeping mat.", "reward": {}},
+}
+const STORY_QUESTS := ["elder", "hunter", "crafter"]
+const WELCOME_QUESTS := ["welcome_berries", "welcome_logs", "welcome_fish", "welcome_fibre"]
+
+var villagers: Array = []
+var last_arrival_day := -1
+var _claims := {}        # prop key -> villager name
+
+
+static func tier_name(count: int) -> String:
+	for t in TIERS:
+		if count >= t[0]:
+			return t[1]
+	return "Camp"
+
+
+static func totem(state: WorldState) -> Dictionary:
+	for s in state.structures:
+		if s["type"] == "totem":
+			return s
+	return {}
+
+
+static func in_village(state: WorldState, p: Vector3) -> bool:
+	var t := totem(state)
+	return not t.is_empty() and Gatherer._flat_dist(state.structure_position(t), p) <= RADIUS
+
+
+static func structures_of(state: WorldState, type: String) -> Array:
+	var out := []
+	for s in state.structures:
+		if s["type"] == type and in_village(state, state.structure_position(s)):
+			out.append(s)
+	return out
+
+
+static func chest_inventory(s: Dictionary) -> Inventory:
+	var inv := Inventory.new()
+	inv.from_data(s.get("items", []))
+	return inv
+
+
+static func food_in_store(state: WorldState) -> int:
+	var n := 0
+	for c in structures_of(state, "chest"):
+		var inv := chest_inventory(c)
+		for slot in inv.slots:
+			if slot != null and ItemDB.get_item(slot["id"]).has("food"):
+				n += slot["count"]
+	return n
+
+
+## Takes one food item from the village chests. Returns how filling it was (0 when none).
+static func take_food(state: WorldState) -> float:
+	for c in structures_of(state, "chest"):
+		var inv := chest_inventory(c)
+		for slot in inv.slots:
+			if slot != null and ItemDB.get_item(slot["id"]).has("food"):
+				var food: float = ItemDB.get_item(slot["id"])["food"]
+				inv.remove(slot["id"], 1)
+				c["items"] = inv.to_data()
+				return food
+	return 0.0
+
+
+## Puts items into village chests. Returns how many did not fit.
+static func deliver(state: WorldState, id: String, n: int) -> int:
+	var left := n
+	for c in structures_of(state, "chest"):
+		if left == 0:
+			break
+		var inv := chest_inventory(c)
+		left = inv.add(id, left)
+		c["items"] = inv.to_data()
+	return left
+
+
+## Takes up to n of an item from village chests. Returns how many were taken.
+static func take(state: WorldState, id: String, n: int) -> int:
+	var got := 0
+	for c in structures_of(state, "chest"):
+		var inv := chest_inventory(c)
+		var k := mini(n - got, inv.count(id))
+		if k > 0:
+			inv.remove(id, k)
+			c["items"] = inv.to_data()
+			got += k
+		if got >= n:
+			break
+	return got
+
+
+func can_arrive(state: WorldState, day: int) -> bool:
+	if totem(state).is_empty() or day == last_arrival_day:
+		return false
+	if structures_of(state, "bed").size() <= villagers.size():
+		return false
+	return food_in_store(state) >= MIN_FOOD_FOR_ARRIVAL
+
+
+static func job_unlocked(job: String, skills: Skills) -> bool:
+	if not JOBS.has(job):
+		return false
+	var skill: String = JOBS[job]
+	return skill == "" or skills.level(skill) >= UNLOCK_LEVEL
+
+
+static func job_level(v: Dictionary) -> int:
+	return clampi(1 + int(v.get("job_xp", 0)) / XP_PER_LEVEL, 1, MAX_JOB_LEVEL)
+
+
+## Each job level is 10% faster.
+static func speed(v: Dictionary) -> float:
+	return 1.0 + 0.1 * (job_level(v) - 1)
+
+
+static func can_work(v: Dictionary) -> bool:
+	var q: String = v.get("quest", "")
+	return q == "" or int(v.get("quest_step", 0)) >= QUESTS[q]["steps"].size()
+
+
+static func quest_needs(v: Dictionary) -> Dictionary:
+	if can_work(v):
+		return {}
+	return QUESTS[v["quest"]]["steps"][int(v["quest_step"])]
+
+
+func add_villager(name: String, pos: Vector3) -> Dictionary:
+	var v := {
+		"name": name, "job": "", "job_xp": 0, "food": 80.0, "happiness": 60.0,
+		"quest": "", "quest_step": 0, "pos": [pos.x, pos.y, pos.z],
+	}
+	villagers.append(v)
+	return v
+
+
+## Hands in the current quest step's items if the bag has them all.
+func hand_in(v: Dictionary, inv: Inventory) -> bool:
+	var needs := quest_needs(v)
+	if needs.is_empty():
+		return false
+	for id in needs:
+		if inv.count(id) < needs[id]:
+			return false
+	for id in needs:
+		inv.remove(id, needs[id])
+	v["quest_step"] = int(v["quest_step"]) + 1
+	v["happiness"] = minf(100.0, float(v["happiness"]) + 10.0)
+	if can_work(v):
+		var reward: Dictionary = QUESTS[v["quest"]]["reward"]
+		for id in reward:
+			inv.add(id, reward[id])
+	return true
+
+
+func claim(key: String, who: String) -> bool:
+	if _claims.has(key) and _claims[key] != who:
+		return false
+	_claims[key] = who
+	return true
+
+
+func release(who: String) -> void:
+	for k in _claims.keys():
+		if _claims[k] == who:
+			_claims.erase(k)
+
+
+func is_claimed(key: String) -> bool:
+	return _claims.has(key)
+
+
+func to_data() -> Dictionary:
+	return {"villagers": villagers.duplicate(true), "last_arrival_day": last_arrival_day}
+
+
+func from_data(d: Dictionary) -> void:
+	villagers.clear()
+	_claims.clear()
+	last_arrival_day = int(d.get("last_arrival_day", -1))
+	for v in d.get("villagers", []):
+		if v is Dictionary and v.has("name"):
+			var p = v.get("pos", [0.0, 0.0, 0.0])
+			villagers.append({
+				"name": str(v["name"]), "job": str(v.get("job", "")), "job_xp": int(v.get("job_xp", 0)),
+				"food": float(v.get("food", 80.0)), "happiness": float(v.get("happiness", 60.0)),
+				"quest": str(v.get("quest", "")), "quest_step": int(v.get("quest_step", 0)),
+				"pos": p if p is Array and p.size() == 3 else [0.0, 0.0, 0.0],
+			})
