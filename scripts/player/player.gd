@@ -70,6 +70,13 @@ func _physics_process(delta: float) -> void:
 		velocity = Vector3.ZERO
 
 
+## Turns the body to face a world position (used while gathering).
+func face_point(p: Vector3) -> void:
+	var d := p - global_position
+	if Vector2(d.x, d.z).length() > 0.05:
+		_model.rotation.y = atan2(-d.x, -d.z)
+
+
 func is_swimming() -> bool:
 	var y := global_position.y if is_inside_tree() else position.y
 	return y < water_level - SWIM_DEPTH

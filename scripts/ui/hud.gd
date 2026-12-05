@@ -7,6 +7,8 @@ signal jump_pressed
 signal camera_pressed
 signal looked(delta: Vector2)
 signal menu_pressed
+signal action_pressed
+signal hotbar_pressed(slot: int)
 
 const LAYOUT_PATH := "user://controls.cfg"
 const MIN_SIZE := 64.0
@@ -19,12 +21,22 @@ var editing := false
 ## While true (a menu is open) touches go to the menu's buttons, not the game controls.
 var blocked := false
 var menu: MenuPanel
+var bag: BagPanel
+var hotbar: Hotbar
+var toasts: Toasts
+## Set these before adding the HUD to the tree.
+var inventory: Inventory
+var skills: Skills
+var vitals: Vitals
+var near_campfire: Callable
 
 var _root: Control
 var _buttons := {}          # name -> TouchButton
 var _editable := {}         # name -> Control
 var _edit_button: TouchButton
 var _menu_button: TouchButton
+var _bag_button: TouchButton
+var _vitals_bar: VitalsBar
 var _fps: Label
 var _held := {}             # touch index -> TouchButton
 var _edit_drag := {}        # touch index -> {name, resize, start, rect}
@@ -46,6 +58,21 @@ func _ready() -> void:
 	_editable["stick"] = stick
 	_add_button("jump", "Jump", func() -> void: jump_pressed.emit())
 	_add_button("camera", "Cam", func() -> void: camera_pressed.emit())
+	_add_button("action", "Use", func() -> void: action_pressed.emit())
+	_buttons["action"].enabled = false
+	hotbar = Hotbar.new()
+	hotbar.inventory = inventory
+	_root.add_child(hotbar)
+	_vitals_bar = VitalsBar.new()
+	_vitals_bar.vitals = vitals
+	_vitals_bar.position = Vector2(24, 24)
+	_root.add_child(_vitals_bar)
+	toasts = Toasts.new()
+	_root.add_child(toasts)
+	_bag_button = TouchButton.new()
+	_bag_button.label = "Bag"
+	_bag_button.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_bag_button)
 	_edit_button = TouchButton.new()
 	_edit_button.label = "Edit"
 	_edit_button.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -58,8 +85,15 @@ func _ready() -> void:
 	menu.visible = false
 	add_child(menu)
 	menu.closed.connect(close_menu)
+	bag = BagPanel.new()
+	bag.inventory = inventory
+	bag.skills = skills
+	bag.near_campfire = near_campfire
+	bag.visible = false
+	add_child(bag)
+	bag.closed.connect(close_bag)
 	_fps = Label.new()
-	_fps.position = Vector2(24, 16)
+	_fps.position = Vector2(24, 92)
 	_fps.add_theme_font_size_override("font_size", 28)
 	_fps.add_theme_constant_override("outline_size", 6)
 	_fps.add_theme_color_override("font_outline_color", Color.BLACK)
@@ -87,6 +121,7 @@ func default_rects(screen: Vector2) -> Dictionary:
 		"stick": Rect2(MARGIN, screen.y - MARGIN - 320, 320, 320),
 		"jump": Rect2(screen.x - MARGIN - 170, screen.y - MARGIN - 170, 170, 170),
 		"camera": Rect2(screen.x - MARGIN - 330, screen.y - MARGIN - 120, 120, 120),
+		"action": Rect2(screen.x - MARGIN - 170, screen.y - MARGIN - 380, 170, 170),
 	}
 
 
@@ -100,9 +135,14 @@ func _layout() -> void:
 	_place(look_pad, Rect2(screen.x * 0.5, 0, screen.x * 0.5, screen.y))
 	_place(_edit_button, Rect2(screen.x - MARGIN - 96, 24, 96, 96))
 	_place(_menu_button, Rect2(screen.x - MARGIN - 216, 24, 96, 96))
-	if menu:
-		menu.reset_size()
-		menu.position = (screen - menu.size) * 0.5
+	_place(_bag_button, Rect2(screen.x - MARGIN - 336, 24, 96, 96))
+	hotbar.position = Vector2((screen.x - hotbar.size.x) * 0.5, screen.y - hotbar.size.y - 24)
+	toasts.position = Vector2(screen.x * 0.25, 130)
+	toasts.size = Vector2(screen.x * 0.5, 320)
+	for p in [menu, bag]:
+		if p:
+			p.reset_size()
+			p.position = (screen - p.size) * 0.5
 
 
 func _place(c: Control, r: Rect2) -> void:
@@ -142,12 +182,34 @@ func close_menu() -> void:
 	blocked = false
 
 
+func open_bag() -> void:
+	blocked = true
+	stick.release_all()
+	look_pad.release_all()
+	bag.visible = true
+	bag.show_tab("bag")
+	bag.reset_size()
+	bag.position = (screen_size() - bag.size) * 0.5
+
+
+func close_bag() -> void:
+	bag.visible = false
+	blocked = false
+
+
+func set_action(text: String, is_enabled: bool) -> void:
+	_buttons["action"].set_label(text, is_enabled)
+
+
 func _on_press(index: int, pos: Vector2) -> void:
 	if blocked:
 		return
 	if _menu_button.get_global_rect().has_point(pos) and not editing:
 		open_menu()
 		menu_pressed.emit()
+		return
+	if _bag_button.get_global_rect().has_point(pos) and not editing:
+		open_bag()
 		return
 	if _edit_button.get_global_rect().has_point(pos):
 		_set_editing(not editing)
@@ -160,6 +222,10 @@ func _on_press(index: int, pos: Vector2) -> void:
 				var resize := pos.distance_to(r.end) < RESIZE_GRAB
 				_edit_drag[index] = {"name": name, "resize": resize, "start": pos, "rect": r}
 				return
+		return
+	var slot := hotbar.slot_at(pos)
+	if slot >= 0:
+		hotbar_pressed.emit(slot)
 		return
 	for name in _buttons:
 		var b: TouchButton = _buttons[name]
