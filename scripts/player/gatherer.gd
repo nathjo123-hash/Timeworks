@@ -1,0 +1,229 @@
+class_name Gatherer
+extends Node
+## Finds what the player can use nearby and does it RuneScape style: one attempt every TICK seconds
+## until the node runs out, the bag fills or the player walks away.
+
+signal message(text: String)
+signal xp_gained(skill: String, amount: int)
+signal changed
+
+const TICK := 1.2
+const STRUCTURE_REACH := 2.6
+
+var player: Player
+var chunks: ChunkManager
+var state: WorldState
+var inventory: Inventory
+var skills: Skills
+var structures: Structures
+var rng := RandomNumberGenerator.new()
+
+var busy := false
+var target := {}
+var _timer := 0.0
+
+
+## Nearest usable thing within reach of pos, or an empty dictionary.
+func find_target(pos: Vector3) -> Dictionary:
+	var best := {}
+	var best_d := INF
+	var center := ChunkManager.chunk_coord(pos)
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			var ch: Chunk = chunks.get_chunk(center + Vector2i(dx, dz))
+			if ch == null:
+				continue
+			for id in ch.props.size():
+				if ch.hidden.has(id):
+					continue
+				var p: Dictionary = ch.props[id]
+				var r := Harvest.rule(p["type"])
+				if r.is_empty():
+					continue
+				var d := _flat_dist(pos, p["pos"])
+				if d < _reach(r) and d < best_d:
+					best_d = d
+					best = {"kind": "prop", "type": p["type"], "pos": p["pos"], "chunk": ch.coord, "id": id, "rule": r}
+	for s in state.structures:
+		var sp := state.structure_position(s)
+		var d := _flat_dist(pos, sp)
+		if d < STRUCTURE_REACH and d < best_d:
+			best_d = d
+			best = {"kind": "structure", "type": s["type"], "pos": sp, "structure": s}
+	if not best.is_empty():
+		best["label"] = label_for(best)
+	return best
+
+
+func label_for(t: Dictionary) -> String:
+	if t["kind"] == "prop":
+		return t["rule"]["action"]
+	var s: Dictionary = t["structure"]
+	if s["type"] == "campfire":
+		return "Cook"
+	var p := state.crop_progress(s)
+	if p < 0.0:
+		return "Plant"
+	return "Harvest" if p >= 1.0 else "Growing"
+
+
+func start(t: Dictionary) -> void:
+	stop()
+	if t.is_empty():
+		return
+	player.face_point(t["pos"])
+	if t["kind"] == "structure":
+		if t["type"] == "farm_plot":
+			_use_farm(t["structure"])
+			return
+		if _cook_recipe().is_empty():
+			message.emit("Nothing to cook. Raw fish, or 3 wheat at Cooking 5")
+			return
+	else:
+		var r: Dictionary = t["rule"]
+		if r["tool"] != "" and not inventory.has_tool(r["tool"]):
+			message.emit("You need %s" % Harvest.TOOL_NAMES.get(r["tool"], r["tool"]))
+			return
+		if r["skill"] != "" and skills.level(r["skill"]) < r["level"]:
+			message.emit("You need %s level %d" % [r["skill"].capitalize(), r["level"]])
+			return
+		if inventory.is_full_for(r["item"]):
+			message.emit("Your bag is full")
+			return
+		if Harvest.is_instant(r):
+			target = t
+			_gather()
+			target = {}
+			changed.emit()
+			return
+	target = t
+	busy = true
+	_timer = 0.0
+	changed.emit()
+
+
+func stop() -> void:
+	if busy:
+		busy = false
+		target = {}
+		changed.emit()
+
+
+func _process(delta: float) -> void:
+	if not busy:
+		return
+	if player.move_input.length() > 0.2 or not _still_valid():
+		stop()
+		return
+	_timer += delta
+	if _timer >= TICK:
+		_timer -= TICK
+		if target["kind"] == "prop":
+			_gather()
+		else:
+			_cook()
+
+
+func _still_valid() -> bool:
+	if target.is_empty():
+		return false
+	if _flat_dist(player.global_position, target["pos"]) > 3.5:
+		return false
+	if target["kind"] == "prop":
+		var ch: Chunk = chunks.get_chunk(target["chunk"])
+		return ch != null and not ch.hidden.has(target["id"])
+	return true
+
+
+func _gather() -> void:
+	var r: Dictionary = target["rule"]
+	if inventory.is_full_for(r["item"]):
+		message.emit("Your bag is full")
+		stop()
+		return
+	var lvl := skills.level(r["skill"]) if r["skill"] != "" else 1
+	if not Harvest.is_instant(r) and rng.randf() > Harvest.success_chance(lvl, r["level"]):
+		return
+	var amount := rng.randi_range(r["amount"][0], r["amount"][1])
+	var left := inventory.add(r["item"], amount)
+	message.emit("+%d %s" % [amount - left, ItemDB.item_name(r["item"])])
+	if r["xp"] > 0:
+		skills.add_xp(r["skill"], r["xp"])
+		xp_gained.emit(r["skill"], r["xp"])
+	for extra in r.get("extra", {}):
+		if rng.randf() < r["extra"][extra]:
+			inventory.add(extra, 1)
+			message.emit("+1 %s" % ItemDB.item_name(extra))
+	if rng.randf() < r["deplete"]:
+		state.deplete(target["chunk"], target["id"], r["regrow"])
+		var ch: Chunk = chunks.get_chunk(target["chunk"])
+		if ch:
+			ch.set_hidden(target["id"], true)
+		stop()
+
+
+func _cook_recipe() -> Dictionary:
+	for id in ["cooked_fish", "flatbread"]:
+		var r := Recipes.find(id)
+		if Recipes.can_craft(r, inventory, true, skills):
+			return r
+	return {}
+
+
+func _cook() -> void:
+	var r := _cook_recipe()
+	if r.is_empty():
+		message.emit("Finished cooking")
+		stop()
+		return
+	var burn := clampf(0.5 - 0.03 * skills.level("cooking"), 0.02, 0.5)
+	if rng.randf() < burn:
+		for id in r["needs"]:
+			inventory.remove(id, r["needs"][id])
+		if r["out"] == "cooked_fish":
+			inventory.add("burnt_fish", 1)
+		message.emit("You burnt the %s" % ItemDB.item_name(r["out"]).to_lower())
+		return
+	Recipes.craft(r, inventory)
+	skills.add_xp("cooking", r["xp"])
+	xp_gained.emit("cooking", r["xp"])
+	message.emit("+1 %s" % ItemDB.item_name(r["out"]))
+
+
+func _use_farm(s: Dictionary) -> void:
+	var p := state.crop_progress(s)
+	if p < 0.0:
+		if not inventory.remove("wheat_seeds", 1):
+			message.emit("You need wheat seeds. Pick wild wheat")
+			return
+		state.plant(s, "wheat")
+		message.emit("Planted wheat")
+		skills.add_xp("farming", 4)
+		xp_gained.emit("farming", 4)
+	elif p < 1.0:
+		message.emit("Still growing (%d%%)" % int(p * 100.0))
+		return
+	else:
+		var wheat := rng.randi_range(2, 4)
+		var seeds := rng.randi_range(1, 2)
+		inventory.add("wheat", wheat)
+		inventory.add("wheat_seeds", seeds)
+		s["crop"] = ""
+		skills.add_xp("farming", 40)
+		xp_gained.emit("farming", 40)
+		message.emit("+%d Wheat, +%d Wheat seeds" % [wheat, seeds])
+	if structures:
+		structures.update_crop(s)
+	changed.emit()
+
+
+static func _reach(r: Dictionary) -> float:
+	if r["action"] == "Fish":
+		return 3.2
+	if r["tool"] == "axe":
+		return 2.6
+	return 2.1
+
+
+static func _flat_dist(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
