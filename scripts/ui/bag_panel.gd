@@ -8,6 +8,7 @@ signal closed
 
 var inventory: Inventory
 var skills: Skills
+var research: Research
 ## Returns true when the player stands by a campfire.
 var near_campfire: Callable
 
@@ -99,6 +100,8 @@ func _fill_bag() -> void:
 func _fill_craft() -> void:
 	var by_fire: bool = near_campfire.call() if near_campfire.is_valid() else false
 	for r in Recipes.ALL:
+		if research != null and not research.recipe_unlocked(r["id"]):
+			continue
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 16)
 		var needs := []
@@ -117,7 +120,7 @@ func _fill_craft() -> void:
 			row.add_child(_label("Cook at a\ncampfire", 22, Color(1, 0.7, 0.4)))
 		else:
 			var b := _button("Craft", Vector2(170, 80))
-			b.disabled = not Recipes.can_craft(r, inventory, by_fire, skills)
+			b.disabled = not Recipes.can_craft(r, inventory, by_fire, skills, research)
 			b.pressed.connect(func() -> void: craft.emit(r["id"]))
 			row.add_child(b)
 		_content.add_child(row)

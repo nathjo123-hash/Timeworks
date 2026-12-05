@@ -15,6 +15,12 @@ const CHEST := Color(0.48, 0.3, 0.16)
 const FUR := Color(0.78, 0.7, 0.58)
 const PAINT_RED := Color(0.7, 0.2, 0.15)
 const PAINT_WHITE := Color(0.92, 0.9, 0.85)
+const STONE_DARK := Color(0.45, 0.45, 0.48)
+const METAL := Color(0.52, 0.56, 0.62)
+const METAL_DARK := Color(0.25, 0.27, 0.3)
+const SCORCH := Color(0.16, 0.14, 0.12)
+const BEAM_BLUE := Color(0.35, 0.75, 1.0)
+const EMBER := Color(1.0, 0.5, 0.12)
 
 var state: WorldState
 var _nodes := {}        # structure dict (by instance id) -> Node3D
@@ -38,6 +44,12 @@ func remove(s: Dictionary) -> void:
 	if _nodes.has(id):
 		_nodes[id].queue_free()
 		_nodes.erase(id)
+
+
+## Redraws one structure after its data changed (wreck parts, totem tier).
+func refresh(s: Dictionary) -> void:
+	remove(s)
+	_add(s)
 
 
 func update_crop(s: Dictionary) -> void:
@@ -79,6 +91,57 @@ func _add(s: Dictionary) -> void:
 	root.position = state.structure_position(s)
 	root.rotation.y = s.get("rot", 0.0)
 	match s["type"]:
+		"fire_circle":
+			for k in 12:
+				var a := k * TAU / 12.0
+				var st := MeshInstance3D.new()
+				st.mesh = _sphere(0.22)
+				st.material_override = Player._flat(STONE)
+				st.position = Vector3(cos(a) * 0.75, 0.1, sin(a) * 0.75)
+				root.add_child(st)
+			for k in 4:
+				var a := k * TAU / 4.0 + PI / 4.0
+				var seat := MeshInstance3D.new()
+				seat.mesh = _box(Vector3(1.1, 0.3, 0.32))
+				seat.material_override = Player._flat(LOG)
+				seat.position = Vector3(cos(a) * 1.4, 0.15, sin(a) * 1.4)
+				seat.rotation.y = -a + PI / 2.0
+				root.add_child(seat)
+			_fire(root, 1.4)
+			var marker := MeshInstance3D.new()
+			marker.mesh = _cylinder(0.08, 2.4)
+			marker.material_override = Player._flat(FLOOR)
+			marker.position = Vector3(1.2, 1.2, -1.2)
+			root.add_child(marker)
+			_block(root, Vector3(0.5, 0.35, 0.1), Vector3(1.2, 2.2, -1.12), PAINT_RED, false)
+		"stone_floor":
+			_block(root, Vector3(4, 2, 4), Vector3(0, -1.0, 0), STONE, true)
+			for k in 3:
+				_block(root, Vector3(4.02, 0.03, 0.06), Vector3(0, 0.005, -1.0 + k * 1.0), STONE_DARK, false)
+		"stone_wall":
+			_block(root, Vector3(4, 3, 0.4), Vector3(0, 1.5, 0), STONE, true)
+			for k in 3:
+				_block(root, Vector3(4.02, 0.06, 0.42), Vector3(0, 0.75 + k * 0.75, 0), STONE_DARK, false)
+		"reed_basket":
+			var basket := MeshInstance3D.new()
+			var bm := CylinderMesh.new()
+			bm.top_radius = 0.45
+			bm.bottom_radius = 0.36
+			bm.height = 0.8
+			bm.radial_segments = 8
+			bm.rings = 1
+			basket.mesh = bm
+			basket.material_override = Player._flat(THATCH)
+			basket.position.y = 0.4
+			root.add_child(basket)
+			var rim := MeshInstance3D.new()
+			rim.mesh = _cylinder(0.48, 0.08)
+			rim.material_override = Player._flat(THATCH.darkened(0.3))
+			rim.position.y = 0.8
+			root.add_child(rim)
+			_collider(root, Vector3(0.9, 0.9, 0.9), Vector3(0, 0.45, 0))
+		"time_machine":
+			_wreck(root, s)
 		"campfire":
 			for k in 7:
 				var a := k * TAU / 7.0
@@ -149,6 +212,15 @@ func _add(s: Dictionary) -> void:
 			_block(root, Vector3(0.66, 0.5, 0.2), Vector3(0, 2.6, -0.22), PAINT_RED, false)
 			_block(root, Vector3(0.5, 0.4, 0.2), Vector3(0, 1.8, -0.22), PAINT_WHITE, false)
 			_block(root, Vector3(1.6, 0.18, 0.18), Vector3(0, 2.95, 0), PAINT_RED, false)
+			if int(s.get("tier", 0)) >= 1:
+				# Village tier: a taller pole with banners.
+				var top := MeshInstance3D.new()
+				top.mesh = _cylinder(0.18, 1.4)
+				top.material_override = Player._flat(FLOOR)
+				top.position.y = 3.9
+				root.add_child(top)
+				_block(root, Vector3(0.05, 0.9, 0.7), Vector3(0.0, 4.1, 0.4), PAINT_RED, false)
+				_block(root, Vector3(0.05, 0.9, 0.7), Vector3(0.0, 4.1, -0.4), PAINT_WHITE, false)
 			_collider(root, Vector3(0.7, 3.2, 0.7), Vector3(0, 1.6, 0))
 		"farm_plot":
 			var soil := MeshInstance3D.new()
@@ -160,6 +232,130 @@ func _add(s: Dictionary) -> void:
 	_nodes[_id(s)] = root
 	if s["type"] == "farm_plot":
 		update_crop(s)
+
+
+## A small fire with a flame, glow and light, scaled up for the fire circle.
+func _fire(root: Node3D, k: float) -> void:
+	for i in 3:
+		var lg := MeshInstance3D.new()
+		lg.mesh = _box(Vector3(0.12, 0.12, 0.8) * k)
+		lg.material_override = Player._flat(LOG)
+		lg.rotation = Vector3(0.0, i * TAU / 3.0, 0.0)
+		lg.position.y = 0.1
+		root.add_child(lg)
+	var flame := MeshInstance3D.new()
+	flame.mesh = _cone(0.22 * k, 0.6 * k)
+	flame.material_override = _glow(Color(1.0, 0.55, 0.1), 2.0)
+	flame.position.y = 0.4 * k
+	root.add_child(flame)
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.6, 0.3)
+	light.light_energy = 1.6
+	light.omni_range = 7.0 * k
+	light.position.y = 0.8 * k
+	root.add_child(light)
+
+
+## The crashed time machine: a tilted pod on scorched ground, a beam of light so you can find it,
+## and the parts you've built so far.
+func _wreck(root: Node3D, s: Dictionary) -> void:
+	var scorch := MeshInstance3D.new()
+	scorch.mesh = _cylinder(2.8, 0.06)
+	scorch.material_override = Player._flat(SCORCH)
+	scorch.position.y = 0.03
+	root.add_child(scorch)
+	var pod := Node3D.new()
+	pod.rotation = Vector3(0.0, 0.0, 0.28)
+	pod.position = Vector3(0.0, 0.2, 0.0)
+	root.add_child(pod)
+	var hull := MeshInstance3D.new()
+	var hm := CylinderMesh.new()
+	hm.top_radius = 1.2
+	hm.bottom_radius = 1.45
+	hm.height = 1.7
+	hm.radial_segments = 10
+	hm.rings = 1
+	hull.mesh = hm
+	hull.material_override = Player._flat(METAL)
+	hull.position.y = 0.85
+	pod.add_child(hull)
+	var dome := MeshInstance3D.new()
+	var dm := SphereMesh.new()
+	dm.radius = 1.2
+	dm.height = 1.4
+	dm.radial_segments = 10
+	dm.rings = 4
+	dome.mesh = dm
+	dome.material_override = Player._flat(METAL_DARK)
+	dome.position.y = 1.75
+	pod.add_child(dome)
+	for k in 3:
+		var fin := MeshInstance3D.new()
+		fin.mesh = _box(Vector3(0.12, 1.1, 0.9))
+		fin.material_override = Player._flat(METAL_DARK)
+		var a := k * TAU / 3.0 + 0.4
+		fin.position = Vector3(cos(a) * 1.45, 0.5, sin(a) * 1.45)
+		fin.rotation = Vector3(0.3, -a, 0.0)
+		pod.add_child(fin)
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.38
+	tm.outer_radius = 0.55
+	tm.rings = 10
+	tm.ring_segments = 4
+	ring.mesh = tm
+	ring.material_override = Player._flat(METAL_DARK)
+	ring.rotation.x = PI / 2.0
+	ring.position = Vector3(0.0, 1.0, 1.42)
+	pod.add_child(ring)
+	var built := Ages.part_step(s, "ember_core")
+	if built > 0:
+		var core := MeshInstance3D.new()
+		var cm := SphereMesh.new()
+		cm.radius = 0.15 + 0.1 * built
+		cm.height = cm.radius * 2.0
+		cm.radial_segments = 8
+		cm.rings = 4
+		core.mesh = cm
+		core.material_override = _glow(EMBER, 1.0 + built)
+		core.position = Vector3(0.0, 1.0, 1.5)
+		pod.add_child(core)
+	var done := Ages.part_complete(s, "ember_core")
+	var beam := MeshInstance3D.new()
+	var bm := CylinderMesh.new()
+	bm.top_radius = 0.05
+	bm.bottom_radius = 0.35
+	bm.height = 80.0
+	bm.radial_segments = 6
+	bm.rings = 1
+	beam.mesh = bm
+	var beam_mat := StandardMaterial3D.new()
+	beam_mat.albedo_color = Color(Color(1.0, 0.62, 0.15) if done else BEAM_BLUE, 0.35)
+	beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	beam_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	beam_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	beam.mesh.material = beam_mat
+	beam.position.y = 41.0
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(beam)
+	var light := OmniLight3D.new()
+	light.light_color = EMBER if done else BEAM_BLUE
+	light.light_energy = 1.2
+	light.omni_range = 8.0
+	light.position.y = 2.5
+	root.add_child(light)
+	_collider(root, Vector3(2.8, 2.6, 2.8), Vector3(0, 1.3, 0))
+
+
+static func _glow(c: Color, energy: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.emission_enabled = true
+	m.emission = c
+	m.emission_energy_multiplier = energy
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	return m
 
 
 func _block(root: Node3D, size: Vector3, offset: Vector3, colour: Color, solid: bool) -> void:
