@@ -26,6 +26,8 @@ const EMBER := Color(1.0, 0.5, 0.12)
 static var _cache := {}
 static var _material: StandardMaterial3D
 static var _glow: StandardMaterial3D
+static var _rift: StandardMaterial3D
+const RIFT := Color(0.7, 0.35, 1.0)
 
 
 static func material() -> StandardMaterial3D:
@@ -47,6 +49,19 @@ static func glow_material() -> StandardMaterial3D:
 		_glow.emission = EMBER
 		_glow.emission_energy_multiplier = 1.6
 	return _glow
+
+
+## Glowing purple, for time rifts.
+static func rift_material() -> StandardMaterial3D:
+	if _rift == null:
+		_rift = StandardMaterial3D.new()
+		_rift.vertex_color_use_as_albedo = true
+		_rift.vertex_color_is_srgb = true
+		_rift.emission_enabled = true
+		_rift.emission = RIFT
+		_rift.emission_energy_multiplier = 2.2
+		_rift.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return _rift
 
 
 static func get_mesh(type: String) -> Mesh:
@@ -111,6 +126,18 @@ static func _build(type: String) -> Mesh:
 			glow.add(_cyl(0.0, 0.16, 0.8, 4), Vector3(0.1, 1.0, -0.4), EMBER, Vector3(0.5, 0, 0.1))
 			glow.add(_cyl(0.0, 0.14, 0.7, 4), Vector3(0.75, 0.55, -0.1), EMBER, Vector3(0.0, 0, -1.1))
 			glow.commit_into(mesh, glow_material())
+			return mesh
+		"rift":
+			# A standing ring of light with a darker core: a tear in time.
+			b.add(_torus(2.2, 2.6), Vector3(0, 2.6, 0), RIFT, Vector3(PI / 2.0, 0, 0))
+			b.add(_sphere(0.5, 6, 3), Vector3(0, 2.6, 0), RIFT.darkened(0.2))
+			var mesh := ArrayMesh.new()
+			b.commit_into(mesh, rift_material())
+			var base := _Builder.new()
+			for k in 5:
+				var a := k * TAU / 5.0
+				base.add(_cyl(0.0, 0.35, 1.2, 4), Vector3(cos(a) * 2.4, 0.5, sin(a) * 2.4), Color(0.2, 0.15, 0.25), Vector3(0.0, 0.0, 0.3))
+			base.commit_into(mesh, material())
 			return mesh
 		"fishing_spot":
 			b.add(_torus(0.6, 0.75), Vector3.ZERO, WATER)

@@ -13,6 +13,16 @@ const PROP_CELL := 4.0
 ## so older saves' prop ids stay the same.
 const EMBER_CHANCE := 1.0 / 12.0
 const EMBER_MIN_DIST := 80.0
+## Time rifts: at most one per RIFT_REGION x RIFT_REGION chunks, never near spawn. Each has a ring
+## of ember rocks (added after everything else in its chunk) and rift raptors guarding it.
+const RIFT_REGION := 8
+const RIFT_CHANCE := 0.6
+const RIFT_MIN_DIST := 250.0
+const RIFT_EMBERS := 6
+## Creatures: chance per chunk of a group of animals, and of guardians in the danger rings.
+const ANIMAL_CHANCE := 0.12
+const GUARDIAN_CHANCE := 0.1
+const GUARDIAN_PER_RING := 0.03
 
 ## Chance per 4 m cell of each prop type, by biome.
 const PROP_TABLE := {
@@ -144,7 +154,82 @@ func props_for_chunk(cx: int, cz: int, chunk_size: float) -> Array:
 			if t != "":
 				out.append({"type": t, "pos": Vector3(x, h, z), "rot": rot, "scale": scl})
 	_add_ember_rocks(out, cx, cz, chunk_size)
+	_add_rift(out, cx, cz, chunk_size)
 	return out
+
+
+## The rift in a region of chunks, or {} when it has none: {"chunk": Vector2i, "pos": Vector3}.
+func rift_in_region(rx: int, rz: int, chunk_size: float) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash_chunk(world_seed + 4241, rx, rz)
+	if rng.randf() >= RIFT_CHANCE:
+		return {}
+	var cx := rx * RIFT_REGION + rng.randi_range(0, RIFT_REGION - 1)
+	var cz := rz * RIFT_REGION + rng.randi_range(0, RIFT_REGION - 1)
+	var x := cx * chunk_size + rng.randf_range(10.0, chunk_size - 10.0)
+	var z := cz * chunk_size + rng.randf_range(10.0, chunk_size - 10.0)
+	if x * x + z * z < RIFT_MIN_DIST * RIFT_MIN_DIST:
+		return {}
+	var h := height(x, z)
+	if h <= SEA_LEVEL + 0.5:
+		return {}
+	return {"chunk": Vector2i(cx, cz), "pos": Vector3(x, h, z)}
+
+
+func rift_for_chunk(cx: int, cz: int, chunk_size: float) -> Dictionary:
+	var r := rift_in_region(floori(float(cx) / RIFT_REGION), floori(float(cz) / RIFT_REGION), chunk_size)
+	if r.is_empty() or r["chunk"] != Vector2i(cx, cz):
+		return {}
+	return r
+
+
+func _add_rift(out: Array, cx: int, cz: int, chunk_size: float) -> void:
+	var r := rift_for_chunk(cx, cz, chunk_size)
+	if r.is_empty():
+		return
+	var c: Vector3 = r["pos"]
+	for k in RIFT_EMBERS:
+		var a := k * TAU / RIFT_EMBERS + 0.4
+		var x := c.x + cos(a) * 6.0
+		var z := c.z + sin(a) * 6.0
+		var h := height(x, z)
+		if h > SEA_LEVEL + 0.3:
+			out.append({"type": "ember_rock", "pos": Vector3(x, h, z), "rot": a, "scale": 1.1})
+	out.append({"type": "rift", "pos": c, "rot": 0.0, "scale": 1.0})
+
+
+## Creatures that live in a chunk: [{type, home: Vector3, id}]. The id is the index in this list.
+func creatures_for_chunk(cx: int, cz: int, chunk_size: float) -> Array:
+	var out := []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash_chunk(world_seed + 9173, cx, cz)
+	var center := Vector3((cx + 0.5) * chunk_size, 0.0, (cz + 0.5) * chunk_size)
+	var ring := Combat.ring(center)
+	var roll := rng.randf()
+	var pick := rng.randf()
+	var count := rng.randi_range(1, 3)
+	var bx := cx * chunk_size + rng.randf_range(5.0, chunk_size - 5.0)
+	var bz := cz * chunk_size + rng.randf_range(5.0, chunk_size - 5.0)
+	if roll < ANIMAL_CHANCE:
+		var t := "deer" if pick < 0.65 else "boar"
+		_add_group(out, rng, t, count if t == "deer" else 1, bx, bz)
+	elif ring > 0 and roll < ANIMAL_CHANCE + GUARDIAN_CHANCE + GUARDIAN_PER_RING * ring:
+		var t: String = Creatures.RING_GUARDIANS[ring]
+		_add_group(out, rng, t, clampi(count, 2, 3) if t == "dire_wolf" else 1, bx, bz)
+	var rift := rift_for_chunk(cx, cz, chunk_size)
+	if not rift.is_empty():
+		var c: Vector3 = rift["pos"]
+		_add_group(out, rng, "rift_raptor", 3, c.x, c.z)
+	return out
+
+
+func _add_group(out: Array, rng: RandomNumberGenerator, type: String, n: int, bx: float, bz: float) -> void:
+	for k in n:
+		var x := bx + rng.randf_range(-3.0, 3.0)
+		var z := bz + rng.randf_range(-3.0, 3.0)
+		var h := height(x, z)
+		if h > SEA_LEVEL + 0.3:
+			out.append({"type": type, "home": Vector3(x, h, z), "id": out.size()})
 
 
 func _add_ember_rocks(out: Array, cx: int, cz: int, chunk_size: float) -> void:
