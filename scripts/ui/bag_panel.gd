@@ -1,0 +1,164 @@
+class_name BagPanel
+extends PanelContainer
+## Bag, crafting and skills, in three tabs.
+
+signal use_slot(slot: int)
+signal craft(recipe_id: String)
+signal closed
+
+var inventory: Inventory
+var skills: Skills
+## Returns true when the player stands by a campfire.
+var near_campfire: Callable
+
+var _tab := "bag"
+var _content: VBoxContainer
+var _tab_buttons := {}
+
+
+func _ready() -> void:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.08, 0.07, 0.06, 0.94)
+	style.set_corner_radius_all(18)
+	style.set_content_margin_all(22)
+	add_theme_stylebox_override("panel", style)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 14)
+	add_child(box)
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 10)
+	box.add_child(tabs)
+	for t in ["bag", "craft", "skills"]:
+		var b := _button(t.capitalize(), Vector2(200, 76))
+		b.toggle_mode = true
+		b.pressed.connect(show_tab.bind(t))
+		tabs.add_child(b)
+		_tab_buttons[t] = b
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tabs.add_child(spacer)
+	var close := _button("Close", Vector2(160, 76))
+	close.pressed.connect(func() -> void: closed.emit())
+	tabs.add_child(close)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(1100, 560)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(scroll)
+	_content = VBoxContainer.new()
+	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_content.add_theme_constant_override("separation", 12)
+	scroll.add_child(_content)
+	inventory.changed.connect(refresh)
+	skills.xp_changed.connect(func(_s: String, _x: int) -> void: refresh())
+
+
+func show_tab(t: String) -> void:
+	_tab = t
+	for k in _tab_buttons:
+		_tab_buttons[k].button_pressed = k == t
+	refresh()
+
+
+func refresh() -> void:
+	if not visible or _content == null:
+		return
+	for c in _content.get_children():
+		c.queue_free()
+	match _tab:
+		"bag":
+			_fill_bag()
+		"craft":
+			_fill_craft()
+		"skills":
+			_fill_skills()
+
+
+func _fill_bag() -> void:
+	_content.add_child(_label("Tap food to eat it, or a campfire or farm plot to place it.", 24, Color(0.8, 0.8, 0.8)))
+	var grid := GridContainer.new()
+	grid.columns = 6
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	_content.add_child(grid)
+	for i in Inventory.SIZE:
+		var s = inventory.slots[i]
+		var text := "" if s == null else "%s\n%d" % [ItemDB.item_name(s["id"]), s["count"]]
+		var b := _button(text, Vector2(170, 110))
+		b.add_theme_font_size_override("font_size", 22)
+		if s != null:
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = ItemDB.colour(s["id"]).darkened(0.45)
+			sb.set_corner_radius_all(10)
+			b.add_theme_stylebox_override("normal", sb)
+			b.pressed.connect(func() -> void: use_slot.emit(i))
+		else:
+			b.disabled = true
+		grid.add_child(b)
+
+
+func _fill_craft() -> void:
+	var by_fire: bool = near_campfire.call() if near_campfire.is_valid() else false
+	for r in Recipes.ALL:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 16)
+		var needs := []
+		for id in r["needs"]:
+			needs.append("%d %s (%d)" % [r["needs"][id], ItemDB.item_name(id), inventory.count(id)])
+		var extra := ""
+		if r.has("tool"):
+			extra += "  Needs %s." % Harvest.TOOL_NAMES.get(r["tool"], r["tool"])
+		if r.has("skill"):
+			extra += "  %s %d." % [r["skill"].capitalize(), r["level"]]
+		var info := _label("%s\n%s%s" % [ItemDB.item_name(r["out"]), ", ".join(needs), extra], 24, Color.WHITE)
+		info.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(info)
+		if r.get("station", "") == "campfire":
+			row.add_child(_label("Cook at a\ncampfire", 22, Color(1, 0.7, 0.4)))
+		else:
+			var b := _button("Craft", Vector2(170, 80))
+			b.disabled = not Recipes.can_craft(r, inventory, by_fire, skills)
+			b.pressed.connect(func() -> void: craft.emit(r["id"]))
+			row.add_child(b)
+		_content.add_child(row)
+
+
+func _fill_skills() -> void:
+	for n in Skills.NAMES:
+		var lvl := skills.level(n)
+		var xp := skills.xp(n)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 16)
+		var name := _label("%s  %d" % [n.capitalize(), lvl], 30, Color.WHITE)
+		name.custom_minimum_size = Vector2(340, 0)
+		name.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		row.add_child(name)
+		var bar := ProgressBar.new()
+		bar.custom_minimum_size = Vector2(460, 34)
+		bar.show_percentage = false
+		var lo := Skills.xp_for_level(lvl)
+		var hi := Skills.xp_for_level(lvl + 1)
+		bar.min_value = lo
+		bar.max_value = maxi(hi, lo + 1)
+		bar.value = xp
+		row.add_child(bar)
+		var txt := "Max level" if lvl >= Skills.MAX_LEVEL else "%d / %d XP" % [xp, hi]
+		row.add_child(_label(txt, 22, Color(0.8, 0.8, 0.8)))
+		_content.add_child(row)
+
+
+func _label(text: String, fs: int, c: Color) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", fs)
+	l.add_theme_color_override("font_color", c)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return l
+
+
+func _button(text: String, min_size: Vector2) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = min_size
+	b.add_theme_font_size_override("font_size", 28)
+	return b
