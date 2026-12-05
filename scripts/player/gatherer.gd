@@ -6,6 +6,10 @@ extends Node
 signal message(text: String)
 signal xp_gained(skill: String, amount: int)
 signal changed
+## A chest, bed or totem was used.
+signal used(structure: Dictionary)
+
+const USABLE := {"campfire": true, "farm_plot": true, "chest": true, "bed": true, "totem": true}
 
 const TICK := 1.2
 const STRUCTURE_REACH := 2.6
@@ -45,6 +49,8 @@ func find_target(pos: Vector3) -> Dictionary:
 					best_d = d
 					best = {"kind": "prop", "type": p["type"], "pos": p["pos"], "chunk": ch.coord, "id": id, "rule": r}
 	for s in state.structures:
+		if not USABLE.has(s["type"]):
+			continue
 		var sp := state.structure_position(s)
 		var d := _flat_dist(pos, sp)
 		if d < STRUCTURE_REACH and d < best_d:
@@ -59,8 +65,15 @@ func label_for(t: Dictionary) -> String:
 	if t["kind"] == "prop":
 		return t["rule"]["action"]
 	var s: Dictionary = t["structure"]
-	if s["type"] == "campfire":
-		return "Cook"
+	match s["type"]:
+		"campfire":
+			return "Cook"
+		"chest":
+			return "Open"
+		"bed":
+			return "Sleep"
+		"totem":
+			return "Tribe"
 	var p := state.crop_progress(s)
 	if p < 0.0:
 		return "Plant"
@@ -73,6 +86,9 @@ func start(t: Dictionary) -> void:
 		return
 	player.face_point(t["pos"])
 	if t["kind"] == "structure":
+		if t["type"] in ["chest", "bed", "totem"]:
+			used.emit(t["structure"])
+			return
 		if t["type"] == "farm_plot":
 			_use_farm(t["structure"])
 			return

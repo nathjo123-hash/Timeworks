@@ -19,6 +19,9 @@ var vitals := Vitals.new()
 var state := WorldState.new()
 var structures: Structures
 var gatherer: Gatherer
+var build: BuildMode
+var tribe: VillageManager
+var village_panel: VillagePanel
 
 var _autosave := 0.0
 var _target_timer := 0.0
@@ -63,6 +66,24 @@ func _ready() -> void:
 	gatherer.skills = skills
 	gatherer.structures = structures
 	add_child(gatherer)
+	build = BuildMode.new()
+	build.player = player
+	build.rig = rig
+	build.chunks = chunks
+	build.state = state
+	build.structures = structures
+	build.inventory = inventory
+	add_child(build)
+	tribe = VillageManager.new()
+	tribe.state = state
+	tribe.chunks = chunks
+	tribe.day_night = day_night
+	tribe.structures = structures
+	add_child(tribe)
+	tribe.load_data(data.get("village", {}))
+	var saved_spawn = data.get("spawn")
+	if saved_spawn is Array and saved_spawn.size() == 3:
+		player.spawn_point = Vector3(float(saved_spawn[0]), float(saved_spawn[1]), float(saved_spawn[2]))
 	hud = HUD_SCENE.instantiate()
 	hud.inventory = inventory
 	hud.skills = skills
@@ -76,6 +97,18 @@ func _ready() -> void:
 	hud.hotbar_pressed.connect(use_slot)
 	hud.bag.use_slot.connect(use_slot)
 	hud.bag.craft.connect(craft)
+	hud.build_pressed.connect(_toggle_build)
+	hud.build_bar_pressed.connect(_on_build_bar)
+	build.message.connect(func(t: String) -> void: hud.toasts.show_text(t))
+	gatherer.used.connect(_use_structure)
+	tribe.message.connect(func(t: String) -> void: hud.toasts.show_text(t, Color(1.0, 0.9, 0.6)))
+	village_panel = VillagePanel.new()
+	village_panel.manager = tribe
+	village_panel.skills = skills
+	village_panel.inventory = inventory
+	village_panel.visible = false
+	hud.add_child(village_panel)
+	village_panel.closed.connect(hud.close_panel)
 	hud.menu.view_changed.connect(_on_view_changed)
 	hud.menu.save_requested.connect(func() -> void:
 		save_game()
@@ -103,7 +136,10 @@ func _hide_depleted(ch: Chunk) -> void:
 	var any := false
 	for k in state.depleted:
 		if k.begins_with(prefix):
-			ch.hidden[int(k.substr(prefix.length()))] = true
+			var id := int(k.substr(prefix.length()))
+			ch.hidden[id] = true
+			if state.depleted[k] >= WorldState.CLEARED:
+				ch.cleared[id] = true
 			any = true
 	if any:
 		ch.rebuild_props()
@@ -122,6 +158,9 @@ func _process(delta: float) -> void:
 
 
 func _refresh_target() -> void:
+	if build.active:
+		hud.set_action("Remove" if build.removing else "Place", true)
+		return
 	if gatherer.busy:
 		hud.set_action("Stop", true)
 		return
@@ -146,12 +185,64 @@ func _physics_process(delta: float) -> void:
 
 
 func _on_action() -> void:
+	if build.active:
+		build.confirm()
+		return
 	if gatherer.busy:
 		gatherer.stop()
 		return
 	_target = gatherer.find_target(player.global_position)
 	gatherer.start(_target)
 	_refresh_target()
+
+
+func _toggle_build() -> void:
+	if build.active:
+		build.stop()
+		hud.set_building(false)
+	else:
+		gatherer.stop()
+		build.start()
+		hud.set_building(true)
+		hud.toasts.show_text("Aim with the camera, then tap Place")
+	_refresh_target()
+
+
+func _on_build_bar(action: String) -> void:
+	match action:
+		"turn":
+			build.rotate()
+		"remove":
+			build.toggle_remove()
+		"done":
+			_toggle_build()
+			return
+		_:
+			build.choose(action)
+	hud.build_bar.selected = build.piece
+	hud.build_bar.removing = build.removing
+	hud.build_bar.queue_redraw()
+	_refresh_target()
+
+
+func _use_structure(s: Dictionary) -> void:
+	match s["type"]:
+		"chest":
+			var chest := Inventory.new()
+			chest.from_data(s.get("items", []))
+			chest.changed.connect(func() -> void: s["items"] = chest.to_data())
+			hud.open_chest(inventory, chest)
+		"bed":
+			player.spawn_point = state.structure_position(s) + Vector3(0, 0.6, 0)
+			if DayNight.daylight(day_night.time) < 0.3:
+				day_night.time = 0.27
+				vitals.food = maxf(0.0, vitals.food - 10.0)
+				hud.toasts.show_text("You sleep until morning")
+			else:
+				hud.toasts.show_text("You can only sleep at night. You'll wake here if you faint")
+		"totem":
+			village_panel.refresh()
+			hud.open_panel(village_panel)
 
 
 func near_campfire() -> bool:
@@ -217,7 +308,7 @@ func _faint() -> void:
 	player.velocity = Vector3.ZERO
 	vitals.reset()
 	vitals.food = 40.0
-	hud.toasts.show_text("You fainted from hunger and woke at the start", Color(1.0, 0.5, 0.5))
+	hud.toasts.show_text("You fainted from hunger and woke up at home", Color(1.0, 0.5, 0.5))
 
 
 func save_game() -> void:
@@ -232,6 +323,8 @@ func save_game() -> void:
 		"skills": skills.to_data(),
 		"vitals": vitals.to_data(),
 		"world": state.to_data(),
+		"spawn": [player.spawn_point.x, player.spawn_point.y, player.spawn_point.z],
+		"village": tribe.to_data(),
 	})
 
 
