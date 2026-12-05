@@ -6,6 +6,7 @@ signal closed
 
 var manager: VillageManager
 var skills: Skills
+var research: Research
 var inventory: Inventory
 
 var _content: VBoxContainer
@@ -54,7 +55,7 @@ func refresh() -> void:
 			24, Color(0.85, 0.85, 0.85)))
 		return
 	_content.add_child(_label(
-		"New people arrive in the morning when there's a free bed and 10+ food in the chests. Jobs open up once you reach level 5 in that skill yourself.",
+		"New people arrive in the morning when there are free beds and 10 food per newcomer in the chests; the bigger the tribe, the more come at once. Jobs open up once you reach level 5 in that skill yourself (Scholar comes from Storytelling).",
 		22, Color(0.75, 0.75, 0.75)))
 	for vil in v.villagers:
 		_content.add_child(_row(vil))
@@ -113,7 +114,7 @@ func _next_job(current: String) -> String:
 	var i := order.find(current)
 	for k in range(1, order.size() + 1):
 		var j: String = order[(i + k) % order.size()]
-		if j == "" or Village.job_unlocked(j, skills):
+		if j == "" or Village.job_unlocked(j, skills, research):
 			return j
 	return ""
 

@@ -11,6 +11,7 @@ signal action_pressed
 signal hotbar_pressed(slot: int)
 signal build_pressed
 signal build_bar_pressed(action: String)
+signal guide_pressed
 
 const LAYOUT_PATH := "user://controls.cfg"
 const MIN_SIZE := 64.0
@@ -28,11 +29,14 @@ var hotbar: Hotbar
 var toasts: Toasts
 var build_bar: BuildBar
 var chest_panel: ChestPanel
+var guide: GuideBubble
+var age_overlay: AgeUpOverlay
 var building := false
 ## Set these before adding the HUD to the tree.
 var inventory: Inventory
 var skills: Skills
 var vitals: Vitals
+var research: Research
 var near_campfire: Callable
 
 var _root: Control
@@ -86,6 +90,7 @@ func _ready() -> void:
 	_root.add_child(_build_button)
 	build_bar = BuildBar.new()
 	build_bar.inventory = inventory
+	build_bar.research = research
 	build_bar.visible = false
 	_root.add_child(build_bar)
 	_edit_button = TouchButton.new()
@@ -103,6 +108,7 @@ func _ready() -> void:
 	bag = BagPanel.new()
 	bag.inventory = inventory
 	bag.skills = skills
+	bag.research = research
 	bag.near_campfire = near_campfire
 	bag.visible = false
 	add_child(bag)
@@ -117,6 +123,11 @@ func _ready() -> void:
 	_fps.add_theme_constant_override("outline_size", 6)
 	_fps.add_theme_color_override("font_outline_color", Color.BLACK)
 	_root.add_child(_fps)
+	guide = GuideBubble.new()
+	guide.position = Vector2(24, 140)
+	_root.add_child(guide)
+	age_overlay = AgeUpOverlay.new()
+	add_child(age_overlay)
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 
@@ -249,6 +260,8 @@ func close_panel() -> void:
 func set_building(v: bool) -> void:
 	building = v
 	build_bar.visible = v
+	build_bar.refit()
+	build_bar.position = Vector2((screen_size().x - build_bar.size.x) * 0.5, screen_size().y - build_bar.size.y - 24)
 	hotbar.visible = not v
 	_build_button.set_label("Done" if v else "Build", true)
 	build_bar.queue_redraw()
@@ -270,6 +283,9 @@ func _on_press(index: int, pos: Vector2) -> void:
 		return
 	if _build_button.get_global_rect().has_point(pos) and not editing:
 		build_pressed.emit()
+		return
+	if guide.orb_rect().has_point(pos) and not editing:
+		guide_pressed.emit()
 		return
 	if _edit_button.get_global_rect().has_point(pos):
 		_set_editing(not editing)
