@@ -1,0 +1,115 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VERSION: 4.7.2
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Godot and Android templates
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-android
+
+      - name: Install Godot and Android export templates
+        run: |
+          BASE=https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable
+          if [ ! -x ~/godot/godot ]; then
+            mkdir -p ~/godot
+            wget -q "$BASE/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" -O godot.zip
+            unzip -q godot.zip -d ~/godot
+            mv ~/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64 ~/godot/godot
+          fi
+          T=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          if [ ! -f "$T/android_debug.apk" ]; then
+            wget -q "$BASE/Godot_v${GODOT_VERSION}-stable_export_templates.tpz" -O templates.tpz
+            unzip -q templates.tpz 'templates/android_*' 'templates/version.txt'
+            mkdir -p "$T"
+            mv templates/* "$T/"
+            rm templates.tpz
+          fi
+          ls "$T"
+
+      - name: Import project and point Godot at the Android SDK
+        run: |
+          ~/godot/godot --headless --editor --quit || true
+          ~/godot/godot --headless --import 2>&1 | tee import.log
+          S=~/.config/godot/editor_settings-4.7.tres
+          sed -i "s#^export/android/android_sdk_path = .*#export/android/android_sdk_path = \"$ANDROID_HOME\"#" "$S"
+          sed -i "s#^export/android/java_sdk_path = .*#export/android/java_sdk_path = \"$JAVA_HOME_17_X64\"#" "$S"
+          grep "^export/android" "$S"
+
+      - name: Run tests
+        run: |
+          ~/godot/godot --headless --script res://tests/run_tests.gd 2>&1 | tee test.log
+          ! grep -q "SCRIPT ERROR" test.log
+          ~/godot/godot --headless --script res://tests/smoke_main.gd 2>&1 | tee smoke.log
+          grep -q "SMOKE OK" smoke.log
+          ! grep -q "SCRIPT ERROR" smoke.log
+
+      - name: Export APK
+        env:
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ runner.temp }}/debug.keystore
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+        run: |
+          # Debug-only signing key kept in the repo so each build installs over the last one.
+          # The first run makes it and commits it back.
+          K="$GODOT_ANDROID_KEYSTORE_DEBUG_PATH"
+          if [ -f android/debug.keystore.b64 ]; then
+            base64 -d android/debug.keystore.b64 > "$K"
+          else
+            keytool -genkeypair -keystore "$K" -storepass android -alias androiddebugkey \
+              -keypass android -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+            mkdir -p android
+            base64 -w 76 "$K" > android/debug.keystore.b64
+            git config user.name "build-bot"
+            git config user.email "build-bot@users.noreply.github.com"
+            git add android/debug.keystore.b64
+            git commit -m "Add debug signing key [skip ci]"
+            git push origin HEAD:main
+          fi
+          sed -i "s/^version\/code=.*/version\/code=${{ github.run_number }}/" export_presets.cfg
+          mkdir -p build
+          ~/godot/godot --headless --export-debug "Android" build/timeworks.apk 2>&1 | tee export.log
+          test -s build/timeworks.apk
+          ls -la build
+
+      - name: Publish as the latest-build release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest-build --yes --cleanup-tag || true
+          gh release create latest-build build/timeworks.apk \
+            --prerelease \
+            --target "${{ github.sha }}" \
+            --title "Latest build #${{ github.run_number }}" \
+            --notes "Built from ${GITHUB_SHA::7}. Open this page on your phone, tap timeworks.apk to download, then install it."
+
+      - name: Save logs to the ci-logs branch when something fails
+        if: failure()
+        run: |
+          mkdir -p /tmp/logs && cp *.log /tmp/logs/ 2>/dev/null || true
+          echo "Run ${{ github.run_number }} for ${GITHUB_SHA::7} failed" > /tmp/logs/SUMMARY.txt
+          git config user.name "build-bot"
+          git config user.email "build-bot@users.noreply.github.com"
+          git checkout --orphan ci-logs
+          git rm -rfq . && git clean -fdxq -e .godot
+          cp /tmp/logs/* .
+          git add -A && git commit -qm "Logs for failed run ${{ github.run_number }}"
+          git push -f origin ci-logs
