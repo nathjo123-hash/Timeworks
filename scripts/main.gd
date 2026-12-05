@@ -1,10 +1,13 @@
 extends Node3D
-## The game world: endless terrain, player, camera, day and night, gathering, survival, saving.
+## The game world: endless terrain, player, camera, day and night, gathering, survival, the tribe,
+## research, the time machine and saving.
 
 const HUD_SCENE := preload("res://scenes/hud.tscn")
 const AUTOSAVE_SECONDS := 120.0
 const TARGET_REFRESH := 0.2
 const PLACE_DISTANCE := 2.2
+const PROGRESS_EVERY := 0.5
+const WRECK_RINGS := [12.0, 16.0, 20.0, 26.0, 32.0, 40.0, 50.0]
 
 var save_path := SaveGame.PATH
 var gen: WorldGen
@@ -22,10 +25,16 @@ var gatherer: Gatherer
 var build: BuildMode
 var tribe: VillageManager
 var village_panel: VillagePanel
+var research := Research.new()
+var guide := Guide.new()
+var age := 1
+var research_panel: ResearchPanel
+var machine_panel: TimeMachinePanel
 
 var _autosave := 0.0
 var _target_timer := 0.0
 var _target := {}
+var _progress := 0.0
 
 
 func _ready() -> void:
@@ -38,6 +47,9 @@ func _ready() -> void:
 	skills.from_data(data.get("skills", {}))
 	vitals.from_data(data.get("vitals", {}))
 	state.from_data(data.get("world", {}))
+	research.from_data(data.get("research", {}))
+	age = clampi(int(data.get("age", 1)), 1, Ages.AGES.size())
+	guide.from_data(data.get("guide", []))
 	_add_environment()
 	day_night.time = float(data.get("time", 0.3))
 	chunks = ChunkManager.new()
@@ -65,6 +77,7 @@ func _ready() -> void:
 	gatherer.inventory = inventory
 	gatherer.skills = skills
 	gatherer.structures = structures
+	gatherer.research = research
 	add_child(gatherer)
 	build = BuildMode.new()
 	build.player = player
@@ -81,6 +94,8 @@ func _ready() -> void:
 	tribe.structures = structures
 	add_child(tribe)
 	tribe.load_data(data.get("village", {}))
+	_place_wreck()
+	tribe.update_totem()
 	var saved_spawn = data.get("spawn")
 	if saved_spawn is Array and saved_spawn.size() == 3:
 		player.spawn_point = Vector3(float(saved_spawn[0]), float(saved_spawn[1]), float(saved_spawn[2]))
@@ -88,6 +103,7 @@ func _ready() -> void:
 	hud.inventory = inventory
 	hud.skills = skills
 	hud.vitals = vitals
+	hud.research = research
 	hud.near_campfire = near_campfire
 	add_child(hud)
 	hud.jump_pressed.connect(player.jump)
@@ -105,10 +121,32 @@ func _ready() -> void:
 	village_panel = VillagePanel.new()
 	village_panel.manager = tribe
 	village_panel.skills = skills
+	village_panel.research = research
 	village_panel.inventory = inventory
 	village_panel.visible = false
 	hud.add_child(village_panel)
 	village_panel.closed.connect(hud.close_panel)
+	research_panel = ResearchPanel.new()
+	research_panel.research = research
+	research_panel.inventory = inventory
+	research_panel.state = state
+	research_panel.scholars = tribe.scholars
+	research_panel.visible = false
+	hud.add_child(research_panel)
+	research_panel.closed.connect(hud.close_panel)
+	research_panel.study.connect(_study)
+	machine_panel = TimeMachinePanel.new()
+	machine_panel.research = research
+	machine_panel.inventory = inventory
+	machine_panel.state = state
+	machine_panel.villagers = func() -> int: return tribe.village.villagers.size()
+	machine_panel.visible = false
+	hud.add_child(machine_panel)
+	machine_panel.closed.connect(hud.close_panel)
+	machine_panel.give_step.connect(_give_step)
+	machine_panel.age_up.connect(_age_up)
+	hud.guide_pressed.connect(func() -> void: hud.guide.toggle(guide.hint()))
+	tribe.tier_changed.connect(func(_t: String) -> void: _check_guide())
 	hud.menu.view_changed.connect(_on_view_changed)
 	hud.menu.save_requested.connect(func() -> void:
 		save_game()
@@ -119,8 +157,10 @@ func _ready() -> void:
 		hud.toasts.show_text("+%d %s XP" % [x, s.capitalize()], Color(0.6, 0.9, 1.0)))
 	skills.leveled.connect(func(s: String, l: int) -> void:
 		hud.toasts.show_text("%s level %d!" % [s.capitalize(), l], Color(1.0, 0.85, 0.3)))
-	if data.is_empty():
-		hud.toasts.show_text("Pick up sticks, flint and fibre to craft your first tools")
+	var first_time := not data.has("guide")
+	guide.update(_guide_facts())
+	if first_time:
+		hud.guide.say(Guide.INTRO + " " + guide.hint())
 	save_game()
 
 
@@ -151,6 +191,10 @@ func _process(delta: float) -> void:
 		var ch: Chunk = chunks.get_chunk(parts[0])
 		if ch:
 			ch.set_hidden(parts[1], false)
+	_progress += delta
+	if _progress >= PROGRESS_EVERY:
+		_tick_progress(_progress)
+		_progress = 0.0
 	_target_timer += delta
 	if _target_timer >= TARGET_REFRESH:
 		_target_timer = 0.0
@@ -227,7 +271,7 @@ func _on_build_bar(action: String) -> void:
 
 func _use_structure(s: Dictionary) -> void:
 	match s["type"]:
-		"chest":
+		"chest", "reed_basket":
 			var chest := Inventory.new()
 			chest.from_data(s.get("items", []))
 			chest.changed.connect(func() -> void: s["items"] = chest.to_data())
@@ -243,6 +287,15 @@ func _use_structure(s: Dictionary) -> void:
 		"totem":
 			village_panel.refresh()
 			hud.open_panel(village_panel)
+		"fire_circle":
+			research_panel.age = age
+			research_panel.refresh()
+			hud.open_panel(research_panel)
+		"time_machine":
+			machine_panel.machine = s
+			machine_panel.age = age
+			machine_panel.refresh()
+			hud.open_panel(machine_panel)
 
 
 func near_campfire() -> bool:
@@ -293,7 +346,7 @@ func _place(slot: int, type: String) -> void:
 
 func craft(recipe_id: String) -> void:
 	var r := Recipes.find(recipe_id)
-	if not Recipes.can_craft(r, inventory, near_campfire(), skills):
+	if not Recipes.can_craft(r, inventory, near_campfire(), skills, research):
 		hud.toasts.show_text("Missing something")
 		return
 	if Recipes.craft(r, inventory):
@@ -325,7 +378,166 @@ func save_game() -> void:
 		"world": state.to_data(),
 		"spawn": [player.spawn_point.x, player.spawn_point.y, player.spawn_point.z],
 		"village": tribe.to_data(),
+		"age": age,
+		"research": research.to_data(),
+		"guide": guide.to_data(),
 	})
+
+
+## Research moves on, and the power core checks your progress.
+func _tick_progress(dt: float) -> void:
+	var finished := research.tick(dt, tribe.scholars(), _has_structure("fire_circle"))
+	if finished != "":
+		var node := Research.node(finished)
+		hud.toasts.show_text("Research done: %s!" % node["name"], Color(1.0, 0.85, 0.4))
+		hud.guide.say("%s learned! %s" % [node["name"], node["text"]])
+		hud.build_bar.refit()
+		if research_panel.visible:
+			research_panel.refresh()
+	_check_guide()
+
+
+func _check_guide() -> void:
+	if guide.update(_guide_facts()) > 0:
+		hud.guide.say("%s %s" % [guide.praise(), guide.hint()])
+
+
+func _guide_facts() -> Dictionary:
+	var tm := time_machine()
+	return {
+		"axe": Cost.count("flint_axe", inventory, state) + Cost.count("stone_axe", inventory, state),
+		"log": Cost.count("log", inventory, state),
+		"campfire": _count_structures("campfire"),
+		"totem": _count_structures("totem"),
+		"villagers": tribe.village.villagers.size(),
+		"fire_circle": _count_structures("fire_circle"),
+		"researched": research.done.size() + (1 if research.current != "" else 0),
+		"ember_lore": 1 if research.is_done("ember_lore") else 0,
+		"ember_shards": Cost.count("ember_shard", inventory, state) + (3 if research.is_done("ember_core") or research.current == "ember_core" else 0),
+		"ember_core_research": 1 if research.is_done("ember_core") else 0,
+		"core_step": Ages.part_step(tm, "ember_core"),
+		"age": age,
+	}
+
+
+func _count_structures(type: String) -> int:
+	var n := 0
+	for s in state.structures:
+		if s["type"] == type:
+			n += 1
+	return n
+
+
+func _has_structure(type: String) -> bool:
+	return _count_structures(type) > 0
+
+
+func time_machine() -> Dictionary:
+	for s in state.structures:
+		if s["type"] == "time_machine":
+			return s
+	return {}
+
+
+func _study(id: String) -> void:
+	var why := research.can_start(id)
+	if why != "":
+		hud.toasts.show_text(why)
+		return
+	if not research.start(id, inventory, state):
+		hud.toasts.show_text("You need " + Cost.text(Research.node(id)["cost"]))
+		return
+	hud.toasts.show_text("Studying %s" % Research.node(id)["name"], Color(1.0, 0.85, 0.4))
+	_check_guide()
+
+
+func _give_step() -> void:
+	var tm := time_machine()
+	var part := Ages.part_for(age)
+	var why := Ages.hand_in_problem(tm, part, inventory, state, research)
+	if why != "" or not Ages.hand_in(tm, part, inventory, state, research):
+		hud.toasts.show_text(why if why != "" else "You don't have everything yet")
+		return
+	structures.refresh(tm)
+	var step := Ages.part_step(tm, part)
+	if Ages.part_complete(tm, part):
+		hud.toasts.show_text("The %s is complete!" % Ages.part_name(part), Color(1.0, 0.7, 0.3))
+	else:
+		hud.toasts.show_text("%s step %d done" % [Ages.part_name(part), step], Color(1.0, 0.85, 0.4))
+	machine_panel.refresh()
+	_check_guide()
+	save_game()
+
+
+func _age_up() -> void:
+	var tm := time_machine()
+	if not Ages.can_age_up(tm, tribe.village.villagers.size(), age):
+		hud.toasts.show_text("Not ready yet")
+		return
+	age += 1
+	hud.close_panel()
+	structures.refresh(tm)
+	hud.age_overlay.play(Ages.age_name(age), "Your tribe has learned more than any people before them. The machine hums with new power.")
+	_check_guide()
+	hud.guide.say(guide.hint())
+	save_game()
+
+
+## The crashed time machine sits near the start. Older saves get it on first load, on clear ground.
+func _place_wreck() -> void:
+	if not time_machine().is_empty():
+		return
+	var spot := _wreck_spot()
+	var tm := state.add_structure("time_machine", spot, 0.6)
+	tm["parts"] = {}
+	_clear_ground(Rect2(spot.x - 3.5, spot.z - 3.5, 7.0, 7.0))
+	structures.add(tm)
+
+
+func _wreck_spot() -> Vector3:
+	for r in WRECK_RINGS:
+		for k in 12:
+			var a := k * TAU / 12.0 + 0.3
+			var x: float = cos(a) * r
+			var z: float = sin(a) * r
+			var h := gen.height(x, z)
+			if h < WorldGen.SEA_LEVEL + 0.6:
+				continue
+			var flat := true
+			for c in [Vector2(-2.5, -2.5), Vector2(2.5, -2.5), Vector2(-2.5, 2.5), Vector2(2.5, 2.5)]:
+				var hc := gen.height(x + c.x, z + c.y)
+				if absf(hc - h) > 1.2 or hc < WorldGen.SEA_LEVEL + 0.3:
+					flat = false
+			if not flat:
+				continue
+			var clear := true
+			for s in state.structures:
+				if Gatherer._flat_dist(state.structure_position(s), Vector3(x, 0, z)) < 9.0:
+					clear = false
+					break
+			if clear:
+				return Vector3(x, h, z)
+	return Vector3(12.0, gen.height(12.0, 0.0), 0.0)
+
+
+## Removes props in an area for good, whether or not their chunks are loaded.
+func _clear_ground(area: Rect2) -> void:
+	var size := ChunkManager.CHUNK_SIZE
+	var from := Vector2i(floori(area.position.x / size), floori(area.position.y / size))
+	var to := Vector2i(floori(area.end.x / size), floori(area.end.y / size))
+	for cz in range(from.y, to.y + 1):
+		for cx in range(from.x, to.x + 1):
+			var props := gen.props_for_chunk(cx, cz, size)
+			var ch: Chunk = chunks.get_chunk(Vector2i(cx, cz))
+			for id in props.size():
+				var p: Vector3 = props[id]["pos"]
+				if area.grow(0.6).has_point(Vector2(p.x, p.z)):
+					state.depleted[WorldState.key(Vector2i(cx, cz), id)] = state.clock + WorldState.CLEARED
+					if ch:
+						ch.cleared[id] = true
+						ch.hidden[id] = true
+			if ch:
+				ch.rebuild_props()
 
 
 func _on_view_changed(q: String) -> void:
