@@ -1,0 +1,5 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+start: player y=4.43 ground=4.43 chunks=169
+after 300 m: player y=-1.87 ground=-5.26 chunks=185
+SMOKE FAILED: after 300 m not on ground
