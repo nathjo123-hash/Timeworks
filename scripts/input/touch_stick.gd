@@ -70,6 +70,6 @@ func _notification(what: int) -> void:
 
 func _draw() -> void:
 	var c := (_centre - global_position) if touch_index != -1 else size * 0.5
-	draw_circle(c, radius, Color(1, 1, 1, 0.12))
-	draw_arc(c, radius, 0.0, TAU, 48, Color(1, 1, 1, 0.35), 3.0, true)
-	draw_circle(c + _knob, radius * 0.42, Color(1, 1, 1, 0.45))
+	draw_circle(c, radius, Color(0, 0, 0, 0.3))
+	draw_arc(c, radius, 0.0, TAU, 48, Color(1, 1, 1, 0.85), 4.0, true)
+	draw_circle(c + _knob, radius * 0.42, Color(1, 1, 1, 0.75))

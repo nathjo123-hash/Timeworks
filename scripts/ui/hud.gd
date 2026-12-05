@@ -23,6 +23,7 @@ var _edit_button: TouchButton
 var _fps: Label
 var _held := {}             # touch index -> TouchButton
 var _edit_drag := {}        # touch index -> {name, resize, start, rect}
+var _last_screen := Vector2.ZERO
 
 
 func _ready() -> void:
@@ -47,6 +48,8 @@ func _ready() -> void:
 	_fps = Label.new()
 	_fps.position = Vector2(24, 16)
 	_fps.add_theme_font_size_override("font_size", 28)
+	_fps.add_theme_constant_override("outline_size", 6)
+	_fps.add_theme_color_override("font_outline_color", Color.BLACK)
 	_root.add_child(_fps)
 	get_viewport().size_changed.connect(_layout)
 	_layout()
@@ -76,6 +79,7 @@ func default_rects(screen: Vector2) -> Dictionary:
 
 func _layout() -> void:
 	var screen := screen_size()
+	_last_screen = screen
 	var rects := default_rects(screen)
 	rects.merge(TouchLayout.load_layout(LAYOUT_PATH), true)
 	for name in _editable:
@@ -91,6 +95,8 @@ func _place(c: Control, r: Rect2) -> void:
 
 
 func _process(_delta: float) -> void:
+	if screen_size() != _last_screen:
+		_layout()
 	_fps.text = "%d fps" % Engine.get_frames_per_second()
 
 
