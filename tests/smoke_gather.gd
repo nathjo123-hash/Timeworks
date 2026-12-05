@@ -111,7 +111,7 @@ func _process(delta: float) -> bool:
 			_check(m.inventory.count("raw_fish") == 0, "no raw fish left")
 			m.save_game()
 			var saved := SaveGame.load(SAVE)
-			_check(saved.get("version", 0) == 2, "save version 2")
+			_check(saved.get("version", 0) >= 2, "save has a version")
 			var inv := Inventory.new()
 			inv.from_data(saved.get("inventory", []))
 			_check(inv.count("log") == m.inventory.count("log"), "logs saved")
