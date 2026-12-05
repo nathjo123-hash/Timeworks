@@ -9,8 +9,11 @@ const MAX_JOB_LEVEL := 10
 const XP_PER_LEVEL := 100
 
 ## Job -> the skill Nathan must reach level 5 in by hand first ("" = always open).
-const JOBS := {"gatherer": "", "woodcutter": "woodcutting", "fisher": "fishing", "farmer": "farming", "cook": "cooking"}
-const JOB_ORDER := ["", "gatherer", "woodcutter", "fisher", "farmer", "cook"]
+## Scholar is opened by research instead (Storytelling).
+const JOBS := {"gatherer": "", "woodcutter": "woodcutting", "fisher": "fishing", "farmer": "farming", "cook": "cooking", "scholar": ""}
+const JOB_ORDER := ["", "gatherer", "woodcutter", "fisher", "farmer", "cook", "scholar"]
+## Newcomers per morning: 1, plus 1 for every ARRIVAL_STEP people already here.
+const ARRIVAL_STEP := 10
 const UNLOCK_LEVEL := 5
 
 ## Questlines: each step asks for items; finishing the last step lets the villager work.
@@ -29,6 +32,14 @@ const WELCOME_QUESTS := ["welcome_berries", "welcome_logs", "welcome_fish", "wel
 var villagers: Array = []
 var last_arrival_day := -1
 var _claims := {}        # prop key -> villager name
+
+
+## 0 Camp, 1 Village, 2 Large village, 3 Town, 4 City.
+static func tier_index(count: int) -> int:
+	for i in TIERS.size():
+		if count >= TIERS[i][0]:
+			return TIERS.size() - 1 - i
+	return 0
 
 
 static func tier_name(count: int) -> String:
@@ -50,10 +61,12 @@ static func in_village(state: WorldState, p: Vector3) -> bool:
 	return not t.is_empty() and Gatherer._flat_dist(state.structure_position(t), p) <= RADIUS
 
 
+## Structures of a type inside the village. "chest" means every kind of storage.
 static func structures_of(state: WorldState, type: String) -> Array:
 	var out := []
 	for s in state.structures:
-		if s["type"] == type and in_village(state, state.structure_position(s)):
+		var match_type: bool = s["type"] == type or (type == "chest" and BuildPieces.is_storage(s["type"]))
+		if match_type and in_village(state, state.structure_position(s)):
 			out.append(s)
 	return out
 
@@ -115,15 +128,24 @@ static func take(state: WorldState, id: String, n: int) -> int:
 
 
 func can_arrive(state: WorldState, day: int) -> bool:
+	return arrivals_today(state, day) > 0
+
+
+## How many people can arrive this morning: grows with the tribe, limited by free beds and food.
+func arrivals_today(state: WorldState, day: int) -> int:
 	if totem(state).is_empty() or day == last_arrival_day:
-		return false
-	if structures_of(state, "bed").size() <= villagers.size():
-		return false
-	return food_in_store(state) >= MIN_FOOD_FOR_ARRIVAL
+		return 0
+	var free_beds := structures_of(state, "bed").size() - villagers.size()
+	var fed := food_in_store(state) / MIN_FOOD_FOR_ARRIVAL
+	return maxi(0, mini(1 + villagers.size() / ARRIVAL_STEP, mini(free_beds, fed)))
 
 
-static func job_unlocked(job: String, skills: Skills) -> bool:
+static func job_unlocked(job: String, skills: Skills, research: Research = null) -> bool:
 	if not JOBS.has(job):
+		return false
+	if research != null and not research.job_unlocked(job):
+		return false
+	if research == null and job == "scholar":
 		return false
 	var skill: String = JOBS[job]
 	return skill == "" or skills.level(skill) >= UNLOCK_LEVEL

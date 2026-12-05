@@ -82,7 +82,7 @@ func _plan_place() -> void:
 	var reason := ""
 	var y := ground_for(piece, pos)
 	if is_nan(y):
-		reason = "A roof needs a log floor under it"
+		reason = "A roof needs a floor under it"
 		y = chunks.ground_height(pos.x, pos.z)
 	pos.y = y
 	if reason == "" and chunks.ground_height(pos.x, pos.z) < WorldGen.SEA_LEVEL + 0.1:
@@ -122,14 +122,14 @@ func _plan_remove() -> void:
 
 ## Height a piece sits at: a floor's top, the floor under it, or the ground. NAN if it can't go there.
 func ground_for(id: String, pos: Vector3) -> float:
-	if id == "foundation":
+	if BuildPieces.is_floor(id):
 		var h := -INF
 		for c in [Vector2(-2, -2), Vector2(2, -2), Vector2(-2, 2), Vector2(2, 2), Vector2.ZERO]:
 			h = maxf(h, chunks.ground_height(pos.x + c.x, pos.z + c.y))
 		return h + 0.15
 	var floor_top := NAN
 	for s in state.structures:
-		if s["type"] == "foundation" and BuildGrid.on_foundation(pos, state.structure_position(s), 0.3 if id != "roof" else 0.1):
+		if BuildPieces.is_floor(s["type"]) and BuildGrid.on_foundation(pos, state.structure_position(s), 0.3 if id != "roof" else 0.1):
 			var top := float(s["pos"][1])
 			if is_nan(floor_top) or top > floor_top:
 				floor_top = top
@@ -153,9 +153,9 @@ func confirm() -> bool:
 	for item in cost:
 		inventory.remove(item, cost[item])
 	var s := state.add_structure(piece, _plan["pos"], _plan["rot"])
-	if piece == "foundation":
+	if BuildPieces.is_floor(piece) or piece == "fire_circle":
 		_clear_props(BuildGrid.footprint(piece, _plan["pos"], _plan["rot"]))
-	if piece == "chest":
+	if BuildPieces.is_storage(piece):
 		s["items"] = []
 	structures.add(s)
 	message.emit("Built %s" % BuildPieces.PIECES[piece]["name"].to_lower())
@@ -187,8 +187,8 @@ func _remove() -> bool:
 		message.emit(_plan.get("reason", "Nothing to remove here"))
 		return false
 	var s: Dictionary = _plan["structure"]
-	if s["type"] == "chest" and not _chest_empty(s):
-		message.emit("Empty the chest first")
+	if BuildPieces.is_storage(s["type"]) and not _chest_empty(s):
+		message.emit("Empty it first")
 		return false
 	var cost: Dictionary = BuildPieces.PIECES[s["type"]]["cost"]
 	for item in cost:
@@ -222,7 +222,7 @@ func _set_ghost_mesh(id: String) -> void:
 static func _ghost_offset(id: String) -> Vector3:
 	if id == "roof":
 		return Vector3(0, 3.8, 0)
-	if id == "foundation":
+	if BuildPieces.is_floor(id):
 		return Vector3(0, -0.2, 0)
 	var size: Vector3 = BuildPieces.get_piece(id).get("size", Vector3.ONE)
 	return Vector3(0, size.y * 0.5, 0)
