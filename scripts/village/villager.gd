@@ -24,7 +24,7 @@ var _timer := 0.0
 var _carry := {}            # item id -> count
 var _wander := Vector3.ZERO
 var _bg_timer := 0.0
-var _model: Node3D
+var _model: Humanoid
 var _label: Label3D
 var _complained := false
 var _rng := RandomNumberGenerator.new()
@@ -59,6 +59,16 @@ func update_label() -> void:
 
 
 func _process(delta: float) -> void:
+	var before := position
+	_think(delta)
+	var speed := Vector2(position.x - before.x, position.z - before.z).length() / maxf(delta, 0.0001)
+	_model.working = mode == "working"
+	_model.sitting = mode == "studying"
+	_model.lying = mode == "sleeping"
+	_model.animate(delta, minf(speed, WALK_SPEED * 1.5))
+
+
+func _think(delta: float) -> void:
 	data["pos"] = [position.x, position.y, position.z]
 	if not manager.chunks.is_loaded(ChunkManager.chunk_coord(position)):
 		_background(delta)
@@ -69,7 +79,6 @@ func _process(delta: float) -> void:
 		return
 	if mode == "sleeping":
 		mode = "idle"
-		_model.rotation.z = 0.0
 	var job: String = data["job"]
 	if job == "" or not Village.can_work(data) or float(data["happiness"]) < 25.0:
 		_idle(delta)
@@ -100,7 +109,10 @@ func _night(delta: float) -> void:
 		return
 	if _walk_to(manager.state.structure_position(bed), delta):
 		mode = "sleeping"
-		_model.rotation.z = PI / 2.0
+		# Lie on the bed with the head on the pillow.
+		position = manager.state.structure_position(bed)
+		_model.rotation.y = float(bed.get("rot", 0.0)) + PI
+		_model.lie_height = 0.45
 
 
 func _idle(delta: float) -> void:
@@ -142,7 +154,6 @@ func _gather(delta: float, job: String) -> void:
 	if not _walk_to(_target["pos"], delta, 2.2 if job != "fisher" else 3.0):
 		return
 	mode = "working"
-	_bob(delta)
 	_timer += delta * Village.speed(data)
 	if _timer < WORK_TIME[job]:
 		return
@@ -168,7 +179,6 @@ func _farm(delta: float) -> void:
 	if not _walk_to(manager.state.structure_position(plot), delta, 1.8):
 		return
 	mode = "working"
-	_bob(delta)
 	_timer += delta * Village.speed(data)
 	if _timer < WORK_TIME["farmer"]:
 		return
@@ -204,7 +214,6 @@ func _cook(delta: float) -> void:
 			_idle(delta)
 			return
 	mode = "working"
-	_bob(delta)
 	_timer += delta * Village.speed(data)
 	if _timer < WORK_TIME["cook"]:
 		return
@@ -233,7 +242,6 @@ func _study(delta: float) -> void:
 	mode = "studying"
 	var c := manager.state.structure_position(fire)
 	_model.rotation.y = atan2(-(c.x - position.x), -(c.z - position.z))
-	_model.rotation.x = sin(Time.get_ticks_msec() * 0.002) * 0.08
 	_timer += delta * Village.speed(data)
 	if _timer >= WORK_TIME["scholar"]:
 		_timer = 0.0
@@ -270,12 +278,7 @@ func _walk_to(goal: Vector3, delta: float, reach := ARRIVE) -> bool:
 	position += d.normalized() * step
 	position.y = manager.chunks.ground_height(position.x, position.z)
 	_model.rotation.y = atan2(-d.x, -d.z)
-	_model.position.y = absf(sin(Time.get_ticks_msec() * 0.012)) * 0.08
 	return false
-
-
-func _bob(_delta: float) -> void:
-	_model.rotation.x = sin(Time.get_ticks_msec() * 0.008) * 0.25
 
 
 func _carried() -> int:
@@ -295,31 +298,6 @@ func _say(text: String) -> void:
 		manager.message.emit("%s: %s" % [data["name"], text])
 
 
-func _build_model() -> Node3D:
-	var root := Node3D.new()
+func _build_model() -> Humanoid:
 	var tint := Color.from_hsv(fmod(absf(float(hash(data["name"]))) / 1000.0, 1.0), 0.45, 0.75)
-	var body := MeshInstance3D.new()
-	var cap := CapsuleMesh.new()
-	cap.radius = 0.35
-	cap.height = 1.6
-	cap.radial_segments = 8
-	cap.rings = 2
-	body.mesh = cap
-	body.position.y = 0.8
-	body.material_override = Player._flat(Color(0.72, 0.5, 0.36))
-	root.add_child(body)
-	var tunic := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = Vector3(0.74, 0.7, 0.74)
-	tunic.mesh = box
-	tunic.position.y = 0.75
-	tunic.material_override = Player._flat(tint)
-	root.add_child(tunic)
-	var hair := MeshInstance3D.new()
-	var hb := BoxMesh.new()
-	hb.size = Vector3(0.6, 0.22, 0.6)
-	hair.mesh = hb
-	hair.position.y = 1.55
-	hair.material_override = Player._flat(Color(0.2, 0.13, 0.08))
-	root.add_child(hair)
-	return root
+	return Humanoid.new(Humanoid.villager_style(data["name"], tint))
