@@ -10,20 +10,27 @@ const EXTRA := ["turn", "remove", "done"]
 const EXTRA_LABELS := {"turn": "Turn", "remove": "Remove", "done": "Done"}
 
 var inventory: Inventory
+var research: Research
 var selected := "foundation"
 var removing := false
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var n := BuildPieces.ORDER.size() + EXTRA.size()
-	size = Vector2(n * SLOT + (n - 1) * GAP, SLOT)
+	refit()
 	if inventory:
 		inventory.changed.connect(queue_redraw)
 
 
+## Sizes the bar for the pieces research has opened.
+func refit() -> void:
+	var n := cells().size()
+	size = Vector2(n * SLOT + (n - 1) * GAP, SLOT)
+	queue_redraw()
+
+
 func cells() -> Array:
-	return BuildPieces.ORDER + EXTRA
+	return BuildPieces.available(research) + EXTRA
 
 
 func action_at(global_pos: Vector2) -> String:

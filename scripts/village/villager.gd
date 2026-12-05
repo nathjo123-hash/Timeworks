@@ -7,7 +7,7 @@ extends Node3D
 const WALK_SPEED := 3.0
 const CARRY := 5
 const ARRIVE := 1.5
-const WORK_TIME := {"gatherer": 2.5, "woodcutter": 6.0, "fisher": 7.0, "farmer": 3.0, "cook": 4.0}
+const WORK_TIME := {"gatherer": 2.5, "woodcutter": 6.0, "fisher": 7.0, "farmer": 3.0, "cook": 4.0, "scholar": 6.0}
 const JOB_PROPS := {
 	"gatherer": ["stick", "flint", "fiber", "berry_bush", "wild_wheat"],
 	"woodcutter": ["pine", "dead_tree", "palm"],
@@ -81,6 +81,8 @@ func _background(delta: float) -> void:
 	var job: String = data["job"]
 	if job == "" or not Village.can_work(data) or float(data["happiness"]) < 25.0:
 		return
+	if not BACKGROUND_ITEM.has(job):
+		return
 	_bg_timer += delta
 	var every: float = WORK_TIME[job] * 3.0 / Village.speed(data)
 	if _bg_timer >= every:
@@ -119,6 +121,8 @@ func _work(delta: float, job: String) -> void:
 			_farm(delta)
 		"cook":
 			_cook(delta)
+		"scholar":
+			_study(delta)
 
 
 func _gather(delta: float, job: String) -> void:
@@ -209,6 +213,29 @@ func _cook(delta: float) -> void:
 		_add_carry(made, 1)
 		data["job_xp"] = int(data["job_xp"]) + 3
 	mode = "to_store"
+
+
+## Sits at the fire circle and helps research along (VillageManager counts studying scholars).
+func _study(delta: float) -> void:
+	var fire := manager.nearest_of("fire_circle", position)
+	if fire.is_empty():
+		_say("We need a fire circle to study at!")
+		_idle(delta)
+		return
+	var a := float(absi(hash(data["name"])) % 628) / 100.0
+	var seat := manager.state.structure_position(fire) + Vector3(cos(a), 0.0, sin(a)) * 1.9
+	if mode != "studying" or Gatherer._flat_dist(position, seat) > 1.0:
+		mode = "to_work"
+		if not _walk_to(seat, delta, 0.4):
+			return
+	mode = "studying"
+	var c := manager.state.structure_position(fire)
+	_model.rotation.y = atan2(-(c.x - position.x), -(c.z - position.z))
+	_model.rotation.x = sin(Time.get_ticks_msec() * 0.002) * 0.08
+	_timer += delta * Village.speed(data)
+	if _timer >= WORK_TIME["scholar"]:
+		_timer = 0.0
+		data["job_xp"] = int(data["job_xp"]) + 2
 
 
 func _go_store(delta: float) -> void:

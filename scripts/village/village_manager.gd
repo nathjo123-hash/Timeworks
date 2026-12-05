@@ -4,6 +4,7 @@ extends Node3D
 
 signal message(text: String)
 signal arrived(villager: Dictionary)
+signal tier_changed(tier: String)
 
 const CHECK_EVERY := 5.0
 const FOOD_DRAIN := 100.0 / 1200.0    # a full villager gets hungry over 20 minutes
@@ -44,8 +45,14 @@ func _process(delta: float) -> void:
 	_check = 0.0
 	var morning := day_night.time > 0.26 and day_night.time < 0.45
 	var day := int(state.clock / DayNight.DAY_LENGTH)
-	if morning and village.can_arrive(state, day):
-		_arrive(day)
+	if morning:
+		var before := Village.tier_name(village.villagers.size())
+		var n := village.arrivals_today(state, day)
+		for i in n:
+			_arrive(day)
+		var after := Village.tier_name(village.villagers.size())
+		if after != before:
+			_tier_up(after)
 	for name in _nodes:
 		_nodes[name].update_label()
 
@@ -82,6 +89,35 @@ func _arrive(day: int) -> void:
 	_spawn_node(v)
 	message.emit("%s has joined your tribe! Talk to them at the totem" % name)
 	arrived.emit(v)
+
+
+func _tier_up(tier: String) -> void:
+	message.emit("Your tribe has grown into a %s!" % tier)
+	update_totem()
+	tier_changed.emit(tier)
+
+
+## Shows the village tier on the totem.
+func update_totem() -> void:
+	var t := Village.totem(state)
+	if t.is_empty():
+		return
+	var tier := Village.tier_index(village.villagers.size())
+	if int(t.get("tier", 0)) != tier:
+		t["tier"] = tier
+		structures.refresh(t)
+
+
+## Scholars at work right now (studying at a fire circle, or working out of sight).
+func scholars() -> int:
+	var n := 0
+	for v in village.villagers:
+		if v["job"] != "scholar" or not Village.can_work(v) or float(v["happiness"]) < 25.0:
+			continue
+		var node := node_for(v["name"])
+		if node == null or node.mode == "studying" or not chunks.is_loaded(ChunkManager.chunk_coord(node.position)):
+			n += 1
+	return n
 
 
 ## For tests and debugging: brings someone in now, ignoring the morning rule.
