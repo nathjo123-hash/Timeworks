@@ -9,6 +9,10 @@ const SEA_LEVEL := 0.0
 const SPAWN_SAFE_RADIUS := 60.0
 const SPAWN_BLEND_RADIUS := 170.0
 const PROP_CELL := 4.0
+## Ember rocks: a few chunks get a small cluster, never near spawn. Added after the normal props
+## so older saves' prop ids stay the same.
+const EMBER_CHANCE := 1.0 / 12.0
+const EMBER_MIN_DIST := 80.0
 
 ## Chance per 4 m cell of each prop type, by biome.
 const PROP_TABLE := {
@@ -139,7 +143,29 @@ func props_for_chunk(cx: int, cz: int, chunk_size: float) -> Array:
 			var t := _pick(PROP_TABLE[_biome_at(x, z, h)], roll)
 			if t != "":
 				out.append({"type": t, "pos": Vector3(x, h, z), "rot": rot, "scale": scl})
+	_add_ember_rocks(out, cx, cz, chunk_size)
 	return out
+
+
+func _add_ember_rocks(out: Array, cx: int, cz: int, chunk_size: float) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash_chunk(world_seed + 7919, cx, cz)
+	if rng.randf() >= EMBER_CHANCE:
+		return
+	var n := rng.randi_range(1, 3)
+	var bx := cx * chunk_size + rng.randf_range(6.0, chunk_size - 6.0)
+	var bz := cz * chunk_size + rng.randf_range(6.0, chunk_size - 6.0)
+	for k in n:
+		var x := bx + rng.randf_range(-3.5, 3.5)
+		var z := bz + rng.randf_range(-3.5, 3.5)
+		var rot := rng.randf() * TAU
+		var scl := rng.randf_range(0.9, 1.2)
+		if x * x + z * z < EMBER_MIN_DIST * EMBER_MIN_DIST:
+			continue
+		var h := height(x, z)
+		if h <= SEA_LEVEL + 0.3:
+			continue
+		out.append({"type": "ember_rock", "pos": Vector3(x, h, z), "rot": rot, "scale": scl})
 
 
 static func _pick(table: Dictionary, roll: float) -> String:

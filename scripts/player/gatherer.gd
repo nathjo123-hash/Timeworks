@@ -9,7 +9,12 @@ signal changed
 ## A chest, bed or totem was used.
 signal used(structure: Dictionary)
 
-const USABLE := {"campfire": true, "farm_plot": true, "chest": true, "bed": true, "totem": true}
+const USABLE := {"campfire": true, "farm_plot": true, "chest": true, "bed": true, "totem": true,
+	"reed_basket": true, "fire_circle": true, "time_machine": true}
+## Structures that open a screen (or sleep) instead of being worked.
+const OPENS := ["chest", "reed_basket", "bed", "totem", "fire_circle", "time_machine"]
+## Bigger structures can be used from further away.
+const REACH := {"fire_circle": 3.2, "time_machine": 3.6}
 
 const TICK := 1.2
 const STRUCTURE_REACH := 2.6
@@ -20,6 +25,7 @@ var state: WorldState
 var inventory: Inventory
 var skills: Skills
 var structures: Structures
+var research: Research
 var rng := RandomNumberGenerator.new()
 
 var busy := false
@@ -53,7 +59,7 @@ func find_target(pos: Vector3) -> Dictionary:
 			continue
 		var sp := state.structure_position(s)
 		var d := _flat_dist(pos, sp)
-		if d < STRUCTURE_REACH and d < best_d:
+		if d < REACH.get(s["type"], STRUCTURE_REACH) and d < best_d:
 			best_d = d
 			best = {"kind": "structure", "type": s["type"], "pos": sp, "structure": s}
 	if not best.is_empty():
@@ -68,8 +74,12 @@ func label_for(t: Dictionary) -> String:
 	match s["type"]:
 		"campfire":
 			return "Cook"
-		"chest":
+		"chest", "reed_basket":
 			return "Open"
+		"fire_circle":
+			return "Research"
+		"time_machine":
+			return "Machine"
 		"bed":
 			return "Sleep"
 		"totem":
@@ -86,7 +96,7 @@ func start(t: Dictionary) -> void:
 		return
 	player.face_point(t["pos"])
 	if t["kind"] == "structure":
-		if t["type"] in ["chest", "bed", "totem"]:
+		if t["type"] in OPENS:
 			used.emit(t["structure"])
 			return
 		if t["type"] == "farm_plot":
@@ -97,6 +107,9 @@ func start(t: Dictionary) -> void:
 			return
 	else:
 		var r: Dictionary = t["rule"]
+		if r.has("research") and research != null and not research.is_done(r["research"]):
+			message.emit("Your power core hums: \"Learn %s at a fire circle before you mine this\"" % Research.node(r["research"])["name"])
+			return
 		if r["tool"] != "" and not inventory.has_tool(r["tool"]):
 			message.emit("You need %s" % Harvest.TOOL_NAMES.get(r["tool"], r["tool"]))
 			return
@@ -158,7 +171,8 @@ func _gather() -> void:
 		stop()
 		return
 	var lvl := skills.level(r["skill"]) if r["skill"] != "" else 1
-	if not Harvest.is_instant(r) and rng.randf() > Harvest.success_chance(lvl, r["level"]):
+	var chance := minf(0.95, Harvest.success_chance(lvl, r["level"]) + inventory.tool_power(r["tool"]))
+	if not Harvest.is_instant(r) and rng.randf() > chance:
 		return
 	var amount := rng.randi_range(r["amount"][0], r["amount"][1])
 	var left := inventory.add(r["item"], amount)

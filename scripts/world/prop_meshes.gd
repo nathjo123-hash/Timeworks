@@ -18,11 +18,14 @@ const WATER := Color(0.78, 0.9, 1.0)
 ## Collision radius and height for props that block the player; others have none.
 const COLLIDERS := {
 	"pine": [0.35, 3.0], "oak": [0.4, 3.0], "palm": [0.3, 3.0], "dead_tree": [0.3, 3.0],
-	"cactus": [0.35, 2.0], "rock": [0.7, 1.0], "boulder": [1.4, 2.2],
+	"cactus": [0.35, 2.0], "rock": [0.7, 1.0], "boulder": [1.4, 2.2], "ember_rock": [0.8, 1.2],
 }
+const EMBER_ROCK := Color(0.24, 0.2, 0.2)
+const EMBER := Color(1.0, 0.5, 0.12)
 
 static var _cache := {}
 static var _material: StandardMaterial3D
+static var _glow: StandardMaterial3D
 
 
 static func material() -> StandardMaterial3D:
@@ -32,6 +35,18 @@ static func material() -> StandardMaterial3D:
 		_material.vertex_color_is_srgb = true
 		_material.roughness = 0.95
 	return _material
+
+
+## Vertex-coloured and glowing, for ember crystals.
+static func glow_material() -> StandardMaterial3D:
+	if _glow == null:
+		_glow = StandardMaterial3D.new()
+		_glow.vertex_color_use_as_albedo = true
+		_glow.vertex_color_is_srgb = true
+		_glow.emission_enabled = true
+		_glow.emission = EMBER
+		_glow.emission_energy_multiplier = 1.6
+	return _glow
 
 
 static func get_mesh(type: String) -> Mesh:
@@ -86,6 +101,17 @@ static func _build(type: String) -> Mesh:
 			b.add(_sphere(0.7, 6, 3), Vector3(0, 0.55, 0), LEAF)
 		"stump":
 			b.add(_cyl(0.26, 0.32, 0.45, 6), Vector3(0, 0.22, 0), BARK)
+		"ember_rock":
+			b.add(_sphere(0.85, 5, 3), Vector3(0, 0.3, 0), EMBER_ROCK, Vector3.ZERO, Vector3(1.2, 0.8, 1.0))
+			var mesh := b.commit()
+			var glow := _Builder.new()
+			glow.add(_cyl(0.0, 0.24, 1.2, 4), Vector3(-0.05, 1.2, 0.0), EMBER, Vector3(0.1, 0, -0.1))
+			glow.add(_cyl(0.0, 0.2, 1.0, 4), Vector3(0.35, 1.05, 0.15), EMBER, Vector3(0.35, 0, -0.45))
+			glow.add(_cyl(0.0, 0.18, 0.9, 4), Vector3(-0.4, 1.0, 0.25), EMBER, Vector3(-0.4, 0, 0.4))
+			glow.add(_cyl(0.0, 0.16, 0.8, 4), Vector3(0.1, 1.0, -0.4), EMBER, Vector3(0.5, 0, 0.1))
+			glow.add(_cyl(0.0, 0.14, 0.7, 4), Vector3(0.75, 0.55, -0.1), EMBER, Vector3(0.0, 0, -1.1))
+			glow.commit_into(mesh, glow_material())
+			return mesh
 		"fishing_spot":
 			b.add(_torus(0.6, 0.75), Vector3.ZERO, WATER)
 			b.add(_torus(1.0, 1.1), Vector3.ZERO, WATER)
@@ -157,12 +183,16 @@ class _Builder:
 			k += 3
 
 	func commit() -> ArrayMesh:
+		var mesh := ArrayMesh.new()
+		commit_into(mesh, PropMeshes.material())
+		return mesh
+
+	## Adds these triangles to a mesh as a new surface with its own material.
+	func commit_into(mesh: ArrayMesh, mat: Material) -> void:
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
 		arrays[Mesh.ARRAY_VERTEX] = verts
 		arrays[Mesh.ARRAY_NORMAL] = normals
 		arrays[Mesh.ARRAY_COLOR] = colors
-		var mesh := ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		mesh.surface_set_material(0, PropMeshes.material())
-		return mesh
+		mesh.surface_set_material(mesh.get_surface_count() - 1, mat)
