@@ -4,6 +4,8 @@ extends RefCounted
 ## structures (campfires, farm plots) and the game clock. Saved with the game.
 
 const GROW_TIME := 240.0
+## Regrow time used for ground cleared by building: it never comes back.
+const CLEARED := 1.0e9
 
 var clock := 0.0
 var depleted := {}          # "cx:cz:id" -> clock time it regrows
@@ -46,6 +48,10 @@ func add_structure(type: String, pos: Vector3, rot: float) -> Dictionary:
 	return s
 
 
+func remove_structure(s: Dictionary) -> void:
+	structures.erase(s)
+
+
 func structure_position(s: Dictionary) -> Vector3:
 	var p: Array = s["pos"]
 	return Vector3(p[0], p[1], p[2])
@@ -79,7 +85,10 @@ func from_data(d: Dictionary) -> void:
 	if st is Array:
 		for s in st:
 			if s is Dictionary and s.has("type") and s.get("pos") is Array and s["pos"].size() == 3:
-				structures.append({
+				var copy := {
 					"type": str(s["type"]), "pos": [float(s["pos"][0]), float(s["pos"][1]), float(s["pos"][2])],
 					"rot": float(s.get("rot", 0.0)), "crop": str(s.get("crop", "")), "planted": float(s.get("planted", 0.0)),
-				})
+				}
+				if s.get("items") is Array:
+					copy["items"] = s["items"]
+				structures.append(copy)
