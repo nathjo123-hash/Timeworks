@@ -14,11 +14,16 @@ const GRASS := Color(0.5, 0.68, 0.3)
 const WHEAT := Color(0.86, 0.74, 0.36)
 const BERRY := Color(0.75, 0.12, 0.2)
 const WATER := Color(0.78, 0.9, 1.0)
+const COPPER := Color(0.78, 0.46, 0.26)
+const COPPER_GREEN := Color(0.3, 0.62, 0.5)
+const TIN := Color(0.78, 0.8, 0.86)
+const CLAY := Color(0.66, 0.44, 0.32)
 
 ## Collision radius and height for props that block the player; others have none.
 const COLLIDERS := {
 	"pine": [0.35, 3.0], "oak": [0.4, 3.0], "palm": [0.3, 3.0], "dead_tree": [0.3, 3.0],
 	"cactus": [0.35, 2.0], "rock": [0.7, 1.0], "boulder": [1.4, 2.2], "ember_rock": [0.8, 1.2],
+	"copper_rock": [0.7, 1.0], "tin_rock": [0.7, 1.0],
 }
 const EMBER_ROCK := Color(0.24, 0.2, 0.2)
 const EMBER := Color(1.0, 0.5, 0.12)
@@ -197,6 +202,14 @@ static func _build(type: String) -> Mesh:
 			for k in 3:
 				var a := k * TAU / 3.0 + 0.4
 				b.add(_cyl(0.03, 0.09, 0.5, 4), Vector3(cos(a) * 0.32, 0.06, sin(a) * 0.32), BARK, Vector3(0, -a, 1.2))
+		"copper_rock":
+			_ore(b, COPPER, COPPER_GREEN)
+		"tin_rock":
+			_ore(b, TIN, Color(0.5, 0.56, 0.7))
+		"clay_pit":
+			b.add(_sphere(0.8, 7, 3), Vector3(0, 0.05, 0), CLAY, Vector3.ZERO, Vector3(1.2, 0.35, 1.2))
+			b.add(_sphere(0.45, 6, 3), Vector3(0.2, 0.12, -0.15), _tone(CLAY, -0.1), Vector3.ZERO, Vector3(1.0, 0.3, 1.0))
+			b.add(_cyl(0.6, 0.6, 0.03, 8), Vector3(-0.1, 0.17, 0.1), _tone(CLAY, 0.18))
 		"ember_rock":
 			b.add(_sphere(0.85, 5, 3), Vector3(0, 0.3, 0), EMBER_ROCK, Vector3.ZERO, Vector3(1.2, 0.8, 1.0))
 			var mesh := b.commit()
@@ -230,6 +243,14 @@ static func _build(type: String) -> Mesh:
 		b.commit_into(swaying, foliage_material())
 		return swaying
 	return b.commit()
+
+
+## A grey rock studded with chunks of ore.
+static func _ore(b: _Builder, ore: Color, fleck: Color) -> void:
+	b.add(_sphere(0.7, 5, 3), Vector3(0, 0.25, 0), ROCK.darkened(0.15), Vector3.ZERO, Vector3(1.2, 0.8, 1.0))
+	for p in [Vector3(0.45, 0.45, 0.2), Vector3(-0.3, 0.55, 0.3), Vector3(0.1, 0.65, -0.3), Vector3(-0.5, 0.3, -0.2)]:
+		b.add(_sphere(0.2, 4, 2), p, ore, Vector3(0.4, p.x * 3.0, 0.2))
+	b.add(_sphere(0.1, 4, 2), Vector3(0.0, 0.75, 0.15), fleck)
 
 
 ## A colour made a little lighter (k > 0) or darker (k < 0).
