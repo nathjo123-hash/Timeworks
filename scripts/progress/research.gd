@@ -55,11 +55,22 @@ const NODES := {
 	"rune_lens": {"name": "The Rune Lens", "age": 4, "tier": 3, "needs": ["masonry", "milling", "trade_guilds"], "building": "library",
 		"cost": {"iron_bar": 10, "rune_shard": 6}, "time": 420.0,
 		"parts": ["rune_lens"], "text": "How to grind the lens of a time machine. Lets you build the Rune Lens."},
+	# ---- Renaissance.
+	"clockwork": {"name": "Clockwork", "age": 5, "tier": 1, "needs": ["trade_guilds"], "building": "library", "cost": {"steel_bar": 6, "bread": 5}, "time": 360.0,
+		"text": "Springs, escapements and toothed wheels. Smiths can now turn steel and bronze into clockwork gears at the anvil."},
+	"railways": {"name": "Railways", "age": 5, "tier": 2, "needs": ["clockwork"], "building": "library", "cost": {"steel_bar": 8, "log": 20}, "time": 400.0,
+		"pieces": ["track", "ore_cart"], "text": "Iron rails and a cart that runs on them. With track and an ore cart, villagers carry five times as much."},
+	"banking": {"name": "Banking", "age": 5, "tier": 2, "needs": ["trade_guilds"], "building": "library", "cost": {"coin": 50, "steel_bar": 4}, "time": 420.0,
+		"pieces": ["grand_exchange"], "text": "Ledgers, credit and a great hall for trade. Unlocks the Grand Exchange."},
+	"clockwork_regulator": {"name": "The Clockwork Regulator", "age": 5, "tier": 3, "needs": ["clockwork", "railways", "banking"], "building": "library",
+		"cost": {"steel_bar": 10, "rune_shard": 8}, "time": 480.0,
+		"parts": ["clockwork_regulator"], "text": "How to build the timekeeper of a time machine. Lets you build the Clockwork Regulator."},
 }
 const ORDER := ["storytelling", "stone_tools", "weaving", "stone_building", "ember_lore", "ember_core",
 	"writing", "pottery", "prospecting", "wheel_and_cart", "smelting", "bronze_working", "bronze_casing",
 	"iron_prospecting", "blast_furnace", "waterwheel", "arcana_lore", "iron_frame",
-	"masonry", "milling", "trade_guilds", "rune_lens"]
+	"masonry", "milling", "trade_guilds", "rune_lens",
+	"clockwork", "railways", "banking", "clockwork_regulator"]
 
 var done: Array = []
 var current := ""
