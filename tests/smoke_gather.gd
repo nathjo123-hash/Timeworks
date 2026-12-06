@@ -13,7 +13,7 @@ var _failures: Array[String] = []
 
 func _initialize() -> void:
 	SaveGame.delete(SAVE)
-	SaveGame.save(SAVE, {"seed": 777})
+	SaveGame.save(SAVE, {"seed": 777, "look": {}})
 	_main = load("res://scenes/main.tscn").instantiate()
 	_main.save_path = SAVE
 	root.add_child(_main)

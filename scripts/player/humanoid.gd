@@ -261,8 +261,27 @@ func _build(st: Dictionary) -> void:
 			_box(_head, Vector3(0.3, 0.34, 0.08), Vector3(0, 0.12, 0.12), hair)
 			for x in [-0.14, 0.14]:
 				_box(_head, Vector3(0.03, 0.2, 0.2), Vector3(x, 0.2, 0.03), hair)
+		"ponytail":
+			_box(_head, Vector3(0.29, 0.08, 0.29), Vector3(0, 0.3, 0.0), hair)
+			_box(_head, Vector3(0.29, 0.16, 0.07), Vector3(0, 0.22, 0.115), hair)
+			_box(_head, Vector3(0.08, 0.08, 0.06), Vector3(0, 0.22, 0.17), hair.darkened(0.2))
+			var tail := _box(_head, Vector3(0.08, 0.26, 0.08), Vector3(0, 0.08, 0.2), hair)
+			tail.rotation.x = 0.25
+		"mohawk":
+			_box(_head, Vector3(0.08, 0.14, 0.3), Vector3(0, 0.33, 0.0), hair)
+			_box(_head, Vector3(0.08, 0.2, 0.07), Vector3(0, 0.2, 0.14), hair)
+		"buzz":
+			_box(_head, Vector3(0.28, 0.03, 0.28), Vector3(0, 0.295, 0.0), hair)
+			_box(_head, Vector3(0.28, 0.12, 0.03), Vector3(0, 0.22, 0.137), hair)
 	if st.get("beard", false):
-		_box(_head, Vector3(0.25, 0.11, 0.05), Vector3(0, 0.04, -0.13), hair)
+		match st.get("beard_style", "beard"):
+			"stubble":
+				_box(_head, Vector3(0.25, 0.09, 0.02), Vector3(0, 0.05, -0.137), hair.lerp(skin, 0.55))
+			"long":
+				_box(_head, Vector3(0.25, 0.11, 0.05), Vector3(0, 0.04, -0.13), hair)
+				_box(_head, Vector3(0.17, 0.16, 0.05), Vector3(0, -0.09, -0.12), hair)
+			_:
+				_box(_head, Vector3(0.25, 0.11, 0.05), Vector3(0, 0.04, -0.13), hair)
 	# Arms hang from the shoulders, bend at the elbows. Left is -x, right is +x.
 	for side in 2:
 		var x := -0.28 if side == 0 else 0.28

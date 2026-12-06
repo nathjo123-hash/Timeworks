@@ -31,6 +31,7 @@ var age := 1
 var research_panel: ResearchPanel
 var machine_panel: TimeMachinePanel
 var creatures: CreatureManager
+var look_panel: LookPanel
 var kills := 0
 var rng := RandomNumberGenerator.new()
 
@@ -69,6 +70,7 @@ func _ready() -> void:
 	player = Player.new()
 	player.spawn_point = Vector3(0, gen.height(0, 0) + 1.0, 0)
 	player.position = _saved_position(data)
+	player.look = Look.normalize(data.get("look", {}))
 	add_child(player)
 	chunks.focus = player
 	chunks.update_now()
@@ -168,6 +170,14 @@ func _ready() -> void:
 		save_game()
 		hud.menu.set_status("Saved"))
 	hud.menu.new_world_requested.connect(_new_world)
+	look_panel = LookPanel.new()
+	look_panel.visible = false
+	hud.add_child(look_panel)
+	look_panel.changed.connect(player.set_look)
+	look_panel.closed.connect(_close_look)
+	hud.menu.look_requested.connect(func() -> void:
+		hud.close_menu()
+		open_look())
 	gatherer.message.connect(func(t: String) -> void: hud.toasts.show_text(t))
 	gatherer.xp_gained.connect(func(s: String, x: int) -> void:
 		hud.toasts.show_text("+%d %s XP" % [x, s.capitalize()], Color(0.6, 0.9, 1.0)))
@@ -177,6 +187,8 @@ func _ready() -> void:
 	guide.update(_guide_facts())
 	if first_time:
 		hud.guide.say(Guide.INTRO + " " + guide.hint())
+	if first_time and not data.has("look"):
+		open_look.call_deferred()
 	save_game()
 
 
@@ -340,6 +352,22 @@ func _held_item() -> String:
 	return Combat.weapon(inventory)["id"]
 
 
+## The Change look screen: the camera swings round to face you while you pick.
+func open_look() -> void:
+	gatherer.stop()
+	if build.active:
+		_toggle_build()
+	look_panel.open(player.look)
+	hud.open_panel(look_panel, true)
+	rig.portrait(true, player.body_yaw())
+
+
+func _close_look() -> void:
+	hud.close_panel()
+	rig.portrait(false)
+	save_game()
+
+
 func near_campfire() -> bool:
 	for s in state.structures:
 		if s["type"] == "campfire" and Gatherer._flat_dist(state.structure_position(s), player.global_position) < 3.0:
@@ -494,6 +522,7 @@ func save_game() -> void:
 		"research": research.to_data(),
 		"guide": guide.to_data(),
 		"stats": {"kills": kills},
+		"look": player.look,
 	})
 
 

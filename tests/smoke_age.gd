@@ -15,7 +15,7 @@ var _blocker := Vector3.ZERO
 
 func _initialize() -> void:
 	SaveGame.delete(SAVE)
-	SaveGame.save(SAVE, {"seed": 777, "time": 0.4})
+	SaveGame.save(SAVE, {"seed": 777, "time": 0.4, "look": {}})
 	_start()
 
 
