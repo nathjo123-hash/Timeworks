@@ -38,6 +38,8 @@ var _shoulders: Array[Node3D] = []    # left, right
 var _elbows: Array[Node3D] = []
 var _hips: Array[Node3D] = []
 var _knees: Array[Node3D] = []
+var _grip: Node3D               # in the right hand
+var _held_id := ""
 var _phase := 0.0
 var _amp := 0.0
 var _swing_t := -1.0
@@ -182,6 +184,21 @@ func is_swinging() -> bool:
 	return _swing_t >= 0.0
 
 
+## Shows a tool or weapon in the right hand ("" for an empty hand).
+func set_held(id: String) -> void:
+	if id == _held_id:
+		return
+	_held_id = id
+	for c in _grip.get_children():
+		c.queue_free()
+	if HeldItems.has_model(id):
+		_grip.add_child(HeldItems.build(id))
+
+
+func held() -> String:
+	return _held_id
+
+
 ## Joint nodes, for tests: "hip", "knee", "shoulder", "elbow"; side 0 = left, 1 = right.
 func joint(kind: String, side: int) -> Node3D:
 	match kind:
@@ -259,6 +276,9 @@ func _build(st: Dictionary) -> void:
 			_box(el, Vector3(0.115, 0.03, 0.115), Vector3(0, -0.215, 0), st["glow"], true)
 		_shoulders.append(sh)
 		_elbows.append(el)
+		if side == 1:
+			_grip = _node(el, Vector3(0, -0.3, -0.02))
+			_grip.rotation.x = -0.6
 	# Legs hang from the hips, bend at the knees.
 	for side in 2:
 		var x := -0.1 if side == 0 else 0.1
