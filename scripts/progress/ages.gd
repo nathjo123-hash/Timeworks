@@ -26,6 +26,11 @@ const PARTS := {
 		{"name": "Bronze plating", "needs": {"bronze_bar": 20, "charcoal": 10}, "text": "Bronze poured into the mould, plate by plate."},
 		{"name": "Casting and feast", "needs": {"bronze_bar": 10, "cooked_meat": 10}, "text": "The last pour, and a feast for everyone who carried."},
 	]},
+	"iron_frame": {"name": "Iron Frame", "steps": [
+		{"name": "Iron girders", "needs": {"iron_bar": 30, "brick": 20}, "text": "Heavy girders set in brick footings."},
+		{"name": "Runed joints", "needs": {"iron_bar": 15, "rune_shard": 8}, "text": "Rune shards set into every joint, so the frame holds the machine's pull."},
+		{"name": "Raising and feast", "needs": {"iron_bar": 15, "cooked_meat": 15, "flatbread": 10}, "text": "The frame goes up, and the whole village eats."},
+	]},
 }
 
 
