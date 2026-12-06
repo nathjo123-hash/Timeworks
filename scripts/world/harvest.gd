@@ -16,6 +16,9 @@ const RULES := {
 	"oak": {"action": "Chop", "tool": "axe", "skill": "woodcutting", "level": 10, "xp": 38, "item": "log", "amount": [1, 1], "deplete": 0.15, "regrow": 180.0, "left": "stump"},
 	"rock": {"action": "Mine", "tool": "pick", "skill": "mining", "level": 1, "xp": 17, "item": "stone", "amount": [1, 1], "deplete": 0.35, "regrow": 120.0, "extra": {"flint": 0.2}},
 	"ember_rock": {"action": "Mine", "tool": "pick", "skill": "mining", "level": 5, "xp": 45, "item": "ember_shard", "amount": [1, 1], "deplete": 0.5, "regrow": 600.0, "research": "ember_lore"},
+	"copper_rock": {"action": "Mine", "tool": "pick", "skill": "mining", "level": 8, "xp": 40, "item": "copper_ore", "amount": [1, 2], "deplete": 0.4, "regrow": 400.0, "research": "prospecting"},
+	"tin_rock": {"action": "Mine", "tool": "pick", "skill": "mining", "level": 10, "xp": 50, "item": "tin_ore", "amount": [1, 2], "deplete": 0.4, "regrow": 400.0, "research": "prospecting"},
+	"clay_pit": {"action": "Dig", "tool": "hoe", "skill": "", "level": 1, "xp": 0, "item": "clay", "amount": [1, 2], "deplete": 0.3, "regrow": 150.0},
 	"fishing_spot": {"action": "Fish", "tool": "spear", "skill": "fishing", "level": 1, "xp": 20, "item": "raw_fish", "amount": [1, 1], "deplete": 0.0, "regrow": 0.0},
 }
 

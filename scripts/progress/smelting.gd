@@ -1,0 +1,60 @@
+class_name Smelting
+extends RefCounted
+## Machine recipes: the kiln, bellows furnace and anvil each turn inputs into outputs over time.
+## Pure rules: nothing is taken unless every input is there and the skill is high enough.
+
+const MACHINES := ["kiln", "furnace", "anvil"]
+
+const RECIPES := {
+	"charcoal": {"machine": "kiln", "in": {"log": 3}, "out": {"charcoal": 2}, "time": 40.0, "skill": "crafting", "level": 1, "xp": 15},
+	"brick": {"machine": "kiln", "in": {"clay": 2, "charcoal": 1}, "out": {"brick": 2}, "time": 30.0, "skill": "crafting", "level": 3, "xp": 20},
+	"copper_bar": {"machine": "furnace", "in": {"copper_ore": 2, "charcoal": 1}, "out": {"copper_bar": 1}, "time": 30.0, "skill": "smithing", "level": 1, "xp": 20},
+	"tin_bar": {"machine": "furnace", "in": {"tin_ore": 2, "charcoal": 1}, "out": {"tin_bar": 1}, "time": 30.0, "skill": "smithing", "level": 3, "xp": 25},
+	"bronze_bar": {"machine": "furnace", "in": {"copper_bar": 2, "tin_bar": 1, "charcoal": 1}, "out": {"bronze_bar": 3}, "time": 40.0, "skill": "smithing", "level": 5, "xp": 45},
+	"bronze_axe": {"machine": "anvil", "in": {"bronze_bar": 2, "stick": 1, "fiber": 1}, "out": {"bronze_axe": 1}, "time": 10.0, "skill": "smithing", "level": 6, "xp": 35},
+	"bronze_pick": {"machine": "anvil", "in": {"bronze_bar": 2, "stick": 1, "fiber": 1}, "out": {"bronze_pick": 1}, "time": 10.0, "skill": "smithing", "level": 6, "xp": 35},
+	"bronze_sword": {"machine": "anvil", "in": {"bronze_bar": 3, "stick": 1, "fiber": 1}, "out": {"bronze_sword": 1}, "time": 12.0, "skill": "smithing", "level": 8, "xp": 55},
+	"bronze_helm": {"machine": "anvil", "in": {"bronze_bar": 4}, "out": {"bronze_helm": 1}, "time": 12.0, "skill": "smithing", "level": 9, "xp": 60},
+	"bronze_greaves": {"machine": "anvil", "in": {"bronze_bar": 6}, "out": {"bronze_greaves": 1}, "time": 14.0, "skill": "smithing", "level": 11, "xp": 80},
+	"bronze_cuirass": {"machine": "anvil", "in": {"bronze_bar": 8}, "out": {"bronze_cuirass": 1}, "time": 16.0, "skill": "smithing", "level": 13, "xp": 100},
+}
+
+
+static func find(id: String) -> Dictionary:
+	return RECIPES.get(id, {})
+
+
+## Recipe ids a machine can run, in a stable order.
+static func for_machine(machine: String) -> Array:
+	var ids := []
+	for id in RECIPES:
+		if RECIPES[id]["machine"] == machine:
+			ids.append(id)
+	return ids
+
+
+## "" when it can run, otherwise a short reason.
+static func why_not(id: String, inv: Inventory, skills: Skills) -> String:
+	var r := find(id)
+	if r.is_empty():
+		return "Unknown recipe"
+	if skills.level(r["skill"]) < int(r["level"]):
+		return "Needs %s %d" % [str(r["skill"]).capitalize(), int(r["level"])]
+	for item in r["in"]:
+		if inv.count(item) < int(r["in"][item]):
+			return "Needs %d %s" % [int(r["in"][item]), ItemDB.item_name(item)]
+	return ""
+
+
+## Takes every input, or nothing at all. Returns whether it started.
+static func start(id: String, inv: Inventory, skills: Skills) -> bool:
+	if why_not(id, inv, skills) != "":
+		return false
+	var r := find(id)
+	for item in r["in"]:
+		inv.remove(item, int(r["in"][item]))
+	return true
+
+
+static func outputs(id: String) -> Dictionary:
+	return find(id).get("out", {})

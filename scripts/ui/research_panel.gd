@@ -10,6 +10,8 @@ var inventory: Inventory
 var state: WorldState
 var scholars := Callable()       # () -> int
 var age := 1
+var title := "Fire circle"
+var has_building := Callable()   # (type: String) -> bool
 
 var _header: Label
 var _content: VBoxContainer
@@ -36,17 +38,18 @@ func refresh() -> void:
 		c.queue_free()
 	var n: int = scholars.call() if scholars.is_valid() else 0
 	var studying := "nothing" if research.current == "" else "%s %d%%" % [Research.node(research.current)["name"], int(research.fraction() * 100.0)]
-	_header.text = "Fire circle  ·  %s  ·  Studying: %s" % [Ages.age_name(age), studying]
+	_header.text = "%s  ·  %s  ·  Studying: %s" % [title, Ages.age_name(age), studying]
 	_content.add_child(UiKit.label(
-		"Costs come from your bag first, then the village chests. Research only moves while a fire circle stands. %s" % (
+		"Costs come from your bag first, then the village chests. Research only moves while the right building stands. %s" % (
 			"%d scholar%s helping (+%d%% speed)." % [n, "" if n == 1 else "s", int(Research.SCHOLAR_BONUS * 100.0 * n)] if n > 0
 			else "Give villagers the Scholar job to study faster."),
 		22, Color(0.75, 0.75, 0.75)))
-	if age > 1:
+	if age > 2:
 		_content.add_child(UiKit.label(
 			"The %s research is still being written. It arrives in a future update." % Ages.age_name(age), 26, Color(1.0, 0.85, 0.5)))
 	for id in Research.ORDER:
-		_content.add_child(_row(id))
+		if int(Research.node(id)["age"]) <= age:
+			_content.add_child(_row(id))
 
 
 func _row(id: String) -> Control:
@@ -75,6 +78,10 @@ func _row(id: String) -> Control:
 	for n in node["needs"]:
 		if not research.is_done(n):
 			needs.append(Research.node(n)["name"])
+	var building := Research.building_for(id)
+	var missing_building: bool = building != "" and has_building.is_valid() and not has_building.call(building)
+	if missing_building:
+		needs.append("a %s" % BuildPieces.PIECES[building]["name"].to_lower())
 	var line := "Cost: %s  ·  %d min" % [Cost.text(node["cost"], inventory, state), ceili(float(node["time"]) / 60.0)]
 	if not needs.is_empty():
 		line += "  ·  Needs %s" % ", ".join(needs)
@@ -87,7 +94,7 @@ func _row(id: String) -> Control:
 		info.add_child(bar)
 		return panel
 	var b := UiKit.button("Study", Vector2(170, 80))
-	b.disabled = research.can_start(id) != "" or not Cost.have(node["cost"], inventory, state)
+	b.disabled = research.can_start(id) != "" or missing_building or not Cost.have(node["cost"], inventory, state)
 	b.pressed.connect(func() -> void:
 		study.emit(id)
 		refresh())
