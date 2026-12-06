@@ -6,8 +6,10 @@ extends Node3D
 
 const WALK_SPEED := 3.0
 const CARRY := 5
+## A hand cart in the village lets everyone carry this many times as much.
+const CART_FACTOR := 3
 const ARRIVE := 1.5
-const WORK_TIME := {"gatherer": 2.5, "woodcutter": 6.0, "fisher": 7.0, "farmer": 3.0, "cook": 4.0, "scholar": 6.0}
+const WORK_TIME := {"gatherer": 2.5, "woodcutter": 6.0, "fisher": 7.0, "farmer": 3.0, "cook": 4.0, "scholar": 6.0, "smith": 5.0}
 const JOB_PROPS := {
 	"gatherer": ["stick", "flint", "fiber", "berry_bush", "wild_wheat"],
 	"woodcutter": ["pine", "dead_tree", "palm"],
@@ -126,7 +128,7 @@ func _idle(delta: float) -> void:
 
 
 func _work(delta: float, job: String) -> void:
-	if _carried() >= CARRY or (mode == "to_store"):
+	if _carried() >= capacity() or (mode == "to_store"):
 		_go_store(delta)
 		return
 	match job:
@@ -138,6 +140,8 @@ func _work(delta: float, job: String) -> void:
 			_cook(delta)
 		"scholar":
 			_study(delta)
+		"smith":
+			_smith(delta)
 
 
 func _gather(delta: float, job: String) -> void:
@@ -249,6 +253,36 @@ func _study(delta: float) -> void:
 	if _timer >= WORK_TIME["scholar"]:
 		_timer = 0.0
 		data["job_xp"] = int(data["job_xp"]) + 2
+
+
+func capacity() -> int:
+	return CARRY * CART_FACTOR if manager.has_cart() else CARRY
+
+
+## Feeds the kiln and furnace from the village chests and carries the finished goods back.
+func _smith(delta: float) -> void:
+	var m := manager.nearest_machine(position)
+	if m.is_empty():
+		_say("We need a kiln or a furnace!")
+		_idle(delta)
+		return
+	mode = "to_work"
+	if not _walk_to(manager.state.structure_position(m), delta, 1.9):
+		return
+	if not Machine.waiting(m).is_empty():
+		var out := Machine.take_output(m)
+		for id in out:
+			_add_carry(id, int(out[id]))
+		data["job_xp"] = int(data["job_xp"]) + 3
+		mode = "to_store"
+		return
+	if not Machine.busy(m):
+		var pick := Machine.smith_pick(m["type"], manager.state)
+		if pick == "" or not Machine.start_from_stock(m, pick, manager.state):
+			_idle(delta)
+			return
+		manager.structures.update_machine(m)
+	mode = "working"
 
 
 func _go_store(delta: float) -> void:
