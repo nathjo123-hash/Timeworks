@@ -1,0 +1,103 @@
+class_name Effects
+extends RefCounted
+## Small particle effects for fires, machines and water. They use CPUParticles3D so they run on any phone.
+## Each builder returns an emitter that is not yet placed; Structures puts it where it belongs.
+
+const KINDS := ["smoke", "embers", "sparks", "splash", "dust"]
+
+
+static func make(kind: String) -> CPUParticles3D:
+	match kind:
+		"smoke":
+			var p := _base(10, 3.0, 0.55, [Color(0.3, 0.3, 0.32, 0.0), Color(0.4, 0.4, 0.42, 0.55), Color(0.5, 0.5, 0.52, 0.0)], false)
+			p.direction = Vector3.UP
+			p.spread = 12.0
+			p.initial_velocity_min = 0.5
+			p.initial_velocity_max = 0.9
+			p.gravity = Vector3(0.25, 0.1, 0.0)
+			p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+			p.emission_sphere_radius = 0.12
+			p.scale_amount_curve = _curve(0.4, 1.0)
+			return p
+		"embers":
+			var p := _base(10, 1.8, 0.07, [Color(1.0, 0.7, 0.2, 0.0), Color(1.0, 0.55, 0.12, 1.0), Color(0.8, 0.2, 0.05, 0.0)], true)
+			p.direction = Vector3.UP
+			p.spread = 25.0
+			p.initial_velocity_min = 0.6
+			p.initial_velocity_max = 1.4
+			p.gravity = Vector3(0.3, 0.3, 0.0)
+			p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+			p.emission_sphere_radius = 0.15
+			return p
+		"sparks":
+			var p := _base(14, 0.55, 0.05, [Color(1.0, 0.95, 0.6, 1.0), Color(1.0, 0.6, 0.15, 1.0), Color(1.0, 0.3, 0.05, 0.0)], true)
+			p.direction = Vector3.UP
+			p.spread = 70.0
+			p.initial_velocity_min = 2.0
+			p.initial_velocity_max = 4.0
+			p.gravity = Vector3(0.0, -9.0, 0.0)
+			p.explosiveness = 0.8
+			return p
+		"splash":
+			var p := _base(18, 0.9, 0.09, [Color(0.8, 0.92, 1.0, 0.9), Color(0.7, 0.85, 1.0, 0.8), Color(0.8, 0.92, 1.0, 0.0)], false)
+			p.direction = Vector3(0.0, 1.0, 0.3)
+			p.spread = 35.0
+			p.initial_velocity_min = 1.2
+			p.initial_velocity_max = 2.4
+			p.gravity = Vector3(0.0, -7.0, 0.0)
+			p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+			p.emission_box_extents = Vector3(0.9, 0.05, 0.3)
+			return p
+		_:   # dust
+			var p := _base(8, 1.6, 0.35, [Color(0.95, 0.92, 0.85, 0.0), Color(0.95, 0.92, 0.85, 0.5), Color(0.95, 0.92, 0.85, 0.0)], false)
+			p.direction = Vector3(0.0, 0.3, 1.0)
+			p.spread = 30.0
+			p.initial_velocity_min = 0.4
+			p.initial_velocity_max = 0.8
+			p.gravity = Vector3.ZERO
+			p.scale_amount_curve = _curve(0.5, 1.0)
+			return p
+
+
+static func _base(amount: int, life: float, size: float, colours: Array, additive: bool) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.amount = amount
+	p.lifetime = life
+	p.local_coords = false
+	p.fixed_fps = 30
+	p.emitting = false
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.5
+	mesh.height = 1.0
+	mesh.radial_segments = 6
+	mesh.rings = 3
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.vertex_color_use_as_albedo = true
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	if additive:
+		mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mesh.material = mat
+	p.mesh = mesh
+	p.scale_amount_min = size * 0.7
+	p.scale_amount_max = size
+	var offsets := PackedFloat32Array()
+	var cols := PackedColorArray()
+	for i in colours.size():
+		offsets.append(float(i) / float(colours.size() - 1))
+		cols.append(colours[i])
+	var g := Gradient.new()
+	g.offsets = offsets
+	g.colors = cols
+	p.color_ramp = g
+	return p
+
+
+## A curve that scales a particle from `from` to `to` (as a share of its base size) over its life.
+static func _curve(from: float, to: float) -> Curve:
+	var c := Curve.new()
+	c.min_value = 0.0
+	c.max_value = 1.0
+	c.add_point(Vector2(0.0, from))
+	c.add_point(Vector2(1.0, to))
+	return c
