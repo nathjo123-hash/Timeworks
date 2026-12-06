@@ -67,7 +67,7 @@ func test_old_save_new_skills() -> void:
 
 func test_iron_chain_and_gear_progression() -> void:
 	assert_eq(Smelting.RECIPES["iron_bar"]["machine"], "blast_furnace")
-	assert_eq(Smelting.for_machine("blast_furnace").size(), 1)
+	assert_eq(Smelting.for_machine("blast_furnace").size(), 2)
 	for id in ["iron_axe", "iron_pick", "iron_sword", "iron_helm", "iron_greaves", "iron_cuirass"]:
 		assert_eq(Smelting.RECIPES[id]["machine"], "anvil", id)
 		assert_true(Smelting.RECIPES[id]["level"] > Smelting.RECIPES["iron_bar"]["level"] - 1, id)
@@ -80,3 +80,12 @@ func test_arcana_skill_exists_and_old_saves_start_at_one() -> void:
 	var s := Skills.new()
 	s.from_data({"woodcutting": 500})
 	assert_eq(s.level("arcana"), 1)
+
+
+func test_steel_and_windmill_chain() -> void:
+	assert_eq(Smelting.RECIPES["steel_bar"]["machine"], "blast_furnace")
+	assert_eq(Smelting.RECIPES["flour"]["machine"], "windmill")
+	assert_eq(Smelting.RECIPES["bread"]["machine"], "windmill")
+	assert_eq(Smelting.for_machine("windmill").size(), 2)
+	assert_true(ItemDB.get_item("steel_sword")["weapon"]["damage"] > ItemDB.get_item("iron_sword")["weapon"]["damage"])
+	assert_true(ItemDB.get_item("steel_cuirass")["armour"] > ItemDB.get_item("iron_cuirass")["armour"])

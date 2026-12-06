@@ -63,3 +63,16 @@ func test_full_bag_refuses_the_swap_and_keeps_your_goods() -> void:
 	full.slots[0] = {"id": "hide", "count": 4}
 	full.slots[1] = {"id": "tin_ore", "count": ItemDB.stack("tin_ore")}
 	assert_true(Trader.trade(offer, full), "the freed hide slot takes the swap")
+
+
+func test_market_has_no_coin_loop() -> void:
+	# Cheapest coin earned per item vs cheapest coin cost of any buy: buying must cost more than selling pays.
+	var best_sale := 0
+	var cheapest_buy := 999999
+	for o in Trader.MARKET:
+		if o["get"].has("coin"):
+			best_sale = maxi(best_sale, int(o["get"]["coin"]))
+		else:
+			cheapest_buy = mini(cheapest_buy, int(o["give"]["coin"]))
+	assert_true(Trader.MARKET.size() >= 6)
+	assert_true(cheapest_buy > best_sale, "one sale never buys anything")
