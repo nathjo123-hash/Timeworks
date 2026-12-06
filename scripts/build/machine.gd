@@ -135,6 +135,7 @@ static func take_output(s: Dictionary) -> Dictionary:
 ## What a smith tries to make on each machine, in order.
 const SMITH_ORDER := {
 	"blast_furnace": ["iron_bar"],
+	"windmill": ["flour"],
 	"furnace": ["bronze_bar", "tin_bar", "copper_bar"],
 	"kiln": ["brick", "charcoal"],
 }

@@ -24,11 +24,16 @@ const PIECES := {
 	"anvil": {"name": "Anvil", "snap": "cell2", "layer": "object", "size": Vector3(1.2, 1.0, 0.8), "cost": {"bronze_bar": 4, "log": 2}},
 	"blast_furnace": {"name": "Blast furnace", "snap": "cell2", "layer": "object", "size": Vector3(2.0, 3.2, 2.0), "cost": {"brick": 25, "stone": 20, "bronze_bar": 4}},
 	"waterwheel": {"name": "Waterwheel", "snap": "cell4", "layer": "object", "size": Vector3(3.2, 3.4, 1.2), "cost": {"log": 20, "bronze_bar": 6, "fiber": 10}},
+	"windmill": {"name": "Windmill", "snap": "cell4", "layer": "object", "size": Vector3(3.4, 6.0, 3.4), "cost": {"log": 25, "stone": 20, "fiber": 20, "brick": 10}},
+	"castle_wall": {"name": "Castle wall", "snap": "edge4", "layer": "wall", "size": Vector3(4, 5, 0.8), "cost": {"stone": 14, "brick": 4}},
+	"castle_gate": {"name": "Castle gate", "snap": "edge4", "layer": "wall", "size": Vector3(4, 5, 0.8), "cost": {"stone": 12, "brick": 6, "iron_bar": 2}},
+	"castle_tower": {"name": "Castle tower", "snap": "cell4", "layer": "object", "size": Vector3(3.6, 8.0, 3.6), "cost": {"stone": 40, "brick": 12}},
+	"market": {"name": "Market", "snap": "cell4", "layer": "object", "size": Vector3(3.6, 3.0, 2.4), "cost": {"log": 20, "stone": 10, "fiber": 12}},
 	"hand_cart": {"name": "Hand cart", "snap": "cell2", "layer": "object", "size": Vector3(1.6, 0.9, 1.0), "cost": {"log": 8, "fiber": 6}},
 }
 
 ## Machines run recipes (see Smelting): you start them from the structure.
-const MACHINES := ["kiln", "furnace", "blast_furnace", "anvil"]
+const MACHINES := ["kiln", "furnace", "blast_furnace", "anvil", "windmill"]
 ## Pieces that must be built beside water, and how close the water has to be.
 const NEEDS_WATER := ["waterwheel"]
 const WATER_REACH := 7.0
@@ -49,7 +54,7 @@ const OTHER_FOOTPRINTS := {
 	"trader": {"layer": "object", "size": Vector3(2.4, 2.4, 1.6)},
 }
 
-const ORDER := ["foundation", "stone_floor", "wall", "stone_wall", "doorway", "roof", "fence", "chest", "reed_basket", "bed", "totem", "fire_circle", "library", "kiln", "furnace", "blast_furnace", "anvil", "waterwheel", "hand_cart"]
+const ORDER := ["foundation", "stone_floor", "wall", "stone_wall", "doorway", "roof", "fence", "chest", "reed_basket", "bed", "totem", "fire_circle", "library", "kiln", "furnace", "blast_furnace", "anvil", "waterwheel", "hand_cart", "windmill", "castle_wall", "castle_gate", "castle_tower", "market"]
 
 
 static func get_piece(id: String) -> Dictionary:

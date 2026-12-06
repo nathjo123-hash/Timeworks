@@ -31,6 +31,11 @@ const PARTS := {
 		{"name": "Runed joints", "needs": {"iron_bar": 15, "rune_shard": 8}, "text": "Rune shards set into every joint, so the frame holds the machine's pull."},
 		{"name": "Raising and feast", "needs": {"iron_bar": 15, "cooked_meat": 15, "flatbread": 10}, "text": "The frame goes up, and the whole village eats."},
 	]},
+	"rune_lens": {"name": "Rune Lens", "steps": [
+		{"name": "Lens blank", "needs": {"steel_bar": 10, "stone": 60}, "text": "A steel frame, set in cut stone, to hold the lens."},
+		{"name": "Rune grinding", "needs": {"steel_bar": 10, "rune_shard": 12, "ember_shard": 6}, "text": "Rune shards ground to a lens that bends time itself."},
+		{"name": "Fitting and feast", "needs": {"steel_bar": 10, "bread": 15, "cooked_meat": 15}, "text": "The lens is fitted, and the city eats."},
+	]},
 }
 
 

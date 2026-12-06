@@ -18,6 +18,19 @@ const POOL := [
 ]
 
 
+## The market's standing prices: goods for coins and coins for goods. Selling pays less than buying costs.
+const MARKET := [
+	{"give": {"iron_bar": 1}, "get": {"coin": 5}},
+	{"give": {"bronze_bar": 1}, "get": {"coin": 3}},
+	{"give": {"bread": 2}, "get": {"coin": 3}},
+	{"give": {"hide": 3}, "get": {"coin": 2}},
+	{"give": {"coin": 20}, "get": {"steel_bar": 1}},
+	{"give": {"coin": 12}, "get": {"rune_shard": 1}},
+	{"give": {"coin": 8}, "get": {"iron_ore": 2}},
+	{"give": {"coin": 10}, "get": {"ember_shard": 1}},
+]
+
+
 static func stall(state: WorldState) -> Dictionary:
 	for s in state.structures:
 		if s["type"] == "trader":

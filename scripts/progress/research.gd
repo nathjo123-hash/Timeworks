@@ -46,10 +46,20 @@ const NODES := {
 	"iron_frame": {"name": "The Iron Frame", "age": 3, "tier": 3, "needs": ["blast_furnace", "waterwheel", "arcana_lore"], "building": "library",
 		"cost": {"iron_bar": 8, "rune_shard": 4}, "time": 360.0,
 		"parts": ["iron_frame"], "text": "How to raise the frame of a time machine. Lets you build the Iron Frame."},
+	"masonry": {"name": "Masonry", "age": 4, "tier": 1, "needs": ["iron_prospecting"], "building": "library", "cost": {"stone": 40, "brick": 10}, "time": 300.0,
+		"pieces": ["castle_wall", "castle_gate", "castle_tower"], "text": "Cut stone and mortar. Unlocks castle walls, gates and towers."},
+	"milling": {"name": "Milling", "age": 4, "tier": 1, "needs": ["wheel_and_cart"], "building": "library", "cost": {"log": 10, "fiber": 15}, "time": 240.0,
+		"pieces": ["windmill"], "text": "Sails that grind grain. Unlocks the windmill: flour and bread."},
+	"trade_guilds": {"name": "Trade guilds", "age": 4, "tier": 2, "needs": ["masonry", "milling"], "building": "library", "cost": {"iron_bar": 4, "bread": 5}, "time": 360.0,
+		"pieces": ["market"], "text": "Honest weights and a common coin. Unlocks the market, where goods are bought and sold for coins."},
+	"rune_lens": {"name": "The Rune Lens", "age": 4, "tier": 3, "needs": ["masonry", "milling", "trade_guilds"], "building": "library",
+		"cost": {"iron_bar": 10, "rune_shard": 6}, "time": 420.0,
+		"parts": ["rune_lens"], "text": "How to grind the lens of a time machine. Lets you build the Rune Lens."},
 }
 const ORDER := ["storytelling", "stone_tools", "weaving", "stone_building", "ember_lore", "ember_core",
 	"writing", "pottery", "prospecting", "wheel_and_cart", "smelting", "bronze_working", "bronze_casing",
-	"iron_prospecting", "blast_furnace", "waterwheel", "arcana_lore", "iron_frame"]
+	"iron_prospecting", "blast_furnace", "waterwheel", "arcana_lore", "iron_frame",
+	"masonry", "milling", "trade_guilds", "rune_lens"]
 
 var done: Array = []
 var current := ""

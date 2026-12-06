@@ -58,6 +58,16 @@ const ITEMS := {
 	"iron_helm": {"name": "Iron helm", "colour": Color(0.55, 0.58, 0.64), "stack": 1, "armour": 8, "slot": "head"},
 	"iron_cuirass": {"name": "Iron cuirass", "colour": Color(0.52, 0.55, 0.62), "stack": 1, "armour": 14, "slot": "body"},
 	"iron_greaves": {"name": "Iron greaves", "colour": Color(0.5, 0.53, 0.6), "stack": 1, "armour": 10, "slot": "legs"},
+	"flour": {"name": "Flour", "colour": Color(0.95, 0.93, 0.86)},
+	"bread": {"name": "Bread", "colour": Color(0.82, 0.58, 0.3), "food": 45, "heal": 14},
+	"coin": {"name": "Coin", "colour": Color(0.95, 0.8, 0.25), "stack": 999},
+	"steel_bar": {"name": "Steel bar", "colour": Color(0.72, 0.76, 0.82)},
+	"steel_axe": {"name": "Steel axe", "colour": Color(0.72, 0.76, 0.82), "stack": 1, "tool": "axe", "power": 0.55},
+	"steel_pick": {"name": "Steel pick", "colour": Color(0.7, 0.74, 0.8), "stack": 1, "tool": "pick", "power": 0.55},
+	"steel_sword": {"name": "Steel sword", "colour": Color(0.78, 0.82, 0.88), "stack": 1, "weapon": {"damage": 32, "reach": 2.5, "cooldown": 0.65}},
+	"steel_helm": {"name": "Steel helm", "colour": Color(0.72, 0.76, 0.82), "stack": 1, "armour": 11, "slot": "head"},
+	"steel_cuirass": {"name": "Steel cuirass", "colour": Color(0.7, 0.74, 0.8), "stack": 1, "armour": 19, "slot": "body"},
+	"steel_greaves": {"name": "Steel greaves", "colour": Color(0.68, 0.72, 0.78), "stack": 1, "armour": 14, "slot": "legs"},
 }
 
 const DEFAULT_STACK := 50
