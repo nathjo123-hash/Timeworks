@@ -13,6 +13,7 @@ var _failures: Array[String] = []
 
 func _initialize() -> void:
 	SaveGame.delete(SAVE)
+	SaveGame.save(SAVE, {"look": {}})       # a new random world, without the Change look screen
 	_main = load("res://scenes/main.tscn").instantiate()
 	_main.save_path = SAVE
 	root.add_child(_main)
@@ -27,7 +28,9 @@ func _on_ground(label: String) -> void:
 	var p: Player = _main.player
 	var ground: float = _main.chunks.ground_height(p.global_position.x, p.global_position.z)
 	print("%s: player y=%.2f ground=%.2f chunks=%d" % [label, p.global_position.y, ground, _main.chunks.loaded_count()])
-	_check(p.global_position.y > ground - 0.6 and p.global_position.y < ground + 3.0, label + " not on ground")
+	# Above deep water the player floats or sinks towards swimming depth instead of standing on the bottom.
+	var top := ground + 3.0 if ground > WorldGen.SEA_LEVEL - 1.0 else WorldGen.SEA_LEVEL + 1.0
+	_check(p.global_position.y > ground - 0.6 and p.global_position.y < top, label + " not on ground or in water")
 
 
 func _process(_delta: float) -> bool:

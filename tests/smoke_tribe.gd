@@ -16,7 +16,7 @@ var _chest := {}
 
 func _initialize() -> void:
 	SaveGame.delete(SAVE)
-	SaveGame.save(SAVE, {"seed": 777, "time": 0.3})
+	SaveGame.save(SAVE, {"seed": 777, "time": 0.3, "look": {}})
 	_main = load("res://scenes/main.tscn").instantiate()
 	_main.save_path = SAVE
 	root.add_child(_main)
