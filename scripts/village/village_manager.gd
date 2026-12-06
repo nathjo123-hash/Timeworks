@@ -156,6 +156,13 @@ func has_cart() -> bool:
 	return not Village.structures_of(state, "hand_cart").is_empty()
 
 
+## How many times as much villagers carry: 5 with an ore cart on a track, 3 with a hand cart, else 1.
+func cart_factor() -> int:
+	if not Village.structures_of(state, "ore_cart").is_empty() and not Village.structures_of(state, "track").is_empty():
+		return 5
+	return 3 if has_cart() else 1
+
+
 ## The nearest kiln or furnace that needs attention (finished output, or idle with work to do).
 func nearest_machine(from: Vector3) -> Dictionary:
 	var best := {}

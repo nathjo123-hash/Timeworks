@@ -256,7 +256,7 @@ func _study(delta: float) -> void:
 
 
 func capacity() -> int:
-	return CARRY * CART_FACTOR if manager.has_cart() else CARRY
+	return CARRY * manager.cart_factor()
 
 
 ## Feeds the kiln and furnace from the village chests and carries the finished goods back.
