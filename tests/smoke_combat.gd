@@ -116,7 +116,7 @@ func _process(delta: float) -> bool:
 			_check(m.inventory.count("wooden_club") == 1, "the club came back")
 			m.save_game()
 			var saved := SaveGame.load(SAVE)
-			_check(int(saved.get("version", 0)) == 7, "save version 7")
+			_check(int(saved.get("version", 0)) == 8, "save version 8")
 			_check(int(saved.get("stats", {}).get("kills", 0)) == 1, "kills saved")
 			SaveGame.delete(SAVE)
 			print("SMOKE OK" if _failures.is_empty() else "SMOKE FAILED: " + "; ".join(_failures))

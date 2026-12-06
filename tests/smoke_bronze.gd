@@ -144,7 +144,7 @@ func _process(delta: float) -> bool:
 			_check(m.age == 3, "Iron Age")
 			m.save_game()
 			var saved := SaveGame.load(SAVE)
-			_check(int(saved.get("version", 0)) == 7, "save version 7")
+			_check(int(saved.get("version", 0)) == 8, "save version 8")
 			_check(int(saved.get("age", 0)) == 3, "age saved")
 			_main.queue_free()
 			_step = 1

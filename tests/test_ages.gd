@@ -45,3 +45,12 @@ func test_age_up_needs_part_and_village() -> void:
 	assert_true(Ages.can_age_up(tm, 30, 1))
 	assert_true(not Ages.can_age_up({"parts": {"ember_core": 2}}, 40, 1), "part unfinished")
 	assert_true(not Ages.can_age_up(tm, 60, 2), "Bronze part not built")
+
+
+func test_iron_frame_has_three_steps_and_gates_the_medieval_age() -> void:
+	assert_eq(Ages.steps("iron_frame").size(), 3)
+	var tm := {"type": "time_machine", "parts": {"ember_core": 3, "bronze_casing": 3, "iron_frame": 2}}
+	assert_true(not Ages.can_age_up(tm, 100, 3), "frame unfinished")
+	tm["parts"]["iron_frame"] = 3
+	assert_true(not Ages.can_age_up(tm, 99, 3), "99 people")
+	assert_true(Ages.can_age_up(tm, 100, 3))
