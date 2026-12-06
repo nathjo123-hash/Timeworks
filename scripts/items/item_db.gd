@@ -35,6 +35,20 @@ const ITEMS := {
 	"hide_hood": {"name": "Hide hood", "colour": Color(0.62, 0.47, 0.3), "stack": 1, "armour": 3, "slot": "head"},
 	"hide_vest": {"name": "Hide vest", "colour": Color(0.6, 0.45, 0.28), "stack": 1, "armour": 6, "slot": "body"},
 	"hide_leggings": {"name": "Hide leggings", "colour": Color(0.55, 0.42, 0.26), "stack": 1, "armour": 4, "slot": "legs"},
+	"copper_ore": {"name": "Copper ore", "colour": Color(0.72, 0.45, 0.28)},
+	"tin_ore": {"name": "Tin ore", "colour": Color(0.7, 0.72, 0.76)},
+	"clay": {"name": "Clay", "colour": Color(0.7, 0.5, 0.38)},
+	"charcoal": {"name": "Charcoal", "colour": Color(0.14, 0.13, 0.14)},
+	"brick": {"name": "Brick", "colour": Color(0.68, 0.34, 0.24)},
+	"copper_bar": {"name": "Copper bar", "colour": Color(0.85, 0.5, 0.3)},
+	"tin_bar": {"name": "Tin bar", "colour": Color(0.78, 0.8, 0.84)},
+	"bronze_bar": {"name": "Bronze bar", "colour": Color(0.8, 0.58, 0.25)},
+	"bronze_axe": {"name": "Bronze axe", "colour": Color(0.8, 0.58, 0.25), "stack": 1, "tool": "axe", "power": 0.25},
+	"bronze_pick": {"name": "Bronze pick", "colour": Color(0.78, 0.56, 0.26), "stack": 1, "tool": "pick", "power": 0.25},
+	"bronze_sword": {"name": "Bronze sword", "colour": Color(0.82, 0.6, 0.28), "stack": 1, "weapon": {"damage": 16, "reach": 2.3, "cooldown": 0.75}},
+	"bronze_helm": {"name": "Bronze helm", "colour": Color(0.8, 0.58, 0.25), "stack": 1, "armour": 5, "slot": "head"},
+	"bronze_cuirass": {"name": "Bronze cuirass", "colour": Color(0.78, 0.55, 0.24), "stack": 1, "armour": 9, "slot": "body"},
+	"bronze_greaves": {"name": "Bronze greaves", "colour": Color(0.76, 0.54, 0.24), "stack": 1, "armour": 6, "slot": "legs"},
 }
 
 const DEFAULT_STACK := 50

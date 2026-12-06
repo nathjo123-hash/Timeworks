@@ -18,7 +18,17 @@ const PIECES := {
 	"reed_basket": {"name": "Basket", "snap": "cell2", "layer": "object", "size": Vector3(0.9, 0.9, 0.9), "cost": {"fiber": 12, "stick": 4}},
 	"stone_floor": {"name": "Stone floor", "snap": "cell4", "layer": "floor", "size": Vector3(4, 0.4, 4), "cost": {"stone": 8}},
 	"stone_wall": {"name": "Stone wall", "snap": "edge4", "layer": "wall", "size": Vector3(4, 3, 0.4), "cost": {"stone": 10}},
+	"library": {"name": "Library", "snap": "cell4", "layer": "object", "size": Vector3(3.6, 3.2, 3.6), "cost": {"brick": 12, "log": 10, "clay": 10}},
+	"kiln": {"name": "Kiln", "snap": "cell2", "layer": "object", "size": Vector3(1.8, 2.0, 1.8), "cost": {"stone": 25, "clay": 10}},
+	"furnace": {"name": "Bellows furnace", "snap": "cell2", "layer": "object", "size": Vector3(1.8, 2.2, 1.8), "cost": {"brick": 10, "stone": 15}},
+	"anvil": {"name": "Anvil", "snap": "cell2", "layer": "object", "size": Vector3(1.2, 1.0, 0.8), "cost": {"bronze_bar": 4, "log": 2}},
+	"hand_cart": {"name": "Hand cart", "snap": "cell2", "layer": "object", "size": Vector3(1.6, 0.9, 1.0), "cost": {"log": 8, "fiber": 6}},
 }
+
+## Machines run recipes (see Smelting): you start them from the structure.
+const MACHINES := ["kiln", "furnace", "anvil"]
+## Where research happens. The fire circle serves the Stone Age; the library the Bronze Age.
+const RESEARCH_BUILDINGS := ["fire_circle", "library"]
 
 ## Floors: roofs sit on them, pieces stand on them, they clear props underneath.
 const FLOORS := ["foundation", "stone_floor"]
@@ -31,9 +41,10 @@ const OTHER_FOOTPRINTS := {
 	"farm_plot": {"layer": "floor", "size": Vector3(2, 0.2, 2)},
 	"time_machine": {"layer": "object", "size": Vector3(4.5, 3, 4.5)},
 	"grave": {"layer": "object", "size": Vector3(1.0, 0.5, 1.8)},
+	"trader": {"layer": "object", "size": Vector3(2.4, 2.4, 1.6)},
 }
 
-const ORDER := ["foundation", "stone_floor", "wall", "stone_wall", "doorway", "roof", "fence", "chest", "reed_basket", "bed", "totem", "fire_circle"]
+const ORDER := ["foundation", "stone_floor", "wall", "stone_wall", "doorway", "roof", "fence", "chest", "reed_basket", "bed", "totem", "fire_circle", "library", "kiln", "furnace", "anvil", "hand_cart"]
 
 
 static func get_piece(id: String) -> Dictionary:
