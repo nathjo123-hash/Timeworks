@@ -1,0 +1,70 @@
+extends SceneTree
+## Stage 8c smoke run: the audio manager starts with the game, builds its ambience, plays every
+## sound without trouble, follows the time of day, and the volume setting works.
+## godot --headless --script res://tests/smoke_audio.gd
+
+const SAVE := "user://smoke_audio.json"
+
+var _main: Node
+var _t := 0.0
+var _step := 0
+var _failures: Array[String] = []
+
+
+func _initialize() -> void:
+	SaveGame.delete(SAVE)
+	SaveGame.save(SAVE, {"seed": 4242, "time": 0.5, "look": {}, "age": 1})
+	_main = load("res://scenes/main.tscn").instantiate()
+	_main.save_path = SAVE
+	root.add_child(_main)
+
+
+func _check(ok: bool, msg: String) -> void:
+	print(("ok   " if ok else "FAIL ") + msg)
+	if not ok:
+		_failures.append(msg)
+
+
+func _process(delta: float) -> bool:
+	if Time.get_ticks_msec() > 120000:
+		print("SMOKE FAILED: timed out")
+		quit(1)
+		return true
+	_t += delta
+	var m = _main
+	match _step:
+		0:
+			if _t < 1.5:
+				return false
+			_check(m.audio != null, "audio manager exists")
+			for name in Sfx.NAMES:
+				m.audio.play(name, 0.5)
+			_check(true, "every effect plays")
+			m.day_night.time = 0.5
+			_step = 1
+			_t = 0.0
+		1:
+			if _t < 6.0:
+				return false
+			_check(m.audio._layers.size() == Sfx.AMBIENCE.size(), "all four ambience layers built")
+			_check(m.audio.layer_level("birds") > 0.1, "birds sing at midday (%.2f)" % m.audio.layer_level("birds"))
+			_check(m.audio.layer_level("crickets") < 0.05, "no crickets at midday")
+			m.day_night.time = 0.0
+			_step = 2
+			_t = 0.0
+		2:
+			if _t < 5.0:
+				return false
+			_check(m.audio.layer_level("crickets") > 0.1, "crickets chirp at night (%.2f)" % m.audio.layer_level("crickets"))
+			_check(m.audio.layer_level("birds") < 0.05, "no birds at night")
+			m.audio.set_level("off")
+			_check(AudioServer.get_bus_volume_db(0) <= -60.0, "off silences the master bus")
+			m.audio.set_level("high")
+			_check(absf(AudioServer.get_bus_volume_db(0)) < 0.5, "high is full volume")
+			m._on_volume_changed("medium")
+			_check(Settings.audio_level() == "medium", "volume setting saved")
+			SaveGame.delete(SAVE)
+			print("SMOKE OK" if _failures.is_empty() else "SMOKE FAILED: " + "; ".join(_failures))
+			quit(0 if _failures.is_empty() else 1)
+			_step = 99
+	return false

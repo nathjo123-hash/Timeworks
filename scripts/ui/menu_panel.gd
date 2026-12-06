@@ -3,12 +3,14 @@ extends PanelContainer
 ## Pause-style menu: view distance, save, new world.
 
 signal view_changed(quality: String)
+signal volume_changed(level: String)
 signal save_requested
 signal new_world_requested
 signal look_requested
 signal closed
 
 var _view_buttons := {}
+var _volume_buttons := {}
 var _status: Label
 var _confirm_new := false
 var _new_button: Button
@@ -34,6 +36,18 @@ func _ready() -> void:
 		b.pressed.connect(_on_view.bind(q))
 		row.add_child(b)
 		_view_buttons[q] = b
+	box.add_child(_label("Sound", 30))
+	var vrow := HBoxContainer.new()
+	vrow.add_theme_constant_override("separation", 12)
+	box.add_child(vrow)
+	for q in Settings.AUDIO_LEVELS:
+		var vb := _button(q.capitalize())
+		vb.custom_minimum_size = Vector2(150, 84)
+		vb.toggle_mode = true
+		vb.pressed.connect(_on_volume.bind(q))
+		vrow.add_child(vb)
+		_volume_buttons[q] = vb
+	show_volume(Settings.audio_level())
 	var look := _button("Change look")
 	look.pressed.connect(func() -> void: look_requested.emit())
 	box.add_child(look)
@@ -56,6 +70,11 @@ func show_quality(q: String) -> void:
 		_view_buttons[k].button_pressed = k == q
 
 
+func show_volume(q: String) -> void:
+	for k in _volume_buttons:
+		_volume_buttons[k].button_pressed = k == q
+
+
 func set_status(text: String) -> void:
 	_status.text = text
 
@@ -69,6 +88,11 @@ func reset() -> void:
 func _on_view(q: String) -> void:
 	show_quality(q)
 	view_changed.emit(q)
+
+
+func _on_volume(q: String) -> void:
+	show_volume(q)
+	volume_changed.emit(q)
 
 
 func _on_new() -> void:
