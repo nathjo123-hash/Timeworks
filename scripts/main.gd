@@ -346,7 +346,7 @@ func _use_structure(s: Dictionary) -> void:
 			trade_panel.day = _day()
 			trade_panel.refresh()
 			hud.open_panel(trade_panel)
-		"kiln", "furnace", "anvil":
+		"kiln", "furnace", "blast_furnace", "anvil":
 			work_panel.machine = s
 			work_panel.refresh()
 			hud.open_panel(work_panel)
@@ -560,7 +560,7 @@ func _tick_progress(dt: float) -> void:
 	var has_building := _has_structure(needed) if needed != "" else (_has_structure("fire_circle") or _has_structure("library"))
 	var finished := research.tick(dt, tribe.scholars(), has_building)
 	for st in state.structures:
-		if Machine.is_machine(st["type"]) and Machine.tick(st, dt):
+		if Machine.is_machine(st["type"]) and Machine.tick(st, dt, Machine.boost(st, state)):
 			structures.update_machine(st)
 			if work_panel.visible and work_panel.machine == st:
 				work_panel.refresh()
