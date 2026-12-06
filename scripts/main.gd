@@ -342,11 +342,12 @@ func _use_structure(s: Dictionary) -> void:
 			research_panel.title = BuildPieces.PIECES[s["type"]]["name"]
 			research_panel.refresh()
 			hud.open_panel(research_panel)
-		"trader":
+		"trader", "market":
+			trade_panel.market = s["type"] == "market"
 			trade_panel.day = _day()
 			trade_panel.refresh()
 			hud.open_panel(trade_panel)
-		"kiln", "furnace", "blast_furnace", "anvil":
+		"kiln", "furnace", "blast_furnace", "anvil", "windmill":
 			work_panel.machine = s
 			work_panel.refresh()
 			hud.open_panel(work_panel)
@@ -668,7 +669,7 @@ func _check_trader() -> void:
 
 
 func _trade(index: int) -> void:
-	var list := Trader.offers(_day())
+	var list: Array = Trader.MARKET if trade_panel.market else Trader.offers(_day())
 	if index < 0 or index >= list.size():
 		return
 	if Trader.trade(list[index], inventory):
