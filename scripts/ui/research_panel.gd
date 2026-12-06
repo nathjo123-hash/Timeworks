@@ -44,7 +44,7 @@ func refresh() -> void:
 			"%d scholar%s helping (+%d%% speed)." % [n, "" if n == 1 else "s", int(Research.SCHOLAR_BONUS * 100.0 * n)] if n > 0
 			else "Give villagers the Scholar job to study faster."),
 		22, Color(0.75, 0.75, 0.75)))
-	if age > 3:
+	if age > 4:
 		_content.add_child(UiKit.label(
 			"The %s research is still being written. It arrives in a future update." % Ages.age_name(age), 26, Color(1.0, 0.85, 0.5)))
 	for id in Research.ORDER:
