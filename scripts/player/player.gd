@@ -24,6 +24,8 @@ var water_level := 0.0
 var blocking := false
 ## While true (gathering or cooking) the body does a working animation.
 var working := false
+## How the time traveller looks (see Look).
+var look: Dictionary = Look.DEFAULT.duplicate()
 
 var _dodge_time := 0.0
 var _dodge_cooldown := 0.0
@@ -49,8 +51,30 @@ func _ready() -> void:
 	shape.shape = capsule
 	shape.position.y = 0.9
 	add_child(shape)
-	_model = Humanoid.new()
+	_model = Humanoid.new(Look.to_style(look))
 	add_child(_model)
+
+
+## Changes how the time traveller looks (rebuilds the body, keeping which way it faces).
+func set_look(l: Dictionary) -> void:
+	look = Look.normalize(l)
+	if _model == null:
+		return
+	var yaw := _model.rotation.y
+	var vis := _model.visible
+	var held_id := _model.held()
+	remove_child(_model)
+	_model.free()
+	_model = Humanoid.new(Look.to_style(look))
+	add_child(_model)
+	_model.rotation.y = yaw
+	_model.visible = vis
+	_model.set_held(held_id)
+
+
+## The direction the body faces, as an angle around the up axis.
+func body_yaw() -> float:
+	return _model.rotation.y
 
 
 ## Rolls in the stick direction (or backwards when standing still). No damage lands mid-roll.

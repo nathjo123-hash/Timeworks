@@ -5,6 +5,7 @@ extends PanelContainer
 signal view_changed(quality: String)
 signal save_requested
 signal new_world_requested
+signal look_requested
 signal closed
 
 var _view_buttons := {}
@@ -33,6 +34,9 @@ func _ready() -> void:
 		b.pressed.connect(_on_view.bind(q))
 		row.add_child(b)
 		_view_buttons[q] = b
+	var look := _button("Change look")
+	look.pressed.connect(func() -> void: look_requested.emit())
+	box.add_child(look)
 	var save := _button("Save now")
 	save.pressed.connect(func() -> void: save_requested.emit())
 	box.add_child(save)
