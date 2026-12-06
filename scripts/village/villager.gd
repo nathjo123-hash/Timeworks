@@ -13,6 +13,8 @@ const JOB_PROPS := {
 	"woodcutter": ["pine", "dead_tree", "palm"],
 	"fisher": ["fishing_spot"],
 }
+## The tool each job carries.
+const JOB_TOOL := {"woodcutter": "stone_axe", "fisher": "fishing_spear", "farmer": "digging_stick"}
 const BACKGROUND_ITEM := {"gatherer": "berries", "woodcutter": "log", "fisher": "raw_fish", "farmer": "wheat", "cook": "cooked_fish"}
 
 var data: Dictionary
@@ -65,6 +67,7 @@ func _process(delta: float) -> void:
 	_model.working = mode == "working"
 	_model.sitting = mode == "studying"
 	_model.lying = mode == "sleeping"
+	_model.set_held("" if mode == "sleeping" or mode == "studying" else JOB_TOOL.get(data["job"], ""))
 	_model.animate(delta, minf(speed, WALK_SPEED * 1.5))
 
 

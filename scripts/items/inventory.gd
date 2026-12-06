@@ -93,6 +93,19 @@ func tool_power(tool: String) -> float:
 	return best
 
 
+## Id of the best tool of this kind you carry, or "" (used to show it in your hand).
+func best_tool(tool: String) -> String:
+	var best := ""
+	var power := -1.0
+	for s in slots:
+		if s != null and ItemDB.get_item(s["id"]).get("tool", "") == tool:
+			var p := float(ItemDB.get_item(s["id"]).get("power", 0.0))
+			if p > power:
+				power = p
+				best = s["id"]
+	return best
+
+
 func is_full_for(id: String) -> bool:
 	for s in slots:
 		if s == null or (s["id"] == id and s["count"] < ItemDB.stack(id)):
