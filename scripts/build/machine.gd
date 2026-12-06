@@ -49,11 +49,25 @@ static func start(s: Dictionary, recipe: String, inv: Inventory, skills: Skills)
 	return true
 
 
-## Moves the job on. Returns true on the frame it finishes.
-static func tick(s: Dictionary, delta: float) -> bool:
+## A waterwheel within this many metres drives a machine's trip hammer and bellows.
+const WHEEL_RANGE := 12.0
+const WHEEL_BOOST := 2.0
+
+
+## How fast a machine works: WHEEL_BOOST with a waterwheel close by, otherwise 1.
+static func boost(s: Dictionary, state: WorldState) -> float:
+	var at := state.structure_position(s)
+	for w in state.structures:
+		if w["type"] == "waterwheel" and Gatherer._flat_dist(state.structure_position(w), at) <= WHEEL_RANGE:
+			return WHEEL_BOOST
+	return 1.0
+
+
+## Moves the job on. Returns true on the frame it finishes. boost > 1 works faster.
+static func tick(s: Dictionary, delta: float, boost := 1.0) -> bool:
 	if not busy(s):
 		return false
-	s["left"] = float(s.get("left", 0.0)) - delta
+	s["left"] = float(s.get("left", 0.0)) - delta * boost
 	if float(s["left"]) > 0.0:
 		return false
 	var r := Smelting.find(job(s))
@@ -120,6 +134,7 @@ static func take_output(s: Dictionary) -> Dictionary:
 
 ## What a smith tries to make on each machine, in order.
 const SMITH_ORDER := {
+	"blast_furnace": ["iron_bar"],
 	"furnace": ["bronze_bar", "tin_bar", "copper_bar"],
 	"kiln": ["brick", "charcoal"],
 }

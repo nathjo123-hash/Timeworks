@@ -87,6 +87,8 @@ func _plan_place() -> void:
 	pos.y = y
 	if reason == "" and chunks.ground_height(pos.x, pos.z) < WorldGen.SEA_LEVEL + 0.1:
 		reason = "Can't build in water"
+	if reason == "" and BuildPieces.NEEDS_WATER.has(piece) and not BuildPieces.near_water(chunks.ground_height, pos, WorldGen.SEA_LEVEL):
+		reason = "Build it beside the water"
 	if reason == "" and BuildGrid.conflicts(piece, pos, rot, state.structures):
 		reason = "Something is already there"
 	if reason == "" and not BuildPieces.can_afford(piece, inventory):
@@ -153,7 +155,7 @@ func confirm() -> bool:
 	for item in cost:
 		inventory.remove(item, cost[item])
 	var s := state.add_structure(piece, _plan["pos"], _plan["rot"])
-	if BuildPieces.is_floor(piece) or piece in ["fire_circle", "library", "kiln", "furnace", "anvil", "hand_cart"]:
+	if BuildPieces.is_floor(piece) or piece in ["fire_circle", "library", "kiln", "furnace", "blast_furnace", "anvil", "waterwheel", "hand_cart"]:
 		_clear_props(BuildGrid.footprint(piece, _plan["pos"], _plan["rot"]))
 	if BuildPieces.is_storage(piece):
 		s["items"] = []

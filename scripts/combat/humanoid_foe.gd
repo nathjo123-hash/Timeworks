@@ -14,6 +14,11 @@ const LOOKS := {
 			"top": Color(0.38, 0.33, 0.25), "sleeve": Color(0.42, 0.52, 0.38), "legs": Color(0.3, 0.26, 0.2),
 			"boots": Color(0.25, 0.22, 0.17), "hands": Color(0.42, 0.52, 0.38), "belt": Color(0.2, 0.15, 0.1),
 			"glow": Color(1.0, 0.35, 0.15), "trim": Color(0.3, 0.3, 0.25), "pack": false}},
+	"stone_golem": {"scale": 1.8, "held": "",
+		"style": {"skin": Color(0.5, 0.5, 0.53), "hair": Color(0.4, 0.4, 0.43), "hair_style": "bald", "beard": false,
+			"top": Color(0.45, 0.45, 0.48), "sleeve": Color(0.5, 0.5, 0.53), "legs": Color(0.4, 0.4, 0.43),
+			"boots": Color(0.33, 0.33, 0.36), "hands": Color(0.5, 0.5, 0.53), "belt": Color(0.3, 0.3, 0.33),
+			"glow": Color(0.65, 0.4, 1.0), "trim": Color(0.55, 0.35, 0.9), "pack": false}},
 }
 
 var windup := false
