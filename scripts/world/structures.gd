@@ -120,9 +120,32 @@ func update_machine(s: Dictionary) -> void:
 	var n: Node3D = _nodes.get(_id(s))
 	if n == null:
 		return
+	var working := Machine.busy(s)
 	var g: Node3D = n.get_node_or_null("Glow")
 	if g:
-		g.visible = Machine.busy(s)
+		g.visible = working
+	var fx: Node3D = n.get_node_or_null("Fx")
+	if fx:
+		for p in fx.get_children():
+			if p is CPUParticles3D and p.emitting != working:
+				p.emitting = working
+
+
+## Puts a particle effect on a structure. `only_working` ties it to a machine's job; otherwise it always runs.
+func _fx(root: Node3D, kind: String, at: Vector3, only_working := false, scale := 1.0) -> void:
+	var p := Effects.make(kind)
+	p.position = at
+	p.scale = Vector3.ONE * scale
+	if only_working:
+		var fx: Node3D = root.get_node_or_null("Fx")
+		if fx == null:
+			fx = Node3D.new()
+			fx.name = "Fx"
+			root.add_child(fx)
+		fx.add_child(p)
+	else:
+		p.emitting = true
+		root.add_child(p)
 
 
 func _add(s: Dictionary) -> void:
@@ -173,6 +196,8 @@ func _add(s: Dictionary) -> void:
 			_block(root, Vector3(0.5, 0.5, 0.2), Vector3(0, 0.4, 0.85), Color(0.12, 0.08, 0.07), false)
 			_collider(root, Vector3(1.8, 1.4, 1.8), Vector3(0, 0.7, 0))
 			_machine_glow(root, Vector3(0, 0.42, 0.9))
+			_fx(root, "smoke", Vector3(0, 2.3, 0), true)
+			_fx(root, "embers", Vector3(0, 0.5, 0.95), true)
 		"furnace":
 			_block(root, Vector3(1.6, 1.3, 1.6), Vector3(0, 0.65, 0), STONE, true)
 			_block(root, Vector3(1.2, 0.9, 1.2), Vector3(0, 1.75, 0), STONE_DARK, false)
@@ -180,6 +205,8 @@ func _add(s: Dictionary) -> void:
 			_block(root, Vector3(0.9, 0.5, 0.5), Vector3(1.1, 0.5, 0.0), LOG, false)   # bellows
 			_block(root, Vector3(0.4, 1.0, 0.4), Vector3(0, 2.7, 0), STONE_DARK, false)
 			_machine_glow(root, Vector3(0, 0.5, 0.95))
+			_fx(root, "smoke", Vector3(0, 3.3, 0), true)
+			_fx(root, "embers", Vector3(0, 0.5, 1.0), true)
 		"blast_furnace":
 			_block(root, Vector3(2.0, 1.2, 2.0), Vector3(0, 0.6, 0), BRICK.darkened(0.1), true)
 			_block(root, Vector3(1.5, 1.2, 1.5), Vector3(0, 1.8, 0), STONE_DARK, false)
@@ -188,6 +215,9 @@ func _add(s: Dictionary) -> void:
 			_block(root, Vector3(0.9, 0.5, 0.2), Vector3(0, 0.5, 1.02), Color(0.1, 0.07, 0.06), false)
 			_block(root, Vector3(0.8, 0.5, 0.6), Vector3(1.25, 0.5, 0.0), LOG, false)   # bellows
 			_machine_glow(root, Vector3(0, 0.5, 1.05))
+			_fx(root, "smoke", Vector3(0, 4.2, 0), true, 1.4)
+			_fx(root, "embers", Vector3(0, 0.5, 1.1), true)
+			_fx(root, "sparks", Vector3(0, 0.6, 1.1), true)
 		"waterwheel":
 			_block(root, Vector3(0.3, 2.6, 0.3), Vector3(-1.6, 1.3, 0.0), LOG, true)
 			_block(root, Vector3(0.3, 2.6, 0.3), Vector3(1.6, 1.3, 0.0), LOG, false)
@@ -216,6 +246,7 @@ func _add(s: Dictionary) -> void:
 			root.add_child(pivot)
 			_wheels.append(pivot)
 			_collider(root, Vector3(3.2, 3.2, 0.8), Vector3(0, 1.7, 0))
+			_fx(root, "splash", Vector3(0, 0.25, 0.1))
 		"windmill":
 			_block(root, Vector3(2.6, 0.6, 2.6), Vector3(0, 0.3, 0), STONE_DARK, true)
 			_block(root, Vector3(2.2, 2.0, 2.2), Vector3(0, 1.6, 0), STONE, true)
@@ -233,6 +264,7 @@ func _add(s: Dictionary) -> void:
 			root.add_child(sails)
 			_wheels.append(sails)
 			_machine_glow(root, Vector3(0, 0.75, 1.15))
+			_fx(root, "dust", Vector3(0, 1.1, 1.2), true)
 		"castle_wall":
 			_block(root, Vector3(4, 5, 0.8), Vector3(0, 2.5, 0), STONE, true)
 			for k in 4:
@@ -299,6 +331,7 @@ func _add(s: Dictionary) -> void:
 			_block(root, Vector3(0.28, 0.14, 0.3), Vector3(0, 0.67, -0.55), METAL_DARK, false)
 			_block(root, Vector3(0.45, 0.08, 0.8), Vector3(0, 0.68, 0.0), METAL, false)
 			_machine_glow(root, Vector3(0, 0.75, 0.0))
+			_fx(root, "sparks", Vector3(0, 0.8, 0.0), true)
 		"trader":
 			_block(root, Vector3(2.2, 0.9, 0.8), Vector3(0, 0.45, 0), LOG, true)
 			for k in 4:
@@ -402,6 +435,8 @@ func _add(s: Dictionary) -> void:
 			light.omni_range = 7.0
 			light.position.y = 0.8
 			root.add_child(light)
+			_fx(root, "smoke", Vector3(0, 0.8, 0))
+			_fx(root, "embers", Vector3(0, 0.5, 0))
 		"foundation":
 			_block(root, Vector3(4, 2, 4), Vector3(0, -1.0, 0), FLOOR, true)
 		"wall":
@@ -491,11 +526,15 @@ func _fire(root: Node3D, k: float) -> void:
 	light.omni_range = 7.0 * k
 	light.position.y = 0.8 * k
 	root.add_child(light)
+	_fx(root, "smoke", Vector3(0, 0.9 * k, 0), false, k)
+	_fx(root, "embers", Vector3(0, 0.5 * k, 0), false, k)
 
 
 ## The crashed time machine: a tilted pod on scorched ground, a beam of light so you can find it,
 ## and the parts you've built so far.
 func _wreck(root: Node3D, s: Dictionary) -> void:
+	_fx(root, "smoke", Vector3(0.4, 1.9, 0.0))
+	_fx(root, "sparks", Vector3(-0.3, 1.6, 0.4))
 	var scorch := MeshInstance3D.new()
 	scorch.mesh = _cylinder(2.8, 0.06)
 	scorch.material_override = Player._flat(SCORCH)
