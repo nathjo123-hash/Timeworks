@@ -160,7 +160,7 @@ func has_cart() -> bool:
 func nearest_machine(from: Vector3) -> Dictionary:
 	var best := {}
 	var best_d := INF
-	for type in ["kiln", "furnace"]:
+	for type in ["kiln", "furnace", "blast_furnace"]:
 		for m in Village.structures_of(state, type):
 			var wants := not Machine.waiting(m).is_empty() or (not Machine.busy(m) and Machine.smith_pick(type, state) != "")
 			if not wants:
@@ -171,7 +171,7 @@ func nearest_machine(from: Vector3) -> Dictionary:
 				best = m
 	if best.is_empty():
 		# Nothing to do: stand by the nearest one anyway.
-		for type in ["kiln", "furnace"]:
+		for type in ["kiln", "furnace", "blast_furnace"]:
 			for m in Village.structures_of(state, type):
 				var d := Gatherer._flat_dist(from, state.structure_position(m))
 				if d < best_d:
