@@ -249,19 +249,22 @@ func open_chest(bag_inv: Inventory, chest_inv: Inventory) -> void:
 
 
 ## Shows a full-screen panel; game controls ignore touches until it closes.
-func open_panel(p: Control) -> void:
+func open_panel(p: Control, on_left := false) -> void:
 	blocked = true
 	stick.release_all()
 	look_pad.release_all()
 	_open_panel = p
 	p.visible = true
-	_center(p)
-	get_tree().process_frame.connect(_center.bind(p), CONNECT_ONE_SHOT)
+	_center(p, on_left)
+	get_tree().process_frame.connect(_center.bind(p, on_left), CONNECT_ONE_SHOT)
 
 
-func _center(p: Control) -> void:
+## Centres a panel, or puts it against the left edge (to leave the player visible on the right).
+func _center(p: Control, on_left := false) -> void:
 	p.reset_size()
 	p.position = ((screen_size() - p.size) * 0.5).max(Vector2.ZERO)
+	if on_left:
+		p.position.x = MARGIN
 
 
 func close_panel() -> void:
