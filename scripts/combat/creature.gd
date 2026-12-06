@@ -16,8 +16,7 @@ var angry := false
 var _goal := Vector3.ZERO
 var _timer := 0.0
 var _cooldown := 0.0
-var _model: Node3D
-var _legs: Array = []
+var _model: CreatureModel
 var _label: Label3D
 var _rng := RandomNumberGenerator.new()
 
@@ -35,7 +34,9 @@ func setup(t: String, home_pos: Vector3, c: Vector2i, id: int) -> void:
 func _ready() -> void:
 	position = home
 	_goal = home
-	_model = _build_model()
+	_model = CreatureModel.new(type, info["colour"])
+	var sz: float = info["size"]
+	_model.scale = Vector3(sz, sz, sz)
 	add_child(_model)
 	_label = Label3D.new()
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -88,6 +89,13 @@ func miss() -> void:
 func _process(delta: float) -> void:
 	if not alive() or manager == null:
 		return
+	var before := position
+	_think(delta)
+	_model.windup = mode == "windup"
+	_model.animate(delta, Vector2(position.x - before.x, position.z - before.z).length() / maxf(delta, 0.0001))
+
+
+func _think(delta: float) -> void:
 	var p := manager.player_position()
 	var d := Gatherer._flat_dist(p, position)
 	_label.visible = d < 18.0
@@ -100,9 +108,8 @@ func _process(delta: float) -> void:
 	if mode == "windup":
 		_timer -= delta
 		_face(p)
-		_model.rotation.x = lerpf(_model.rotation.x, -0.45, 0.3)
 		if _timer <= 0.0:
-			_model.rotation.x = 0.0
+			_model.lunge()
 			mode = "chase"
 			_cooldown = Creatures.ATTACK_COOLDOWN
 			if Gatherer._flat_dist(p, position) <= Creatures.ATTACK_RANGE + radius() + 0.3:
@@ -150,14 +157,12 @@ func _process(delta: float) -> void:
 func _walk(goal: Vector3, speed: float, delta: float, reach: float) -> bool:
 	var d := Vector3(goal.x - position.x, 0.0, goal.z - position.z)
 	if d.length() <= reach:
-		_animate(0.0)
 		return true
 	var step := d.normalized() * minf(d.length(), speed * delta)
 	if not _step(step):
 		_goal = home
 		return true
 	_face(position + d)
-	_animate(speed)
 	return false
 
 
@@ -174,13 +179,6 @@ func _face(p: Vector3) -> void:
 	var d := p - position
 	if Vector2(d.x, d.z).length() > 0.05:
 		_model.rotation.y = atan2(-d.x, -d.z)
-
-
-func _animate(speed: float) -> void:
-	var t := Time.get_ticks_msec() * 0.012 * maxf(speed, 0.0) / 4.0
-	for i in _legs.size():
-		var leg: Node3D = _legs[i]
-		leg.rotation.x = sin(t + (PI if i % 2 == 1 else 0.0)) * (0.5 if speed > 0.0 else 0.0)
 
 
 func _update_label() -> void:
@@ -204,66 +202,3 @@ func _float_text(text: String, c: Color) -> void:
 	tw.tween_property(l, "position:y", l.position.y + 1.0, 0.8)
 	tw.parallel().tween_property(l, "modulate:a", 0.0, 0.8)
 	tw.tween_callback(l.queue_free)
-
-
-func _build_model() -> Node3D:
-	var root := Node3D.new()
-	var s: float = info["size"]
-	var c: Color = info["colour"]
-	root.scale = Vector3(s, s, s)
-	if type == "rift_raptor":
-		_part(root, Vector3(0.45, 0.5, 1.1), Vector3(0, 1.0, 0), c, Vector3(0.3, 0, 0))
-		_part(root, Vector3(0.35, 0.35, 0.6), Vector3(0, 1.45, -0.7), c.lightened(0.1))
-		_part(root, Vector3(0.2, 0.2, 1.2), Vector3(0, 1.0, 1.0), c.darkened(0.2), Vector3(-0.2, 0, 0))
-		_part(root, Vector3(0.36, 0.08, 0.3), Vector3(0, 1.33, -0.9), Color(0.9, 0.9, 0.85))
-		for x in [-0.18, 0.18]:
-			_legs.append(_leg(root, Vector3(x, 0.75, 0.1), Vector3(0.14, 0.75, 0.14), c.darkened(0.3)))
-		return root
-	var long := 1.2
-	_part(root, Vector3(0.6, 0.55, long), Vector3(0, 0.85, 0), c)
-	_part(root, Vector3(0.42, 0.42, 0.5), Vector3(0, 1.1, -long * 0.6), c.lightened(0.08))
-	_part(root, Vector3(0.12, 0.12, 0.45), Vector3(0, 0.95, long * 0.6), c.darkened(0.15), Vector3(0.5, 0, 0))
-	for x in [-0.22, 0.22]:
-		for z in [-0.42, 0.42]:
-			_legs.append(_leg(root, Vector3(x, 0.6, z), Vector3(0.14, 0.6, 0.14), c.darkened(0.25)))
-	match type:
-		"deer":
-			for x in [-0.12, 0.12]:
-				_part(root, Vector3(0.05, 0.45, 0.05), Vector3(x, 1.5, -0.78), Color(0.85, 0.8, 0.7), Vector3(0, 0, x * 3.0))
-		"boar":
-			for x in [-0.12, 0.12]:
-				_part(root, Vector3(0.05, 0.05, 0.22), Vector3(x, 1.0, -1.0), Color(0.95, 0.92, 0.85), Vector3(-0.6, 0, 0))
-		"sabre_tooth":
-			for x in [-0.1, 0.1]:
-				_part(root, Vector3(0.05, 0.3, 0.05), Vector3(x, 0.85, -0.95), Color(0.97, 0.95, 0.9))
-		"dire_wolf":
-			for x in [-0.12, 0.12]:
-				_part(root, Vector3(0.1, 0.18, 0.06), Vector3(x, 1.38, -0.68), c.darkened(0.2))
-	return root
-
-
-func _part(root: Node3D, size: Vector3, pos: Vector3, c: Color, rot := Vector3.ZERO) -> MeshInstance3D:
-	var m := MeshInstance3D.new()
-	var b := BoxMesh.new()
-	b.size = size
-	m.mesh = b
-	m.position = pos
-	m.rotation = rot
-	m.material_override = Player._flat(c)
-	root.add_child(m)
-	return m
-
-
-## A leg that swings from the hip.
-func _leg(root: Node3D, hip: Vector3, size: Vector3, c: Color) -> Node3D:
-	var pivot := Node3D.new()
-	pivot.position = hip
-	root.add_child(pivot)
-	var m := MeshInstance3D.new()
-	var b := BoxMesh.new()
-	b.size = size
-	m.mesh = b
-	m.position = Vector3(0, -size.y * 0.5, 0)
-	m.material_override = Player._flat(c)
-	pivot.add_child(m)
-	return pivot
