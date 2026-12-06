@@ -36,6 +36,11 @@ const PARTS := {
 		{"name": "Rune grinding", "needs": {"steel_bar": 10, "rune_shard": 12, "ember_shard": 6}, "text": "Rune shards ground to a lens that bends time itself."},
 		{"name": "Fitting and feast", "needs": {"steel_bar": 10, "bread": 15, "cooked_meat": 15}, "text": "The lens is fitted, and the city eats."},
 	]},
+	"clockwork_regulator": {"name": "Clockwork Regulator", "steps": [
+		{"name": "Gear train", "needs": {"clockwork_gear": 20, "steel_bar": 15}, "text": "A train of gears cut true, so the machine keeps perfect time."},
+		{"name": "Rune escapement", "needs": {"clockwork_gear": 10, "rune_shard": 15, "ember_shard": 8}, "text": "A rune-set escapement that ticks once per heartbeat of time."},
+		{"name": "Winding and feast", "needs": {"steel_bar": 15, "bread": 20, "cooked_meat": 20}, "text": "The regulator is wound, and the whole city feasts."},
+	]},
 }
 
 

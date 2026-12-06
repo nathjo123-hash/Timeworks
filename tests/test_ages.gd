@@ -63,3 +63,13 @@ func test_rune_lens_has_three_steps_and_gates_the_renaissance() -> void:
 	tm["parts"]["rune_lens"] = 3
 	assert_true(not Ages.can_age_up(tm, 149, 4), "149 people")
 	assert_true(Ages.can_age_up(tm, 150, 4))
+
+
+func test_clockwork_regulator_has_three_steps_and_gates_the_industrial_age() -> void:
+	assert_eq(Ages.steps("clockwork_regulator").size(), 3)
+	assert_eq(Ages.part_for(5), "clockwork_regulator")
+	var tm := {"type": "time_machine", "parts": {"clockwork_regulator": 2}}
+	assert_true(not Ages.can_age_up(tm, 200, 5), "regulator unfinished")
+	tm["parts"]["clockwork_regulator"] = 3
+	assert_true(not Ages.can_age_up(tm, 199, 5), "199 people")
+	assert_true(Ages.can_age_up(tm, 200, 5))

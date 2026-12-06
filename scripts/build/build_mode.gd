@@ -155,7 +155,7 @@ func confirm() -> bool:
 	for item in cost:
 		inventory.remove(item, cost[item])
 	var s := state.add_structure(piece, _plan["pos"], _plan["rot"])
-	if BuildPieces.is_floor(piece) or piece in ["fire_circle", "library", "kiln", "furnace", "blast_furnace", "anvil", "waterwheel", "hand_cart", "windmill", "castle_tower", "market"]:
+	if BuildPieces.is_floor(piece) or piece in ["fire_circle", "library", "kiln", "furnace", "blast_furnace", "anvil", "waterwheel", "hand_cart", "windmill", "castle_tower", "market", "track", "ore_cart", "grand_exchange"]:
 		_clear_props(BuildGrid.footprint(piece, _plan["pos"], _plan["rot"]))
 	if BuildPieces.is_storage(piece):
 		s["items"] = []

@@ -109,3 +109,17 @@ func test_iron_chain_needs_every_branch() -> void:
 		assert_true(Research.ORDER.has(id), id)
 	assert_eq(Research.node("iron_frame")["needs"].size(), 3)
 	assert_true(r.can_start("iron_frame") != "")
+
+
+func test_renaissance_chain_needs_every_branch() -> void:
+	var r := Research.new()
+	for id in ["clockwork", "railways", "banking", "clockwork_regulator"]:
+		assert_eq(Research.node(id)["age"], 5, id)
+		assert_true(Research.ORDER.has(id), id)
+	assert_eq(Research.node("clockwork_regulator")["needs"].size(), 3)
+	assert_true(r.can_start("clockwork_regulator") != "")
+	assert_eq(r.can_start("railways"), "Needs Clockwork first")
+	assert_true(not r.age_complete(5))
+	assert_eq(Research.unlocked_by("pieces", "grand_exchange"), "banking")
+	assert_eq(Research.unlocked_by("pieces", "ore_cart"), "railways")
+	assert_eq(Research.unlocked_by("parts", "clockwork_regulator"), "clockwork_regulator")

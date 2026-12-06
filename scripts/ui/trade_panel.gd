@@ -9,6 +9,8 @@ var inventory: Inventory
 var day := 0
 ## True at the market: standing prices in coins instead of the trader's daily swaps.
 var market := false
+## True at the Grand Exchange: better coin prices and more goods than the market.
+var exchange := false
 
 var _header: Label
 var _content: VBoxContainer
@@ -23,11 +25,11 @@ func _ready() -> void:
 func refresh() -> void:
 	for c in _content.get_children():
 		c.queue_free()
-	_header.text = "Market" if market else "Travelling trader"
+	_header.text = "Grand Exchange" if exchange else ("Market" if market else "Travelling trader")
 	_content.add_child(UiKit.label(
-		"Sell goods for coins, or spend coins on what you need. You have %d coins." % inventory.count("coin") if market
+		"Sell goods for coins, or spend coins on what you need. You have %d coins." % inventory.count("coin") if (market or exchange)
 		else "Swaps only: goods for goods. The trader moves on tomorrow.", 22, Color(0.75, 0.75, 0.75)))
-	var list := Trader.MARKET if market else Trader.offers(day)
+	var list := Trader.EXCHANGE if exchange else (Trader.MARKET if market else Trader.offers(day))
 	for i in list.size():
 		_content.add_child(_row(i, list[i]))
 
@@ -50,7 +52,7 @@ func _row(i: int, offer: Dictionary) -> Control:
 	row.add_child(info)
 	info.add_child(UiKit.label("Get %s" % _text(offer["get"]), 28, Color.WHITE))
 	info.add_child(UiKit.label("For %s  (you have %s)" % [_text(offer["give"]), _have(offer["give"])], 22, Color(0.85, 0.85, 0.85)))
-	var b := UiKit.button("Trade" if market else "Swap", Vector2(170, 80))
+	var b := UiKit.button("Trade" if (market or exchange) else "Swap", Vector2(170, 80))
 	b.disabled = not Trader.can_trade(offer, inventory)
 	b.pressed.connect(func() -> void:
 		trade.emit(i)

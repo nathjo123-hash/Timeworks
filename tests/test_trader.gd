@@ -76,3 +76,28 @@ func test_market_has_no_coin_loop() -> void:
 			cheapest_buy = mini(cheapest_buy, int(o["give"]["coin"]))
 	assert_true(Trader.MARKET.size() >= 6)
 	assert_true(cheapest_buy > best_sale, "one sale never buys anything")
+
+
+func test_exchange_and_market_have_no_coin_loop() -> void:
+	# For every good: the best price anyone pays must be below the cheapest price anyone sells it for.
+	var best_sale := {}
+	var cheapest_buy := {}
+	for list in [Trader.MARKET, Trader.EXCHANGE]:
+		for o in list:
+			if o["get"].has("coin"):
+				var id: String = o["give"].keys()[0]
+				var per := float(o["get"]["coin"]) / float(o["give"][id])
+				best_sale[id] = maxf(float(best_sale.get(id, 0.0)), per)
+			else:
+				var id2: String = o["get"].keys()[0]
+				var per2 := float(o["give"]["coin"]) / float(o["get"][id2])
+				cheapest_buy[id2] = minf(float(cheapest_buy.get(id2, 999999.0)), per2)
+	for id in best_sale:
+		if cheapest_buy.has(id):
+			assert_true(float(cheapest_buy[id]) > float(best_sale[id]), "%s: buying costs more than selling pays" % id)
+	assert_true(Trader.EXCHANGE.size() >= 8)
+	assert_true(cheapest_buy.has("clockwork_gear"))
+	for list in [Trader.MARKET, Trader.EXCHANGE]:
+		for o in list:
+			for id in o["give"].keys() + o["get"].keys():
+				assert_true(ItemDB.exists(id), "known item %s" % id)
