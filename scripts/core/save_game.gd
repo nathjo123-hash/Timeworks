@@ -3,7 +3,7 @@ extends RefCounted
 ## Reads and writes the save file as JSON.
 
 const PATH := "user://save.json"
-const VERSION := 6
+const VERSION := 7
 
 
 static func save(path: String, data: Dictionary) -> bool:

@@ -8,6 +8,7 @@ const BINDING := Color(0.62, 0.55, 0.38)
 const FLINT := Color(0.28, 0.3, 0.35)
 const STONE := Color(0.58, 0.58, 0.6)
 const NET := Color(0.8, 0.74, 0.55)
+const BRONZE := Color(0.82, 0.6, 0.28)
 
 ## Items that have a model. Anything else shows nothing in the hand.
 const KINDS := {
@@ -16,6 +17,7 @@ const KINDS := {
 	"fishing_spear": "spear", "flint_spear": "spear",
 	"fishing_net": "net", "digging_stick": "stick",
 	"wooden_club": "club", "stone_club": "stone_club",
+	"bronze_axe": "axe", "bronze_pick": "pick", "bronze_sword": "sword",
 }
 
 
@@ -26,7 +28,7 @@ static func has_model(id: String) -> bool:
 static func build(id: String) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Held"
-	var head: Color = FLINT if id.begins_with("flint") else STONE
+	var head: Color = FLINT if id.begins_with("flint") else (BRONZE if id.begins_with("bronze") else STONE)
 	match KINDS.get(id, ""):
 		"axe":
 			_box(root, Vector3(0.05, 0.05, 0.62), Vector3(0, 0, -0.22), WOOD)
@@ -50,6 +52,10 @@ static func build(id: String) -> Node3D:
 		"club":
 			_box(root, Vector3(0.06, 0.06, 0.4), Vector3(0, 0, -0.15), WOOD)
 			_box(root, Vector3(0.12, 0.12, 0.34), Vector3(0, 0, -0.5), WOOD.darkened(0.1))
+		"sword":
+			_box(root, Vector3(0.05, 0.05, 0.2), Vector3(0, 0, -0.05), WOOD)
+			_box(root, Vector3(0.22, 0.04, 0.05), Vector3(0, 0, -0.17), head.darkened(0.2))
+			_box(root, Vector3(0.05, 0.1, 0.78), Vector3(0, 0, -0.6), head)
 		"stone_club":
 			_box(root, Vector3(0.06, 0.06, 0.55), Vector3(0, 0, -0.2), WOOD)
 			_box(root, Vector3(0.17, 0.15, 0.17), Vector3(0, 0, -0.52), STONE)

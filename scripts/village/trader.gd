@@ -1,0 +1,80 @@
+class_name Trader
+extends RefCounted
+## The travelling trader: stops by the village for a day every few days once you reach the Bronze
+## Age, with a stall by the totem and a few fair swaps (no coins until the market). The stall is a
+## structure, so it saves and loads like everything else.
+
+const VISIT_EVERY := 3
+const OFFER_COUNT := 4
+const POOL := [
+	{"give": {"hide": 4}, "get": {"copper_ore": 3}},
+	{"give": {"cooked_meat": 3}, "get": {"tin_ore": 2}},
+	{"give": {"log": 10}, "get": {"clay": 8}},
+	{"give": {"flint": 8}, "get": {"charcoal": 6}},
+	{"give": {"raw_fish": 6}, "get": {"brick": 4}},
+	{"give": {"ember_shard": 2}, "get": {"bronze_bar": 2}},
+	{"give": {"wheat": 10}, "get": {"copper_bar": 2}},
+	{"give": {"fiber": 15}, "get": {"tin_bar": 1}},
+]
+
+
+static func stall(state: WorldState) -> Dictionary:
+	for s in state.structures:
+		if s["type"] == "trader":
+			return s
+	return {}
+
+
+static func is_visit_day(day: int) -> bool:
+	return day > 0 and day % VISIT_EVERY == 0
+
+
+## Puts the stall up or takes it down for this day. Returns "arrived", "left" or "".
+static func update(state: WorldState, day: int, age: int, totem_pos: Vector3) -> String:
+	var here := not stall(state).is_empty()
+	var want := age >= 2 and is_visit_day(day)
+	if want and not here:
+		state.add_structure("trader", totem_pos + Vector3(7.0, 0.0, 3.0), 0.0)
+		return "arrived"
+	if here and not want:
+		state.remove_structure(stall(state))
+		return "left"
+	return ""
+
+
+## The swaps on offer on a visit day: the same for everyone who looks that day.
+static func offers(day: int) -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("trader:%d" % day)
+	var idx := range(POOL.size())
+	var out := []
+	for i in mini(OFFER_COUNT, POOL.size()):
+		var k := rng.randi_range(0, idx.size() - 1)
+		out.append(POOL[idx[k]])
+		idx.remove_at(k)
+	return out
+
+
+static func can_trade(offer: Dictionary, inv: Inventory) -> bool:
+	for id in offer["give"]:
+		if inv.count(id) < int(offer["give"][id]):
+			return false
+	return true
+
+
+## All or nothing: takes the goods and gives the swap, or changes nothing (also if the bag is full).
+static func trade(offer: Dictionary, inv: Inventory) -> bool:
+	if not can_trade(offer, inv):
+		return false
+	var room := Inventory.new()
+	room.from_data(inv.to_data())
+	for id in offer["give"]:
+		room.remove(id, int(offer["give"][id]))
+	for id in offer["get"]:
+		if room.add(id, int(offer["get"][id])) > 0:
+			return false
+	for id in offer["give"]:
+		inv.remove(id, int(offer["give"][id]))
+	for id in offer["get"]:
+		inv.add(id, int(offer["get"][id]))
+	return true
