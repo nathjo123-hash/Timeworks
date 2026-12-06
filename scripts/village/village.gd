@@ -3,7 +3,7 @@ extends RefCounted
 ## Village rules: who lives here, when someone new arrives, food store, jobs, quests and tiers.
 
 const RADIUS := 40.0
-const TIERS := [[150, "City"], [100, "Town"], [50, "Large village"], [30, "Village"], [0, "Camp"]]
+const TIERS := [[200, "Metropolis"], [150, "City"], [100, "Town"], [50, "Large village"], [30, "Village"], [0, "Camp"]]
 const MIN_FOOD_FOR_ARRIVAL := 10
 const MAX_JOB_LEVEL := 10
 const XP_PER_LEVEL := 100
@@ -34,7 +34,7 @@ var last_arrival_day := -1
 var _claims := {}        # prop key -> villager name
 
 
-## 0 Camp, 1 Village, 2 Large village, 3 Town, 4 City.
+## 0 Camp, 1 Village, 2 Large village, 3 Town, 4 City, 5 Metropolis.
 static func tier_index(count: int) -> int:
 	for i in TIERS.size():
 		if count >= TIERS[i][0]:

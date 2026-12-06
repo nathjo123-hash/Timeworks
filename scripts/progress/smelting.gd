@@ -25,6 +25,7 @@ const RECIPES := {
 	"steel_helm": {"machine": "anvil", "in": {"steel_bar": 4}, "out": {"steel_helm": 1}, "time": 16.0, "skill": "smithing", "level": 27, "xp": 280},
 	"steel_greaves": {"machine": "anvil", "in": {"steel_bar": 6}, "out": {"steel_greaves": 1}, "time": 18.0, "skill": "smithing", "level": 29, "xp": 330},
 	"steel_cuirass": {"machine": "anvil", "in": {"steel_bar": 8}, "out": {"steel_cuirass": 1}, "time": 20.0, "skill": "smithing", "level": 31, "xp": 400},
+	"clockwork_gear": {"machine": "anvil", "in": {"steel_bar": 1, "bronze_bar": 1}, "out": {"clockwork_gear": 2}, "time": 20.0, "skill": "smithing", "level": 34, "xp": 420},
 	"flour": {"machine": "windmill", "in": {"wheat": 4}, "out": {"flour": 3}, "time": 20.0, "skill": "crafting", "level": 6, "xp": 30},
 	"bread": {"machine": "windmill", "in": {"flour": 3}, "out": {"bread": 3}, "time": 30.0, "skill": "crafting", "level": 8, "xp": 50},
 	"bronze_axe": {"machine": "anvil", "in": {"bronze_bar": 2, "stick": 1, "fiber": 1}, "out": {"bronze_axe": 1}, "time": 10.0, "skill": "smithing", "level": 6, "xp": 35},
