@@ -10,11 +10,12 @@ signal changed
 signal used(structure: Dictionary)
 
 const USABLE := {"campfire": true, "farm_plot": true, "chest": true, "bed": true, "totem": true,
-	"reed_basket": true, "fire_circle": true, "time_machine": true, "grave": true}
+	"reed_basket": true, "fire_circle": true, "time_machine": true, "grave": true,
+	"library": true, "kiln": true, "furnace": true, "anvil": true, "trader": true}
 ## Structures that open a screen (or sleep) instead of being worked.
-const OPENS := ["chest", "reed_basket", "bed", "totem", "fire_circle", "time_machine", "grave"]
+const OPENS := ["chest", "reed_basket", "bed", "totem", "fire_circle", "library", "kiln", "furnace", "anvil", "trader", "time_machine", "grave"]
 ## Bigger structures can be used from further away.
-const REACH := {"fire_circle": 3.2, "time_machine": 3.6}
+const REACH := {"fire_circle": 3.2, "time_machine": 3.6, "library": 3.2, "trader": 2.8, "kiln": 2.6, "furnace": 2.6}
 
 const TICK := 1.2
 const STRUCTURE_REACH := 2.6
@@ -76,8 +77,12 @@ func label_for(t: Dictionary) -> String:
 			return "Cook"
 		"chest", "reed_basket":
 			return "Open"
-		"fire_circle":
+		"fire_circle", "library":
 			return "Research"
+		"kiln", "furnace", "anvil":
+			return "Work"
+		"trader":
+			return "Trade"
 		"time_machine":
 			return "Machine"
 		"grave":
@@ -110,7 +115,7 @@ func start(t: Dictionary) -> void:
 	else:
 		var r: Dictionary = t["rule"]
 		if r.has("research") and research != null and not research.is_done(r["research"]):
-			message.emit("Your power core hums: \"Learn %s at a fire circle before you mine this\"" % Research.node(r["research"])["name"])
+			message.emit("Your power core hums: \"Learn %s at your research building before you mine this\"" % Research.node(r["research"])["name"])
 			return
 		if r["tool"] != "" and not inventory.has_tool(r["tool"]):
 			message.emit("You need %s" % Harvest.TOOL_NAMES.get(r["tool"], r["tool"]))
