@@ -21,6 +21,11 @@ const PARTS := {
 		{"name": "Ember heart", "needs": {"ember_shard": 12, "flint": 20}, "text": "Ember shards packed around flint to wake the core."},
 		{"name": "Binding and feast", "needs": {"fiber": 30, "flatbread": 10}, "text": "Bind it tight, and feed the builders."},
 	]},
+	"bronze_casing": {"name": "Bronze Casing", "steps": [
+		{"name": "Brick shell", "needs": {"brick": 30, "log": 20}, "text": "A fired brick mould the casing will be cast in."},
+		{"name": "Bronze plating", "needs": {"bronze_bar": 20, "charcoal": 10}, "text": "Bronze poured into the mould, plate by plate."},
+		{"name": "Casting and feast", "needs": {"bronze_bar": 10, "cooked_meat": 10}, "text": "The last pour, and a feast for everyone who carried."},
+	]},
 }
 
 

@@ -16,7 +16,7 @@ var angry := false
 var _goal := Vector3.ZERO
 var _timer := 0.0
 var _cooldown := 0.0
-var _model: CreatureModel
+var _model: Node3D
 var _label: Label3D
 var _rng := RandomNumberGenerator.new()
 
@@ -34,9 +34,12 @@ func setup(t: String, home_pos: Vector3, c: Vector2i, id: int) -> void:
 func _ready() -> void:
 	position = home
 	_goal = home
-	_model = CreatureModel.new(type, info["colour"])
-	var sz: float = info["size"]
-	_model.scale = Vector3(sz, sz, sz)
+	if HumanoidFoe.handles(type):
+		_model = HumanoidFoe.new(type)
+	else:
+		_model = CreatureModel.new(type, info["colour"])
+		var sz: float = info["size"]
+		_model.scale = Vector3(sz, sz, sz)
 	add_child(_model)
 	_label = Label3D.new()
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED

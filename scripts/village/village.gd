@@ -10,8 +10,8 @@ const XP_PER_LEVEL := 100
 
 ## Job -> the skill Nathan must reach level 5 in by hand first ("" = always open).
 ## Scholar is opened by research instead (Storytelling).
-const JOBS := {"gatherer": "", "woodcutter": "woodcutting", "fisher": "fishing", "farmer": "farming", "cook": "cooking", "scholar": ""}
-const JOB_ORDER := ["", "gatherer", "woodcutter", "fisher", "farmer", "cook", "scholar"]
+const JOBS := {"gatherer": "", "woodcutter": "woodcutting", "fisher": "fishing", "farmer": "farming", "cook": "cooking", "scholar": "", "smith": "smithing"}
+const JOB_ORDER := ["", "gatherer", "woodcutter", "fisher", "farmer", "cook", "scholar", "smith"]
 ## Newcomers per morning: 1, plus 1 for every ARRIVAL_STEP people already here.
 const ARRIVAL_STEP := 10
 const UNLOCK_LEVEL := 5
@@ -149,6 +149,14 @@ static func job_unlocked(job: String, skills: Skills, research: Research = null)
 		return false
 	var skill: String = JOBS[job]
 	return skill == "" or skills.level(skill) >= UNLOCK_LEVEL
+
+
+## Moves a villager to a new job. They keep their name and quests and half of their job experience.
+static func retrain(v: Dictionary, job: String) -> void:
+	if str(v.get("job", "")) == job:
+		return
+	v["job"] = job
+	v["job_xp"] = int(v.get("job_xp", 0)) / 2
 
 
 static func job_level(v: Dictionary) -> int:

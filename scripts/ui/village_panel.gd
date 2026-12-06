@@ -99,7 +99,7 @@ func _row(vil: Dictionary) -> Control:
 	else:
 		var change := _button("Change job", Vector2(200, 80))
 		change.pressed.connect(func() -> void:
-			vil["job"] = _next_job(job)
+			Village.retrain(vil, _next_job(job))
 			manager.village.release(vil["name"])
 			var node := manager.node_for(vil["name"])
 			if node:

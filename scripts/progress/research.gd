@@ -19,8 +19,25 @@ const NODES := {
 	"ember_core": {"name": "The Ember Core", "age": 1, "tier": 3, "needs": ["ember_lore", "stone_building", "weaving"],
 		"cost": {"ember_shard": 3, "stone": 20}, "time": 240.0,
 		"parts": ["ember_core"], "text": "How to wake an ember heart. Lets you build the Ember Core at the time machine."},
+	# ---- Bronze Age. "building" means it can only be studied while that building stands.
+	"writing": {"name": "Writing", "age": 2, "tier": 1, "needs": [], "cost": {"clay": 10, "stick": 10}, "time": 90.0,
+		"pieces": ["library"], "text": "Marks pressed in clay. Unlocks the library, where the tribe studies Bronze Age ideas."},
+	"pottery": {"name": "Pottery", "age": 2, "tier": 2, "needs": ["writing"], "building": "library", "cost": {"clay": 20, "stone": 10}, "time": 90.0,
+		"pieces": ["kiln"], "text": "Clay fired hard. Unlocks the kiln: charcoal and bricks."},
+	"prospecting": {"name": "Prospecting", "age": 2, "tier": 2, "needs": ["writing"], "building": "library", "cost": {"stone": 10, "flint": 10}, "time": 100.0,
+		"mining": ["copper_rock", "tin_rock"], "text": "Reading the colours in the rock. Lets you mine copper and tin."},
+	"wheel_and_cart": {"name": "Wheel and cart", "age": 2, "tier": 2, "needs": ["writing"], "building": "library", "cost": {"log": 10, "fiber": 10}, "time": 120.0,
+		"pieces": ["hand_cart"], "text": "A round thing that rolls. Unlocks the hand cart: villagers carry three times as much."},
+	"smelting": {"name": "Smelting", "age": 2, "tier": 3, "needs": ["pottery", "prospecting"], "building": "library", "cost": {"brick": 10, "copper_ore": 6}, "time": 150.0,
+		"pieces": ["furnace"], "text": "Fire hot enough to free the metal. Unlocks the bellows furnace."},
+	"bronze_working": {"name": "Bronze working", "age": 2, "tier": 4, "needs": ["smelting"], "building": "library", "cost": {"copper_bar": 4, "tin_bar": 2}, "time": 180.0,
+		"pieces": ["anvil"], "text": "Copper and tin made stronger together. Unlocks the anvil: bronze tools, swords and armour."},
+	"bronze_casing": {"name": "The Bronze Casing", "age": 2, "tier": 5, "needs": ["bronze_working", "wheel_and_cart"], "building": "library",
+		"cost": {"bronze_bar": 6, "brick": 10}, "time": 300.0,
+		"parts": ["bronze_casing"], "text": "How to cast the shell of a time machine. Lets you build the Bronze Casing."},
 }
-const ORDER := ["storytelling", "stone_tools", "weaving", "stone_building", "ember_lore", "ember_core"]
+const ORDER := ["storytelling", "stone_tools", "weaving", "stone_building", "ember_lore", "ember_core",
+	"writing", "pottery", "prospecting", "wheel_and_cart", "smelting", "bronze_working", "bronze_casing"]
 
 var done: Array = []
 var current := ""
@@ -43,6 +60,11 @@ func can_start(id: String) -> String:
 		if not done.has(n):
 			return "Needs %s first" % NODES[n]["name"]
 	return ""
+
+
+## The building a topic must be studied in ("" when any research building will do).
+static func building_for(id: String) -> String:
+	return NODES.get(id, {}).get("building", "")
 
 
 func start(id: String, inv: Inventory, state: WorldState) -> bool:

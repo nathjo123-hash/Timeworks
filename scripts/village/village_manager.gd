@@ -152,6 +152,34 @@ func _under_roof(p: Vector3) -> bool:
 	return false
 
 
+func has_cart() -> bool:
+	return not Village.structures_of(state, "hand_cart").is_empty()
+
+
+## The nearest kiln or furnace that needs attention (finished output, or idle with work to do).
+func nearest_machine(from: Vector3) -> Dictionary:
+	var best := {}
+	var best_d := INF
+	for type in ["kiln", "furnace"]:
+		for m in Village.structures_of(state, type):
+			var wants := not Machine.waiting(m).is_empty() or (not Machine.busy(m) and Machine.smith_pick(type, state) != "")
+			if not wants:
+				continue
+			var d := Gatherer._flat_dist(from, state.structure_position(m))
+			if d < best_d:
+				best_d = d
+				best = m
+	if best.is_empty():
+		# Nothing to do: stand by the nearest one anyway.
+		for type in ["kiln", "furnace"]:
+			for m in Village.structures_of(state, type):
+				var d := Gatherer._flat_dist(from, state.structure_position(m))
+				if d < best_d:
+					best_d = d
+					best = m
+	return best
+
+
 func nearest_of(type: String, from: Vector3) -> Dictionary:
 	var best := {}
 	var best_d := INF

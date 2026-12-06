@@ -23,6 +23,11 @@ const RIFT_EMBERS := 6
 const ANIMAL_CHANCE := 0.12
 const GUARDIAN_CHANCE := 0.1
 const GUARDIAN_PER_RING := 0.03
+## Ore sites (copper and tin) and clay pits. Appended after every older prop so saved prop ids
+## never move. Ore gets richer further out; rings 1 and 2 are guarded by bandits, ring 3 by trolls.
+const ORE_CHANCE := [0.07, 0.12, 0.15, 0.18]
+const ORE_MIN_DIST := 60.0
+const CLAY_CHANCE := 0.3
 
 ## Chance per 4 m cell of each prop type, by biome.
 const PROP_TABLE := {
@@ -155,7 +160,75 @@ func props_for_chunk(cx: int, cz: int, chunk_size: float) -> Array:
 				out.append({"type": t, "pos": Vector3(x, h, z), "rot": rot, "scale": scl})
 	_add_ember_rocks(out, cx, cz, chunk_size)
 	_add_rift(out, cx, cz, chunk_size)
+	_add_ores(out, cx, cz, chunk_size)
+	_add_clay(out, cx, cz, chunk_size)
 	return out
+
+
+## The ore site in a chunk, or {}: {kind, pos, count, guard, guard_count}. Pure and deterministic.
+func ore_site(cx: int, cz: int, chunk_size: float) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash_chunk(world_seed + 6007, cx, cz)
+	var center := Vector3((cx + 0.5) * chunk_size, 0.0, (cz + 0.5) * chunk_size)
+	var ring := Combat.ring(center)
+	var roll := rng.randf()
+	var kind_roll := rng.randf()
+	var x := cx * chunk_size + rng.randf_range(8.0, chunk_size - 8.0)
+	var z := cz * chunk_size + rng.randf_range(8.0, chunk_size - 8.0)
+	var extra := rng.randi_range(0, 2)
+	if roll >= ORE_CHANCE[clampi(ring, 0, 3)] or x * x + z * z < ORE_MIN_DIST * ORE_MIN_DIST:
+		return {}
+	var h := height(x, z)
+	if h <= SEA_LEVEL + 0.3:
+		return {}
+	# Tin only turns up outside the safe start area.
+	var kind := "copper_rock" if (ring == 0 or kind_roll < 0.6) else "tin_rock"
+	var guard := ""
+	var guard_count := 0
+	if ring >= 3 or (ring >= 2 and _biome_at(x, z, h) == Biome.MOUNTAINS):
+		guard = "troll"
+		guard_count = 1
+	elif ring >= 1:
+		guard = "bandit"
+		guard_count = 1 + ring
+	return {"kind": kind, "pos": Vector3(x, h, z), "count": 1 + ring + extra, "guard": guard, "guard_count": guard_count}
+
+
+func _add_ores(out: Array, cx: int, cz: int, chunk_size: float) -> void:
+	var site := ore_site(cx, cz, chunk_size)
+	if site.is_empty():
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash_chunk(world_seed + 6011, cx, cz)
+	var c: Vector3 = site["pos"]
+	for k in int(site["count"]):
+		var a := rng.randf() * TAU
+		var d := rng.randf_range(0.0, 3.2)
+		var x := c.x + cos(a) * d
+		var z := c.z + sin(a) * d
+		var h := height(x, z)
+		if h > SEA_LEVEL + 0.3:
+			out.append({"type": site["kind"], "pos": Vector3(x, h, z), "rot": rng.randf() * TAU, "scale": rng.randf_range(0.9, 1.2)})
+
+
+## Clay pits sit on low ground near water.
+func _add_clay(out: Array, cx: int, cz: int, chunk_size: float) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash_chunk(world_seed + 3331, cx, cz)
+	if rng.randf() >= CLAY_CHANCE:
+		return
+	for attempt in 10:
+		var x := cx * chunk_size + rng.randf_range(4.0, chunk_size - 4.0)
+		var z := cz * chunk_size + rng.randf_range(4.0, chunk_size - 4.0)
+		var h := height(x, z)
+		if h > SEA_LEVEL + 0.3 and h < SEA_LEVEL + 1.6 and x * x + z * z > 400.0:
+			for k in rng.randi_range(2, 3):
+				var px := x + rng.randf_range(-2.0, 2.0)
+				var pz := z + rng.randf_range(-2.0, 2.0)
+				var ph := height(px, pz)
+				if ph > SEA_LEVEL + 0.3:
+					out.append({"type": "clay_pit", "pos": Vector3(px, ph, pz), "rot": rng.randf() * TAU, "scale": rng.randf_range(0.9, 1.2)})
+			return
 
 
 ## The rift in a region of chunks, or {} when it has none: {"chunk": Vector2i, "pos": Vector3}.
@@ -220,6 +293,11 @@ func creatures_for_chunk(cx: int, cz: int, chunk_size: float) -> Array:
 	if not rift.is_empty():
 		var c: Vector3 = rift["pos"]
 		_add_group(out, rng, "rift_raptor", 3, c.x, c.z)
+	# Bandits and trolls camp beside rich ore (added last so earlier creature ids never move).
+	var site := ore_site(cx, cz, chunk_size)
+	if not site.is_empty() and site["guard"] != "":
+		var sp: Vector3 = site["pos"]
+		_add_group(out, rng, site["guard"], int(site["guard_count"]), sp.x + 4.0, sp.z)
 	return out
 
 

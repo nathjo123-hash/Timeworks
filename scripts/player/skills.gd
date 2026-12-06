@@ -5,7 +5,7 @@ extends RefCounted
 signal leveled(skill: String, level: int)
 signal xp_changed(skill: String, xp: int)
 
-const NAMES := ["woodcutting", "mining", "fishing", "farming", "cooking", "combat"]
+const NAMES := ["woodcutting", "mining", "fishing", "farming", "cooking", "combat", "smithing", "crafting"]
 const MAX_LEVEL := 50
 
 static var _table: PackedInt32Array

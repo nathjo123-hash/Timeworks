@@ -57,3 +57,22 @@ func test_creature_table() -> void:
 	assert_true(not Creatures.is_hostile("deer"))
 	for r in Creatures.RING_GUARDIANS:
 		assert_true(Creatures.TYPES.has(Creatures.RING_GUARDIANS[r]))
+
+
+func test_bandits_and_trolls_exist_and_hit_hard() -> void:
+	for t in ["bandit", "troll"]:
+		var i := Creatures.info(t)
+		assert_true(Creatures.is_hostile(t))
+		assert_true(HumanoidFoe.handles(t))
+		for d in i["drops"]:
+			assert_true(ItemDB.exists(d), t + " drop " + d)
+	assert_true(Creatures.info("troll")["hp"] > Creatures.info("cave_bear")["hp"])
+
+
+func test_humanoid_foe_animates() -> void:
+	var f := HumanoidFoe.new("troll")
+	f.windup = true
+	f.animate(0.1, 3.0)
+	f.lunge()
+	assert_true(f.scale.x > 1.4)
+	f.free()

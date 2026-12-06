@@ -61,7 +61,7 @@ func test_ember_rocks_far_from_spawn_and_last() -> void:
 					found += 1
 					var pos: Vector3 = p["pos"]
 					assert_true(Vector2(pos.x, pos.z).length() >= WorldGen.EMBER_MIN_DIST, "ember rock near spawn")
-				elif p["type"] != "rift":
+				elif p["type"] != "rift" and not ["copper_rock", "tin_rock", "clay_pit"].has(p["type"]):
 					assert_true(not seen_ember, "ember rocks come after the normal props")
 	assert_true(found > 10, "ember rocks found: %d" % found)
 
@@ -79,7 +79,11 @@ func test_rifts_far_out_and_appended_last() -> void:
 			var pos: Vector3 = r["pos"]
 			assert_true(Vector2(pos.x, pos.z).length() >= WorldGen.RIFT_MIN_DIST, "rift too close to spawn")
 			var props := g.props_for_chunk(c.x, c.y, 32.0)
-			assert_eq(props.back()["type"], "rift", "the rift is the last prop")
+			# Ore and clay are appended after the rift; the rift is the last of the older props.
+			var last := props.size() - 1
+			while last > 0 and ["copper_rock", "tin_rock", "clay_pit"].has(props[last]["type"]):
+				last -= 1
+			assert_eq(props[last]["type"], "rift", "the rift is the last older prop")
 			var mobs := g.creatures_for_chunk(c.x, c.y, 32.0)
 			assert_true(mobs.any(func(m: Dictionary) -> bool: return m["type"] == "rift_raptor"), "raptors guard the rift")
 	assert_true(found >= 3, "rifts found: %d" % found)
@@ -109,3 +113,74 @@ func test_guardians_in_rings() -> void:
 					assert_true(ring > 0, "guardian in the safe ring")
 					seen[m["type"]] = true
 	assert_true(seen.has("dire_wolf") and seen.has("sabre_tooth") and seen.has("cave_bear"), "all guardians appear: %s" % str(seen.keys()))
+
+
+func _find_ore_chunk(gen: WorldGen, ring_min: int) -> Vector2i:
+	for cz in range(-40, 40):
+		for cx in range(-40, 40):
+			var site := gen.ore_site(cx, cz, 64.0)
+			if not site.is_empty() and Combat.ring(site["pos"]) >= ring_min:
+				return Vector2i(cx, cz)
+	return Vector2i(9999, 9999)
+
+
+func test_ore_is_deterministic_and_appended_last() -> void:
+	var gen := WorldGen.new(4242)
+	var c := _find_ore_chunk(gen, 0)
+	assert_true(c.x != 9999, "some chunk has ore")
+	var a := gen.props_for_chunk(c.x, c.y, 64.0)
+	var b := gen.props_for_chunk(c.x, c.y, 64.0)
+	assert_eq(a.size(), b.size())
+	# Ore comes after every older prop, so earlier prop ids never move.
+	var seen_ore := false
+	for p in a:
+		var is_new: bool = p["type"] in ["copper_rock", "tin_rock", "clay_pit"]
+		if is_new:
+			seen_ore = true
+		elif seen_ore:
+			assert_true(false, "old prop after ore: " + p["type"])
+	assert_true(seen_ore)
+
+
+func test_ore_never_near_spawn_and_tin_only_outside_safe_area() -> void:
+	var gen := WorldGen.new(777)
+	var tin_near := 0
+	for cz in range(-6, 6):
+		for cx in range(-6, 6):
+			var site := gen.ore_site(cx, cz, 64.0)
+			if site.is_empty():
+				continue
+			var pos: Vector3 = site["pos"]
+			assert_true(Vector2(pos.x, pos.z).length() >= WorldGen.ORE_MIN_DIST)
+			if site["kind"] == "tin_rock" and Combat.ring(pos) == 0:
+				tin_near += 1
+	assert_eq(tin_near, 0)
+
+
+func test_rich_ore_is_guarded_and_safe_ore_is_not() -> void:
+	var gen := WorldGen.new(4242)
+	var far := _find_ore_chunk(gen, 1)
+	assert_true(far.x != 9999)
+	var site := gen.ore_site(far.x, far.y, 64.0)
+	assert_true(site["guard"] in ["bandit", "troll"])
+	var kinds := []
+	for m in gen.creatures_for_chunk(far.x, far.y, 64.0):
+		kinds.append(m["type"])
+	assert_true(kinds.has(site["guard"]), "guards spawn at the site")
+	for cz in range(-3, 3):
+		for cx in range(-3, 3):
+			var s := gen.ore_site(cx, cz, 64.0)
+			if not s.is_empty() and Combat.ring(s["pos"]) == 0:
+				assert_eq(s["guard"], "")
+
+
+func test_clay_sits_low_near_water() -> void:
+	var gen := WorldGen.new(4242)
+	var found := 0
+	for cz in range(-12, 12):
+		for cx in range(-12, 12):
+			for p in gen.props_for_chunk(cx, cz, 64.0):
+				if p["type"] == "clay_pit":
+					found += 1
+					assert_true(p["pos"].y < WorldGen.SEA_LEVEL + 4.0)
+	assert_true(found > 0, "clay exists")

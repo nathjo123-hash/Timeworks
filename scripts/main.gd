@@ -29,6 +29,9 @@ var research := Research.new()
 var guide := Guide.new()
 var age := 1
 var research_panel: ResearchPanel
+var work_panel: WorkPanel
+var trade_panel: TradePanel
+var _trader_day := -1
 var machine_panel: TimeMachinePanel
 var creatures: CreatureManager
 var look_panel: LookPanel
@@ -153,6 +156,21 @@ func _ready() -> void:
 	hud.add_child(research_panel)
 	research_panel.closed.connect(hud.close_panel)
 	research_panel.study.connect(_study)
+	research_panel.has_building = _has_structure
+	work_panel = WorkPanel.new()
+	work_panel.inventory = inventory
+	work_panel.skills = skills
+	work_panel.visible = false
+	hud.add_child(work_panel)
+	work_panel.closed.connect(hud.close_panel)
+	work_panel.start.connect(_start_machine)
+	work_panel.collect.connect(_collect_machine)
+	trade_panel = TradePanel.new()
+	trade_panel.inventory = inventory
+	trade_panel.visible = false
+	hud.add_child(trade_panel)
+	trade_panel.closed.connect(hud.close_panel)
+	trade_panel.trade.connect(_trade)
 	machine_panel = TimeMachinePanel.new()
 	machine_panel.research = research
 	machine_panel.inventory = inventory
@@ -319,10 +337,19 @@ func _use_structure(s: Dictionary) -> void:
 		"totem":
 			village_panel.refresh()
 			hud.open_panel(village_panel)
-		"fire_circle":
+		"fire_circle", "library":
 			research_panel.age = age
+			research_panel.title = BuildPieces.PIECES[s["type"]]["name"]
 			research_panel.refresh()
 			hud.open_panel(research_panel)
+		"trader":
+			trade_panel.day = _day()
+			trade_panel.refresh()
+			hud.open_panel(trade_panel)
+		"kiln", "furnace", "anvil":
+			work_panel.machine = s
+			work_panel.refresh()
+			hud.open_panel(work_panel)
 		"time_machine":
 			machine_panel.machine = s
 			machine_panel.age = age
@@ -528,7 +555,16 @@ func save_game() -> void:
 
 ## Research moves on, and the power core checks your progress.
 func _tick_progress(dt: float) -> void:
-	var finished := research.tick(dt, tribe.scholars(), _has_structure("fire_circle"))
+	_check_trader()
+	var needed := Research.building_for(research.current) if research.current != "" else ""
+	var has_building := _has_structure(needed) if needed != "" else (_has_structure("fire_circle") or _has_structure("library"))
+	var finished := research.tick(dt, tribe.scholars(), has_building)
+	for st in state.structures:
+		if Machine.is_machine(st["type"]) and Machine.tick(st, dt):
+			structures.update_machine(st)
+			if work_panel.visible and work_panel.machine == st:
+				work_panel.refresh()
+			hud.toasts.show_text("Your %s has finished" % BuildPieces.PIECES[st["type"]]["name"].to_lower(), Color(1.0, 0.85, 0.4))
 	if finished != "":
 		var node := Research.node(finished)
 		hud.toasts.show_text("Research done: %s!" % node["name"], Color(1.0, 0.85, 0.4))
@@ -592,6 +628,10 @@ func time_machine() -> Dictionary:
 
 
 func _study(id: String) -> void:
+	var needed := Research.building_for(id)
+	if needed != "" and not _has_structure(needed):
+		hud.toasts.show_text("Build a %s first" % BuildPieces.PIECES[needed]["name"].to_lower())
+		return
 	var why := research.can_start(id)
 	if why != "":
 		hud.toasts.show_text(why)
@@ -601,6 +641,59 @@ func _study(id: String) -> void:
 		return
 	hud.toasts.show_text("Studying %s" % Research.node(id)["name"], Color(1.0, 0.85, 0.4))
 	_check_guide()
+
+
+func _day() -> int:
+	return int(state.clock / DayNight.DAY_LENGTH)
+
+
+## Puts the trader's stall up or takes it down when the day changes.
+func _check_trader() -> void:
+	var day := _day()
+	if day == _trader_day:
+		return
+	_trader_day = day
+	var totem := Village.totem(state)
+	if totem.is_empty():
+		return
+	var result := Trader.update(state, day, age, state.structure_position(totem))
+	if result == "":
+		return
+	if result == "arrived":
+		structures.add(Trader.stall(state))
+		hud.toasts.show_text("A travelling trader has set up a stall by the totem", Color(1.0, 0.9, 0.6))
+	else:
+		structures.rebuild()
+		hud.toasts.show_text("The trader packed up and moved on", Color(1.0, 0.9, 0.6))
+
+
+func _trade(index: int) -> void:
+	var list := Trader.offers(_day())
+	if index < 0 or index >= list.size():
+		return
+	if Trader.trade(list[index], inventory):
+		hud.toasts.show_text("Swapped!", Color(0.7, 1.0, 0.7))
+	else:
+		hud.toasts.show_text("Not enough, or your bag is full")
+
+
+func _start_machine(recipe: String) -> void:
+	var m: Dictionary = work_panel.machine
+	if Machine.start(m, recipe, inventory, skills):
+		structures.update_machine(m)
+		hud.toasts.show_text("Started: %s" % ItemDB.item_name(Smelting.outputs(recipe).keys()[0]), Color(1.0, 0.85, 0.4))
+	else:
+		hud.toasts.show_text(Machine.why_not(m, recipe, inventory, skills))
+
+
+func _collect_machine() -> void:
+	var r := Machine.collect(work_panel.machine, inventory)
+	if r["taken"].is_empty():
+		hud.toasts.show_text("Your bag is full")
+		return
+	if int(r["xp"]) > 0:
+		skills.add_xp(r["xp_skill"], int(r["xp"]))
+		hud.toasts.show_text("+%d %s XP" % [int(r["xp"]), str(r["xp_skill"]).capitalize()], Color(0.7, 1.0, 0.7))
 
 
 func _give_step() -> void:
