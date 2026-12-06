@@ -21,6 +21,8 @@ const METAL_DARK := Color(0.25, 0.27, 0.3)
 const SCORCH := Color(0.16, 0.14, 0.12)
 const BEAM_BLUE := Color(0.35, 0.75, 1.0)
 const EMBER := Color(1.0, 0.5, 0.12)
+const BRICK := Color(0.66, 0.36, 0.26)
+const BRONZE := Color(0.8, 0.58, 0.25)
 
 var state: WorldState
 var _nodes := {}        # structure dict (by instance id) -> Node3D
@@ -84,6 +86,37 @@ func _process(delta: float) -> void:
 	for s in state.structures:
 		if s["type"] == "farm_plot" and s.get("crop", "") != "":
 			update_crop(s)
+		elif Machine.is_machine(s["type"]):
+			update_machine(s)
+
+
+## An ember glow and light on a machine, shown only while it works.
+func _machine_glow(root: Node3D, at: Vector3) -> void:
+	var g := Node3D.new()
+	g.name = "Glow"
+	g.position = at
+	g.visible = false
+	var flame := MeshInstance3D.new()
+	flame.mesh = _cone(0.2, 0.45)
+	flame.material_override = _glow(Color(1.0, 0.55, 0.1), 2.2)
+	g.add_child(flame)
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.55, 0.25)
+	light.light_energy = 1.6
+	light.omni_range = 6.0
+	light.position.y = 0.4
+	g.add_child(light)
+	root.add_child(g)
+
+
+## Shows or hides a machine's glow to match whether it is working.
+func update_machine(s: Dictionary) -> void:
+	var n: Node3D = _nodes.get(_id(s))
+	if n == null:
+		return
+	var g: Node3D = n.get_node_or_null("Glow")
+	if g:
+		g.visible = Machine.busy(s)
 
 
 func _add(s: Dictionary) -> void:
@@ -114,6 +147,62 @@ func _add(s: Dictionary) -> void:
 			marker.position = Vector3(1.2, 1.2, -1.2)
 			root.add_child(marker)
 			_block(root, Vector3(0.5, 0.35, 0.1), Vector3(1.2, 2.2, -1.12), PAINT_RED, false)
+		"library":
+			_block(root, Vector3(3.6, 2.2, 3.4), Vector3(0, 1.1, 0), BRICK, true)
+			for k in 3:
+				_block(root, Vector3(3.62, 0.06, 3.42), Vector3(0, 0.55 + k * 0.55, 0), BRICK.darkened(0.15), false)
+			_block(root, Vector3(1.0, 1.6, 0.1), Vector3(0, 0.8, 1.72), Color(0.2, 0.13, 0.08), false)
+			_block(root, Vector3(0.7, 0.5, 0.1), Vector3(1.1, 1.5, 1.72), Color(1.0, 0.8, 0.4), false)
+			_block(root, Vector3(4.0, 0.3, 3.8), Vector3(0, 2.35, 0), THATCH, false)
+			_block(root, Vector3(3.4, 0.3, 3.2), Vector3(0, 2.65, 0), THATCH.darkened(0.08), false)
+			_block(root, Vector3(0.5, 0.8, 0.06), Vector3(-1.2, 1.8, 1.74), PAINT_RED, false)
+		"kiln":
+			var dome := MeshInstance3D.new()
+			dome.mesh = _sphere(0.9)
+			dome.material_override = Player._flat(BRICK)
+			dome.position.y = 0.7
+			dome.scale = Vector3(1.0, 0.95, 1.0)
+			root.add_child(dome)
+			_block(root, Vector3(0.5, 1.0, 0.5), Vector3(0.0, 1.7, 0.0), BRICK.darkened(0.1), false)
+			_block(root, Vector3(0.5, 0.5, 0.2), Vector3(0, 0.4, 0.85), Color(0.12, 0.08, 0.07), false)
+			_collider(root, Vector3(1.8, 1.4, 1.8), Vector3(0, 0.7, 0))
+			_machine_glow(root, Vector3(0, 0.42, 0.9))
+		"furnace":
+			_block(root, Vector3(1.6, 1.3, 1.6), Vector3(0, 0.65, 0), STONE, true)
+			_block(root, Vector3(1.2, 0.9, 1.2), Vector3(0, 1.75, 0), STONE_DARK, false)
+			_block(root, Vector3(0.7, 0.45, 0.2), Vector3(0, 0.5, 0.85), Color(0.1, 0.07, 0.06), false)
+			_block(root, Vector3(0.9, 0.5, 0.5), Vector3(1.1, 0.5, 0.0), LOG, false)   # bellows
+			_block(root, Vector3(0.4, 1.0, 0.4), Vector3(0, 2.7, 0), STONE_DARK, false)
+			_machine_glow(root, Vector3(0, 0.5, 0.95))
+		"anvil":
+			_block(root, Vector3(0.6, 0.45, 0.6), Vector3(0, 0.22, 0), LOG, true)
+			_block(root, Vector3(0.5, 0.18, 0.9), Vector3(0, 0.55, 0), METAL_DARK, false)
+			_block(root, Vector3(0.28, 0.14, 0.3), Vector3(0, 0.67, -0.55), METAL_DARK, false)
+			_block(root, Vector3(0.45, 0.08, 0.8), Vector3(0, 0.68, 0.0), METAL, false)
+			_machine_glow(root, Vector3(0, 0.75, 0.0))
+		"trader":
+			_block(root, Vector3(2.2, 0.9, 0.8), Vector3(0, 0.45, 0), LOG, true)
+			for k in 4:
+				_block(root, Vector3(0.55, 0.05, 1.3), Vector3(-0.83 + k * 0.55, 2.0, 0.0), PAINT_RED if k % 2 == 0 else PAINT_WHITE, false)
+			for x in [-1.0, 1.0]:
+				_block(root, Vector3(0.08, 2.0, 0.08), Vector3(x, 1.0, 0.55), STICK, false)
+			_block(root, Vector3(0.6, 0.5, 0.5), Vector3(-0.6, 1.15, 0.0), STICK.lightened(0.15), false)
+			_block(root, Vector3(0.4, 0.35, 0.4), Vector3(0.4, 1.07, 0.0), BRONZE, false)
+			_block(root, Vector3(0.7, 0.6, 0.7), Vector3(1.6, 0.3, 0.3), CHEST, true)
+		"hand_cart":
+			_block(root, Vector3(1.4, 0.12, 0.9), Vector3(0, 0.55, 0), LOG, false)
+			for side in [-1, 1]:
+				_block(root, Vector3(1.4, 0.35, 0.08), Vector3(0, 0.75, 0.45 * side), LOG, false)
+				var wheel := MeshInstance3D.new()
+				wheel.mesh = _cylinder(0.32, 0.08)
+				wheel.material_override = Player._flat(STICK)
+				wheel.rotation.x = PI / 2.0
+				wheel.position = Vector3(0.1, 0.32, 0.52 * side)
+				root.add_child(wheel)
+			_block(root, Vector3(0.6, 0.08, 0.08), Vector3(1.0, 0.45, 0.2), STICK, false)
+			_block(root, Vector3(0.6, 0.08, 0.08), Vector3(1.0, 0.45, -0.2), STICK, false)
+			_block(root, Vector3(1.1, 0.4, 0.6), Vector3(-0.05, 0.9, 0), STICK.lightened(0.1), false)
+			_collider(root, Vector3(1.4, 0.9, 0.9), Vector3(0, 0.45, 0))
 		"stone_floor":
 			_block(root, Vector3(4, 2, 4), Vector3(0, -1.0, 0), STONE, true)
 			for k in 3:
@@ -250,6 +339,8 @@ func _add(s: Dictionary) -> void:
 			root.add_child(soil)
 	add_child(root)
 	_nodes[_id(s)] = root
+	if Machine.is_machine(s["type"]):
+		update_machine(s)
 	if s["type"] == "farm_plot":
 		update_crop(s)
 
