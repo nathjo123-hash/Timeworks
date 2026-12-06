@@ -49,6 +49,15 @@ const ITEMS := {
 	"bronze_helm": {"name": "Bronze helm", "colour": Color(0.8, 0.58, 0.25), "stack": 1, "armour": 5, "slot": "head"},
 	"bronze_cuirass": {"name": "Bronze cuirass", "colour": Color(0.78, 0.55, 0.24), "stack": 1, "armour": 9, "slot": "body"},
 	"bronze_greaves": {"name": "Bronze greaves", "colour": Color(0.76, 0.54, 0.24), "stack": 1, "armour": 6, "slot": "legs"},
+	"iron_ore": {"name": "Iron ore", "colour": Color(0.5, 0.32, 0.26)},
+	"iron_bar": {"name": "Iron bar", "colour": Color(0.55, 0.58, 0.64)},
+	"rune_shard": {"name": "Rune shard", "colour": Color(0.65, 0.4, 1.0)},
+	"iron_axe": {"name": "Iron axe", "colour": Color(0.55, 0.58, 0.64), "stack": 1, "tool": "axe", "power": 0.4},
+	"iron_pick": {"name": "Iron pick", "colour": Color(0.52, 0.55, 0.62), "stack": 1, "tool": "pick", "power": 0.4},
+	"iron_sword": {"name": "Iron sword", "colour": Color(0.6, 0.63, 0.7), "stack": 1, "weapon": {"damage": 24, "reach": 2.4, "cooldown": 0.7}},
+	"iron_helm": {"name": "Iron helm", "colour": Color(0.55, 0.58, 0.64), "stack": 1, "armour": 8, "slot": "head"},
+	"iron_cuirass": {"name": "Iron cuirass", "colour": Color(0.52, 0.55, 0.62), "stack": 1, "armour": 14, "slot": "body"},
+	"iron_greaves": {"name": "Iron greaves", "colour": Color(0.5, 0.53, 0.6), "stack": 1, "armour": 10, "slot": "legs"},
 }
 
 const DEFAULT_STACK := 50

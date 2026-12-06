@@ -152,3 +152,17 @@ func test_smith_needs_smithing_level_5() -> void:
 	assert_true(not Village.job_unlocked("smith", skills, r))
 	skills.add_xp("smithing", Skills.xp_for_level(5))
 	assert_true(Village.job_unlocked("smith", skills, r))
+
+
+func test_waterwheel_speeds_nearby_machines_only() -> void:
+	var state := WorldState.new()
+	var k := {"type": "kiln", "pos": [0, 0, 0]}
+	state.structures.append(k)
+	assert_eq(Machine.boost(k, state), 1.0)
+	state.structures.append({"type": "waterwheel", "pos": [30, 0, 0]})
+	assert_eq(Machine.boost(k, state), 1.0, "too far")
+	state.structures.append({"type": "waterwheel", "pos": [6, 0, 0]})
+	assert_eq(Machine.boost(k, state), 2.0)
+	var inv := _bag({"log": 3})
+	assert_true(Machine.start(k, "charcoal", inv, Skills.new()))
+	assert_true(Machine.tick(k, 21.0, 2.0), "42 s of work in 21 s")

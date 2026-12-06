@@ -11,11 +11,11 @@ signal used(structure: Dictionary)
 
 const USABLE := {"campfire": true, "farm_plot": true, "chest": true, "bed": true, "totem": true,
 	"reed_basket": true, "fire_circle": true, "time_machine": true, "grave": true,
-	"library": true, "kiln": true, "furnace": true, "anvil": true, "trader": true}
+	"library": true, "kiln": true, "furnace": true, "blast_furnace": true, "anvil": true, "trader": true}
 ## Structures that open a screen (or sleep) instead of being worked.
-const OPENS := ["chest", "reed_basket", "bed", "totem", "fire_circle", "library", "kiln", "furnace", "anvil", "trader", "time_machine", "grave"]
+const OPENS := ["chest", "reed_basket", "bed", "totem", "fire_circle", "library", "kiln", "furnace", "blast_furnace", "anvil", "trader", "time_machine", "grave"]
 ## Bigger structures can be used from further away.
-const REACH := {"fire_circle": 3.2, "time_machine": 3.6, "library": 3.2, "trader": 2.8, "kiln": 2.6, "furnace": 2.6}
+const REACH := {"fire_circle": 3.2, "time_machine": 3.6, "library": 3.2, "trader": 2.8, "kiln": 2.6, "furnace": 2.6, "blast_furnace": 2.8}
 
 const TICK := 1.2
 const STRUCTURE_REACH := 2.6
@@ -79,7 +79,7 @@ func label_for(t: Dictionary) -> String:
 			return "Open"
 		"fire_circle", "library":
 			return "Research"
-		"kiln", "furnace", "anvil":
+		"kiln", "furnace", "blast_furnace", "anvil":
 			return "Work"
 		"trader":
 			return "Trade"

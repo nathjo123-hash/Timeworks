@@ -3,7 +3,7 @@ extends RefCounted
 ## Machine recipes: the kiln, bellows furnace and anvil each turn inputs into outputs over time.
 ## Pure rules: nothing is taken unless every input is there and the skill is high enough.
 
-const MACHINES := ["kiln", "furnace", "anvil"]
+const MACHINES := ["kiln", "furnace", "blast_furnace", "anvil"]
 
 const RECIPES := {
 	"charcoal": {"machine": "kiln", "in": {"log": 3}, "out": {"charcoal": 2}, "time": 40.0, "skill": "crafting", "level": 1, "xp": 15},
@@ -11,6 +11,13 @@ const RECIPES := {
 	"copper_bar": {"machine": "furnace", "in": {"copper_ore": 2, "charcoal": 1}, "out": {"copper_bar": 1}, "time": 30.0, "skill": "smithing", "level": 1, "xp": 20},
 	"tin_bar": {"machine": "furnace", "in": {"tin_ore": 2, "charcoal": 1}, "out": {"tin_bar": 1}, "time": 30.0, "skill": "smithing", "level": 3, "xp": 25},
 	"bronze_bar": {"machine": "furnace", "in": {"copper_bar": 2, "tin_bar": 1, "charcoal": 1}, "out": {"bronze_bar": 3}, "time": 40.0, "skill": "smithing", "level": 5, "xp": 45},
+	"iron_bar": {"machine": "blast_furnace", "in": {"iron_ore": 2, "charcoal": 2}, "out": {"iron_bar": 1}, "time": 45.0, "skill": "smithing", "level": 12, "xp": 70},
+	"iron_axe": {"machine": "anvil", "in": {"iron_bar": 2, "stick": 1, "fiber": 1}, "out": {"iron_axe": 1}, "time": 12.0, "skill": "smithing", "level": 14, "xp": 90},
+	"iron_pick": {"machine": "anvil", "in": {"iron_bar": 2, "stick": 1, "fiber": 1}, "out": {"iron_pick": 1}, "time": 12.0, "skill": "smithing", "level": 14, "xp": 90},
+	"iron_sword": {"machine": "anvil", "in": {"iron_bar": 3, "stick": 1, "fiber": 1}, "out": {"iron_sword": 1}, "time": 14.0, "skill": "smithing", "level": 16, "xp": 120},
+	"iron_helm": {"machine": "anvil", "in": {"iron_bar": 4}, "out": {"iron_helm": 1}, "time": 14.0, "skill": "smithing", "level": 17, "xp": 130},
+	"iron_greaves": {"machine": "anvil", "in": {"iron_bar": 6}, "out": {"iron_greaves": 1}, "time": 16.0, "skill": "smithing", "level": 19, "xp": 160},
+	"iron_cuirass": {"machine": "anvil", "in": {"iron_bar": 8}, "out": {"iron_cuirass": 1}, "time": 18.0, "skill": "smithing", "level": 21, "xp": 200},
 	"bronze_axe": {"machine": "anvil", "in": {"bronze_bar": 2, "stick": 1, "fiber": 1}, "out": {"bronze_axe": 1}, "time": 10.0, "skill": "smithing", "level": 6, "xp": 35},
 	"bronze_pick": {"machine": "anvil", "in": {"bronze_bar": 2, "stick": 1, "fiber": 1}, "out": {"bronze_pick": 1}, "time": 10.0, "skill": "smithing", "level": 6, "xp": 35},
 	"bronze_sword": {"machine": "anvil", "in": {"bronze_bar": 3, "stick": 1, "fiber": 1}, "out": {"bronze_sword": 1}, "time": 12.0, "skill": "smithing", "level": 8, "xp": 55},

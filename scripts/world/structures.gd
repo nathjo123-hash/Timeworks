@@ -27,6 +27,7 @@ const BRONZE := Color(0.8, 0.58, 0.25)
 var state: WorldState
 var _nodes := {}        # structure dict (by instance id) -> Node3D
 var _refresh := 0.0
+var _wheels: Array = []   # spinning waterwheel nodes
 
 
 func rebuild() -> void:
@@ -79,6 +80,10 @@ func update_crop(s: Dictionary) -> void:
 
 
 func _process(delta: float) -> void:
+	for w in _wheels:
+		if is_instance_valid(w):
+			w.rotation.z += delta * 1.2
+	_wheels = _wheels.filter(func(w): return is_instance_valid(w))
 	_refresh += delta
 	if _refresh < 2.0 or state == null:
 		return
@@ -174,6 +179,42 @@ func _add(s: Dictionary) -> void:
 			_block(root, Vector3(0.9, 0.5, 0.5), Vector3(1.1, 0.5, 0.0), LOG, false)   # bellows
 			_block(root, Vector3(0.4, 1.0, 0.4), Vector3(0, 2.7, 0), STONE_DARK, false)
 			_machine_glow(root, Vector3(0, 0.5, 0.95))
+		"blast_furnace":
+			_block(root, Vector3(2.0, 1.2, 2.0), Vector3(0, 0.6, 0), BRICK.darkened(0.1), true)
+			_block(root, Vector3(1.5, 1.2, 1.5), Vector3(0, 1.8, 0), STONE_DARK, false)
+			_block(root, Vector3(1.0, 1.0, 1.0), Vector3(0, 2.9, 0), BRICK.darkened(0.2), false)
+			_block(root, Vector3(0.7, 0.8, 0.7), Vector3(0, 3.7, 0), STONE_DARK, false)
+			_block(root, Vector3(0.9, 0.5, 0.2), Vector3(0, 0.5, 1.02), Color(0.1, 0.07, 0.06), false)
+			_block(root, Vector3(0.8, 0.5, 0.6), Vector3(1.25, 0.5, 0.0), LOG, false)   # bellows
+			_machine_glow(root, Vector3(0, 0.5, 1.05))
+		"waterwheel":
+			_block(root, Vector3(0.3, 2.6, 0.3), Vector3(-1.6, 1.3, 0.0), LOG, true)
+			_block(root, Vector3(0.3, 2.6, 0.3), Vector3(1.6, 1.3, 0.0), LOG, false)
+			_block(root, Vector3(3.5, 0.2, 0.3), Vector3(0, 2.6, 0.0), LOG, false)
+			var pivot := Node3D.new()
+			pivot.position = Vector3(0, 1.7, 0)
+			var rim := MeshInstance3D.new()
+			rim.mesh = _cylinder(1.5, 0.3)
+			rim.material_override = Player._flat(STICK)
+			rim.rotation.x = PI / 2.0
+			pivot.add_child(rim)
+			for k in 4:
+				var spoke := MeshInstance3D.new()
+				spoke.mesh = _box(Vector3(3.2, 0.14, 0.5))
+				spoke.material_override = Player._flat(LOG)
+				spoke.rotation.z = k * PI / 4.0
+				pivot.add_child(spoke)
+			for k in 8:
+				var a := k * TAU / 8.0
+				var paddle := MeshInstance3D.new()
+				paddle.mesh = _box(Vector3(0.5, 0.12, 0.7))
+				paddle.material_override = Player._flat(WATTLE)
+				paddle.position = Vector3(cos(a) * 1.5, sin(a) * 1.5, 0.0)
+				paddle.rotation.z = a
+				pivot.add_child(paddle)
+			root.add_child(pivot)
+			_wheels.append(pivot)
+			_collider(root, Vector3(3.2, 3.2, 0.8), Vector3(0, 1.7, 0))
 		"anvil":
 			_block(root, Vector3(0.6, 0.45, 0.6), Vector3(0, 0.22, 0), LOG, true)
 			_block(root, Vector3(0.5, 0.18, 0.9), Vector3(0, 0.55, 0), METAL_DARK, false)

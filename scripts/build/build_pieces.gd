@@ -22,11 +22,16 @@ const PIECES := {
 	"kiln": {"name": "Kiln", "snap": "cell2", "layer": "object", "size": Vector3(1.8, 2.0, 1.8), "cost": {"stone": 25, "clay": 10}},
 	"furnace": {"name": "Bellows furnace", "snap": "cell2", "layer": "object", "size": Vector3(1.8, 2.2, 1.8), "cost": {"brick": 10, "stone": 15}},
 	"anvil": {"name": "Anvil", "snap": "cell2", "layer": "object", "size": Vector3(1.2, 1.0, 0.8), "cost": {"bronze_bar": 4, "log": 2}},
+	"blast_furnace": {"name": "Blast furnace", "snap": "cell2", "layer": "object", "size": Vector3(2.0, 3.2, 2.0), "cost": {"brick": 25, "stone": 20, "bronze_bar": 4}},
+	"waterwheel": {"name": "Waterwheel", "snap": "cell4", "layer": "object", "size": Vector3(3.2, 3.4, 1.2), "cost": {"log": 20, "bronze_bar": 6, "fiber": 10}},
 	"hand_cart": {"name": "Hand cart", "snap": "cell2", "layer": "object", "size": Vector3(1.6, 0.9, 1.0), "cost": {"log": 8, "fiber": 6}},
 }
 
 ## Machines run recipes (see Smelting): you start them from the structure.
-const MACHINES := ["kiln", "furnace", "anvil"]
+const MACHINES := ["kiln", "furnace", "blast_furnace", "anvil"]
+## Pieces that must be built beside water, and how close the water has to be.
+const NEEDS_WATER := ["waterwheel"]
+const WATER_REACH := 7.0
 ## Where research happens. The fire circle serves the Stone Age; the library the Bronze Age.
 const RESEARCH_BUILDINGS := ["fire_circle", "library"]
 
@@ -44,13 +49,24 @@ const OTHER_FOOTPRINTS := {
 	"trader": {"layer": "object", "size": Vector3(2.4, 2.4, 1.6)},
 }
 
-const ORDER := ["foundation", "stone_floor", "wall", "stone_wall", "doorway", "roof", "fence", "chest", "reed_basket", "bed", "totem", "fire_circle", "library", "kiln", "furnace", "anvil", "hand_cart"]
+const ORDER := ["foundation", "stone_floor", "wall", "stone_wall", "doorway", "roof", "fence", "chest", "reed_basket", "bed", "totem", "fire_circle", "library", "kiln", "furnace", "blast_furnace", "anvil", "waterwheel", "hand_cart"]
 
 
 static func get_piece(id: String) -> Dictionary:
 	if PIECES.has(id):
 		return PIECES[id]
 	return OTHER_FOOTPRINTS.get(id, {})
+
+
+## True when ground this low (sea level or below) lies within WATER_REACH of pos.
+## height_at takes (x, z) and returns the ground height there.
+static func near_water(height_at: Callable, pos: Vector3, sea_level: float) -> bool:
+	for r in [3.0, WATER_REACH]:
+		for k in 8:
+			var a := k * TAU / 8.0
+			if float(height_at.call(pos.x + cos(a) * r, pos.z + sin(a) * r)) < sea_level + 0.1:
+				return true
+	return false
 
 
 static func is_piece(id: String) -> bool:

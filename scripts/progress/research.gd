@@ -35,9 +35,21 @@ const NODES := {
 	"bronze_casing": {"name": "The Bronze Casing", "age": 2, "tier": 5, "needs": ["bronze_working", "wheel_and_cart"], "building": "library",
 		"cost": {"bronze_bar": 6, "brick": 10}, "time": 300.0,
 		"parts": ["bronze_casing"], "text": "How to cast the shell of a time machine. Lets you build the Bronze Casing."},
+	"iron_prospecting": {"name": "Iron prospecting", "age": 3, "tier": 1, "needs": ["bronze_working"], "building": "library", "cost": {"bronze_bar": 4, "stone": 10}, "time": 240.0,
+		"mining": ["iron_rock"], "text": "Rust-red rock hides iron. Lets you mine iron ore."},
+	"blast_furnace": {"name": "Blast furnace", "age": 3, "tier": 2, "needs": ["iron_prospecting", "smelting"], "building": "library", "cost": {"bronze_bar": 6, "brick": 15}, "time": 300.0,
+		"pieces": ["blast_furnace"], "text": "A tall stack with a hot blast. Smelts iron ore into iron bars."},
+	"waterwheel": {"name": "Waterwheel", "age": 3, "tier": 2, "needs": ["wheel_and_cart"], "building": "library", "cost": {"bronze_bar": 4, "log": 10}, "time": 240.0,
+		"pieces": ["waterwheel"], "text": "A wheel turned by the sea. Beside water, it doubles the speed of machines nearby."},
+	"arcana_lore": {"name": "Arcana lore", "age": 3, "tier": 2, "needs": ["bronze_working"], "building": "library", "cost": {"bronze_bar": 2, "ember_shard": 2}, "time": 300.0,
+		"mining": ["ruin"], "text": "Old ruins hum with rune-magic. Lets you study ruins for rune shards. Beware the golems."},
+	"iron_frame": {"name": "The Iron Frame", "age": 3, "tier": 3, "needs": ["blast_furnace", "waterwheel", "arcana_lore"], "building": "library",
+		"cost": {"iron_bar": 8, "rune_shard": 4}, "time": 360.0,
+		"parts": ["iron_frame"], "text": "How to raise the frame of a time machine. Lets you build the Iron Frame."},
 }
 const ORDER := ["storytelling", "stone_tools", "weaving", "stone_building", "ember_lore", "ember_core",
-	"writing", "pottery", "prospecting", "wheel_and_cart", "smelting", "bronze_working", "bronze_casing"]
+	"writing", "pottery", "prospecting", "wheel_and_cart", "smelting", "bronze_working", "bronze_casing",
+	"iron_prospecting", "blast_furnace", "waterwheel", "arcana_lore", "iron_frame"]
 
 var done: Array = []
 var current := ""

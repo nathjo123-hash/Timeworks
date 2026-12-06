@@ -61,7 +61,7 @@ func test_ember_rocks_far_from_spawn_and_last() -> void:
 					found += 1
 					var pos: Vector3 = p["pos"]
 					assert_true(Vector2(pos.x, pos.z).length() >= WorldGen.EMBER_MIN_DIST, "ember rock near spawn")
-				elif p["type"] != "rift" and not ["copper_rock", "tin_rock", "clay_pit"].has(p["type"]):
+				elif p["type"] != "rift" and not ["copper_rock", "tin_rock", "clay_pit", "iron_rock", "ruin"].has(p["type"]):
 					assert_true(not seen_ember, "ember rocks come after the normal props")
 	assert_true(found > 10, "ember rocks found: %d" % found)
 
@@ -81,7 +81,7 @@ func test_rifts_far_out_and_appended_last() -> void:
 			var props := g.props_for_chunk(c.x, c.y, 32.0)
 			# Ore and clay are appended after the rift; the rift is the last of the older props.
 			var last := props.size() - 1
-			while last > 0 and ["copper_rock", "tin_rock", "clay_pit"].has(props[last]["type"]):
+			while last > 0 and ["copper_rock", "tin_rock", "clay_pit", "iron_rock", "ruin"].has(props[last]["type"]):
 				last -= 1
 			assert_eq(props[last]["type"], "rift", "the rift is the last older prop")
 			var mobs := g.creatures_for_chunk(c.x, c.y, 32.0)
@@ -134,7 +134,7 @@ func test_ore_is_deterministic_and_appended_last() -> void:
 	# Ore comes after every older prop, so earlier prop ids never move.
 	var seen_ore := false
 	for p in a:
-		var is_new: bool = p["type"] in ["copper_rock", "tin_rock", "clay_pit"]
+		var is_new: bool = p["type"] in ["copper_rock", "tin_rock", "clay_pit", "iron_rock", "ruin"]
 		if is_new:
 			seen_ore = true
 		elif seen_ore:
@@ -184,3 +184,28 @@ func test_clay_sits_low_near_water() -> void:
 					found += 1
 					assert_true(p["pos"].y < WorldGen.SEA_LEVEL + 4.0)
 	assert_true(found > 0, "clay exists")
+
+
+func test_iron_and_ruins_are_deterministic_far_out_and_guarded() -> void:
+	var gen := WorldGen.new(42)
+	var irons := 0
+	var ruins := 0
+	for cx in range(-14, 15):
+		for cz in range(-14, 15):
+			var a := gen.iron_site(cx, cz, 64.0)
+			assert_eq(a, gen.iron_site(cx, cz, 64.0))
+			if not a.is_empty():
+				irons += 1
+				var p: Vector3 = a["pos"]
+				assert_true(p.x * p.x + p.z * p.z >= WorldGen.IRON_MIN_DIST * WorldGen.IRON_MIN_DIST, "iron near spawn")
+			var r := gen.ruin_site(cx, cz, 64.0)
+			if not r.is_empty():
+				ruins += 1
+				assert_eq(r["guard"], "stone_golem")
+				var found := false
+				for c in gen.creatures_for_chunk(cx, cz, 64.0):
+					if c["type"] == "stone_golem":
+						found = true
+				assert_true(found or r["guard_count"] > 0, "golem camps at ruin")
+	assert_true(irons > 0, "some iron sites")
+	assert_true(ruins > 0, "some ruins")

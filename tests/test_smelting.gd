@@ -63,3 +63,20 @@ func test_old_save_new_skills() -> void:
 	assert_eq(s.level("smithing"), 1)
 	assert_eq(s.level("crafting"), 1)
 	assert_true(s.level("woodcutting") > 1)
+
+
+func test_iron_chain_and_gear_progression() -> void:
+	assert_eq(Smelting.RECIPES["iron_bar"]["machine"], "blast_furnace")
+	assert_eq(Smelting.for_machine("blast_furnace").size(), 1)
+	for id in ["iron_axe", "iron_pick", "iron_sword", "iron_helm", "iron_greaves", "iron_cuirass"]:
+		assert_eq(Smelting.RECIPES[id]["machine"], "anvil", id)
+		assert_true(Smelting.RECIPES[id]["level"] > Smelting.RECIPES["iron_bar"]["level"] - 1, id)
+	assert_true(ItemDB.get_item("iron_sword")["weapon"]["damage"] > ItemDB.get_item("bronze_sword")["weapon"]["damage"])
+	assert_true(ItemDB.get_item("iron_cuirass")["armour"] > ItemDB.get_item("bronze_cuirass")["armour"])
+	assert_true(ItemDB.get_item("iron_pick")["power"] > ItemDB.get_item("bronze_pick")["power"])
+
+
+func test_arcana_skill_exists_and_old_saves_start_at_one() -> void:
+	var s := Skills.new()
+	s.from_data({"woodcutting": 500})
+	assert_eq(s.level("arcana"), 1)
