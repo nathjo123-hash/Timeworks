@@ -31,6 +31,21 @@ const MARKET := [
 ]
 
 
+## The Grand Exchange: better prices and more goods than the market, still never a coin loop.
+const EXCHANGE := [
+	{"give": {"iron_bar": 1}, "get": {"coin": 6}},
+	{"give": {"steel_bar": 1}, "get": {"coin": 12}},
+	{"give": {"clockwork_gear": 1}, "get": {"coin": 25}},
+	{"give": {"rune_shard": 1}, "get": {"coin": 8}},
+	{"give": {"bread": 1}, "get": {"coin": 2}},
+	{"give": {"coin": 18}, "get": {"steel_bar": 1}},
+	{"give": {"coin": 10}, "get": {"rune_shard": 1}},
+	{"give": {"coin": 45}, "get": {"clockwork_gear": 1}},
+	{"give": {"coin": 7}, "get": {"iron_ore": 2}},
+	{"give": {"coin": 8}, "get": {"ember_shard": 1}},
+]
+
+
 static func stall(state: WorldState) -> Dictionary:
 	for s in state.structures:
 		if s["type"] == "trader":
