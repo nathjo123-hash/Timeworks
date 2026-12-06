@@ -35,6 +35,7 @@ var _trader_day := -1
 var machine_panel: TimeMachinePanel
 var creatures: CreatureManager
 var look_panel: LookPanel
+var audio: AudioManager
 var kills := 0
 var rng := RandomNumberGenerator.new()
 
@@ -113,6 +114,11 @@ func _ready() -> void:
 	creatures.player = player
 	add_child(creatures)
 	creatures.player_hit.connect(_on_player_hit)
+	audio = AudioManager.new()
+	audio.player = player
+	audio.chunks = chunks
+	audio.day_night = day_night
+	add_child(audio)
 	var saved_spawn = data.get("spawn")
 	if saved_spawn is Array and saved_spawn.size() == 3:
 		player.spawn_point = Vector3(float(saved_spawn[0]), float(saved_spawn[1]), float(saved_spawn[2]))
@@ -184,6 +190,9 @@ func _ready() -> void:
 	hud.guide_pressed.connect(func() -> void: hud.guide.toggle(guide.hint()))
 	tribe.tier_changed.connect(func(_t: String) -> void: _check_guide())
 	hud.menu.view_changed.connect(_on_view_changed)
+	hud.menu.volume_changed.connect(_on_volume_changed)
+	tribe.arrived.connect(func(_v: Dictionary) -> void: audio.play("chime", 0.8, 0.0))
+	gatherer.xp_gained.connect(_on_xp_sound)
 	hud.menu.save_requested.connect(func() -> void:
 		save_game()
 		hud.menu.set_status("Saved"))
@@ -200,6 +209,7 @@ func _ready() -> void:
 	gatherer.xp_gained.connect(func(s: String, x: int) -> void:
 		hud.toasts.show_text("+%d %s XP" % [x, s.capitalize()], Color(0.6, 0.9, 1.0)))
 	skills.leveled.connect(func(s: String, l: int) -> void:
+		audio.play("level_up", 0.9, 0.0)
 		hud.toasts.show_text("%s level %d!" % [s.capitalize(), l], Color(1.0, 0.85, 0.3)))
 	var first_time := not data.has("guide")
 	guide.update(_guide_facts())
@@ -280,7 +290,10 @@ func _physics_process(delta: float) -> void:
 
 func _on_action() -> void:
 	if build.active:
-		build.confirm()
+		var before := state.structures.size()
+		var removing := build.removing
+		if build.confirm() and state.structures.size() != before:
+			audio.play("remove" if removing else "place", 0.9)
 		return
 	if gatherer.busy:
 		gatherer.stop()
@@ -415,6 +428,7 @@ func use_slot(slot: int) -> void:
 			hud.toasts.show_text("You're not hungry")
 			return
 		vitals.eat(item["food"], item.get("heal", 0))
+		audio.play("eat", 0.8)
 		inventory.remove_at(slot, 1)
 		hud.toasts.show_text("You eat the %s" % item["name"].to_lower())
 	elif item.has("place"):
@@ -463,6 +477,7 @@ func attack() -> void:
 	_attack_cooldown = float(w["cooldown"])
 	player.hold(w["id"])
 	player.swing()
+	audio.play("swing", 0.6)
 	var target := creatures.target_for(player.global_position, player.facing(), float(w["reach"]))
 	if target == null:
 		return
@@ -471,6 +486,7 @@ func attack() -> void:
 	if rng.randf() > Combat.hit_chance(level, int(target.info["level"])):
 		target.miss()
 		return
+	audio.play("hit", 0.9)
 	var dmg := Combat.damage_dealt(float(w["damage"]), level) * rng.randf_range(0.8, 1.1)
 	var xp := int(round(dmg * Combat.XP_PER_DAMAGE))
 	skills.add_xp("combat", xp)
@@ -479,6 +495,7 @@ func attack() -> void:
 
 
 func _on_kill(c: Creature) -> void:
+	audio.play("thud", 0.9)
 	creatures.on_killed(c)
 	kills += 1
 	var got := []
@@ -501,6 +518,7 @@ func _on_player_hit(amount: float, by: Creature) -> void:
 		return
 	var dmg := Combat.damage_taken(amount, Combat.armour(inventory), player.blocking)
 	vitals.health -= dmg
+	audio.play("hurt", 0.9)
 	hud.hurt()
 	gatherer.stop()
 	if vitals.health <= 0.0:
@@ -566,9 +584,11 @@ func _tick_progress(dt: float) -> void:
 			structures.update_machine(st)
 			if work_panel.visible and work_panel.machine == st:
 				work_panel.refresh()
+			audio.play("machine_done", 0.8, 0.0)
 			hud.toasts.show_text("Your %s has finished" % BuildPieces.PIECES[st["type"]]["name"].to_lower(), Color(1.0, 0.85, 0.4))
 	if finished != "":
 		var node := Research.node(finished)
+		audio.play("chime", 0.9, 0.0)
 		hud.toasts.show_text("Research done: %s!" % node["name"], Color(1.0, 0.85, 0.4))
 		hud.guide.say("%s learned! %s" % [node["name"], node["text"]])
 		hud.build_bar.refit()
@@ -674,6 +694,7 @@ func _trade(index: int) -> void:
 	if index < 0 or index >= list.size():
 		return
 	if Trader.trade(list[index], inventory):
+		audio.play("coin", 0.9)
 		hud.toasts.show_text("Swapped!", Color(0.7, 1.0, 0.7))
 	else:
 		hud.toasts.show_text("Not enough, or your bag is full")
@@ -683,6 +704,7 @@ func _start_machine(recipe: String) -> void:
 	var m: Dictionary = work_panel.machine
 	if Machine.start(m, recipe, inventory, skills):
 		structures.update_machine(m)
+		audio.play("machine_start", 0.8)
 		hud.toasts.show_text("Started: %s" % ItemDB.item_name(Smelting.outputs(recipe).keys()[0]), Color(1.0, 0.85, 0.4))
 	else:
 		hud.toasts.show_text(Machine.why_not(m, recipe, inventory, skills))
@@ -706,6 +728,7 @@ func _give_step() -> void:
 		hud.toasts.show_text(why if why != "" else "You don't have everything yet")
 		return
 	structures.refresh(tm)
+	audio.play("place", 1.0, 0.0)
 	var step := Ages.part_step(tm, part)
 	if Ages.part_complete(tm, part):
 		hud.toasts.show_text("The %s is complete!" % Ages.part_name(part), Color(1.0, 0.7, 0.3))
@@ -722,6 +745,7 @@ func _age_up() -> void:
 		hud.toasts.show_text("Not ready yet")
 		return
 	age += 1
+	audio.play("age_up", 1.0, 0.0)
 	hud.close_panel()
 	structures.refresh(tm)
 	hud.age_overlay.play(Ages.age_name(age), "Your tribe has learned more than any people before them. The machine hums with new power.")
@@ -785,6 +809,25 @@ func _clear_ground(area: Rect2) -> void:
 						ch.hidden[id] = true
 			if ch:
 				ch.rebuild_props()
+
+
+## One sound for each kind of work, played when a gather or craft pays out XP.
+func _on_xp_sound(skill: String, _amount: int) -> void:
+	match skill:
+		"woodcutting":
+			audio.play("chop", 0.9)
+		"mining":
+			audio.play("mine", 0.9)
+		"fishing":
+			audio.play("splash", 0.6)
+		_:
+			audio.play("pick", 0.8)
+
+
+func _on_volume_changed(level: String) -> void:
+	Settings.set_audio_level(level)
+	audio.set_level(level)
+	audio.play("click", 1.0, 0.0)
 
 
 func _on_view_changed(q: String) -> void:
