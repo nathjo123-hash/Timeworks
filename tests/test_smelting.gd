@@ -89,3 +89,10 @@ func test_steel_and_windmill_chain() -> void:
 	assert_eq(Smelting.for_machine("windmill").size(), 2)
 	assert_true(ItemDB.get_item("steel_sword")["weapon"]["damage"] > ItemDB.get_item("iron_sword")["weapon"]["damage"])
 	assert_true(ItemDB.get_item("steel_cuirass")["armour"] > ItemDB.get_item("iron_cuirass")["armour"])
+
+
+func test_clockwork_gear_is_forged_at_the_anvil() -> void:
+	var r := Smelting.find("clockwork_gear")
+	assert_eq(r["machine"], "anvil")
+	assert_eq(r["out"]["clockwork_gear"], 2)
+	assert_true(Smelting.for_machine("anvil").has("clockwork_gear"))

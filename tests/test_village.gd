@@ -26,6 +26,8 @@ func test_tier_names() -> void:
 	assert_eq(Village.tier_name(50), "Large village")
 	assert_eq(Village.tier_name(100), "Town")
 	assert_eq(Village.tier_name(150), "City")
+	assert_eq(Village.tier_name(199), "City")
+	assert_eq(Village.tier_name(200), "Metropolis")
 
 
 func test_arrival_needs_totem_bed_and_food() -> void:
@@ -162,3 +164,4 @@ func test_tier_index() -> void:
 	assert_eq(Village.tier_index(30), 1)
 	assert_eq(Village.tier_index(99), 2)
 	assert_eq(Village.tier_index(150), 4)
+	assert_eq(Village.tier_index(200), 5)

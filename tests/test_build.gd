@@ -67,3 +67,12 @@ func test_wreck_not_removable() -> void:
 	var w := WorldState.new()
 	w.add_structure("time_machine", Vector3(8, 0, 8), 0.0)
 	assert_true(BuildGrid.conflicts("chest", Vector3(8, 0, 8), 0.0, w.structures), "can't build on the wreck")
+
+
+func test_renaissance_pieces_are_buildable_and_listed() -> void:
+	for id in ["track", "ore_cart", "grand_exchange"]:
+		assert_true(BuildPieces.is_piece(id), id)
+		assert_true(BuildPieces.ORDER.has(id), id)
+		for item in BuildPieces.PIECES[id]["cost"]:
+			assert_true(ItemDB.exists(item), "%s cost item %s" % [id, item])
+	assert_true(BuildPieces.available(null).has("grand_exchange"))
