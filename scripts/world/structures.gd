@@ -23,6 +23,7 @@ const BEAM_BLUE := Color(0.35, 0.75, 1.0)
 const EMBER := Color(1.0, 0.5, 0.12)
 const BRICK := Color(0.66, 0.36, 0.26)
 const BRONZE := Color(0.8, 0.58, 0.25)
+const COIN := Color(0.95, 0.8, 0.25)
 
 var state: WorldState
 var _nodes := {}        # structure dict (by instance id) -> Node3D
@@ -215,6 +216,57 @@ func _add(s: Dictionary) -> void:
 			root.add_child(pivot)
 			_wheels.append(pivot)
 			_collider(root, Vector3(3.2, 3.2, 0.8), Vector3(0, 1.7, 0))
+		"windmill":
+			_block(root, Vector3(2.6, 0.6, 2.6), Vector3(0, 0.3, 0), STONE_DARK, true)
+			_block(root, Vector3(2.2, 2.0, 2.2), Vector3(0, 1.6, 0), STONE, true)
+			_block(root, Vector3(1.8, 1.6, 1.8), Vector3(0, 3.4, 0), WATTLE, false)
+			_block(root, Vector3(2.2, 0.4, 2.2), Vector3(0, 4.4, 0), THATCH.darkened(0.1), false)
+			_block(root, Vector3(1.5, 0.8, 1.5), Vector3(0, 4.9, 0), THATCH, false)
+			_block(root, Vector3(0.6, 1.0, 0.1), Vector3(0, 1.1, 1.12), Color(0.2, 0.13, 0.08), false)
+			var sails := Node3D.new()
+			sails.position = Vector3(0, 4.3, 1.35)
+			_block(sails, Vector3(0.3, 5.2, 0.1), Vector3.ZERO, LOG, false)
+			_block(sails, Vector3(5.2, 0.3, 0.1), Vector3.ZERO, LOG, false)
+			for k in 4:
+				var a := k * PI / 2.0
+				_block(sails, Vector3(0.9, 1.9, 0.05), Vector3(-sin(a) * 1.9 + cos(a) * 0.55, cos(a) * 1.9 + sin(a) * 0.55, 0.08), PAINT_WHITE, false)
+			root.add_child(sails)
+			_wheels.append(sails)
+			_machine_glow(root, Vector3(0, 0.75, 1.15))
+		"castle_wall":
+			_block(root, Vector3(4, 5, 0.8), Vector3(0, 2.5, 0), STONE, true)
+			for k in 4:
+				_block(root, Vector3(0.7, 0.6, 0.8), Vector3(-1.5 + k * 1.0, 5.3, 0), STONE, false)
+			for k in 4:
+				_block(root, Vector3(4.02, 0.06, 0.82), Vector3(0, 1.0 + k * 1.2, 0), STONE_DARK, false)
+		"castle_gate":
+			_block(root, Vector3(1.3, 5, 0.8), Vector3(-1.35, 2.5, 0), STONE, true)
+			_block(root, Vector3(1.3, 5, 0.8), Vector3(1.35, 2.5, 0), STONE, true)
+			_block(root, Vector3(1.4, 1.6, 0.8), Vector3(0, 4.2, 0), STONE, true)
+			for k in 4:
+				_block(root, Vector3(0.08, 0.9, 0.08), Vector3(-0.5 + k * 0.33, 3.15, 0), METAL_DARK, false)
+			for k in 4:
+				_block(root, Vector3(0.7, 0.6, 0.8), Vector3(-1.5 + k * 1.0, 5.3, 0), STONE, false)
+		"castle_tower":
+			_block(root, Vector3(3.6, 8, 3.6), Vector3(0, 4.0, 0), STONE, true)
+			_block(root, Vector3(4.0, 0.5, 4.0), Vector3(0, 8.25, 0), STONE_DARK, false)
+			for k in 8:
+				var a := k * TAU / 8.0
+				_block(root, Vector3(0.7, 0.7, 0.7), Vector3(cos(a) * 1.7, 8.85, sin(a) * 1.7), STONE, false)
+			for k in 3:
+				_block(root, Vector3(0.2, 0.8, 0.1), Vector3(0, 2.2 + k * 2.0, 1.82), METAL_DARK, false)
+			_block(root, Vector3(0.1, 1.2, 0.8), Vector3(0, 9.4, 0), PAINT_RED, false)
+		"market":
+			_block(root, Vector3(3.2, 0.9, 0.8), Vector3(0, 0.45, 0), LOG, true)
+			for k in 6:
+				_block(root, Vector3(0.6, 0.06, 2.0), Vector3(-1.5 + k * 0.6, 2.6, 0.2), PAINT_RED if k % 2 == 0 else PAINT_WHITE, false)
+			for x in [-1.6, 1.6]:
+				_block(root, Vector3(0.1, 2.6, 0.1), Vector3(x, 1.3, 1.0), STICK, false)
+				_block(root, Vector3(0.1, 2.6, 0.1), Vector3(x, 1.3, -0.5), STICK, false)
+			for k in 3:
+				_block(root, Vector3(0.5, 0.12 + k * 0.12, 0.5), Vector3(-0.8 + k * 0.1, 1.0 + (0.12 + k * 0.12) * 0.5, 0.0), COIN, false)
+			_block(root, Vector3(0.7, 0.6, 0.7), Vector3(1.0, 1.2, 0.0), CHEST, false)
+			_block(root, Vector3(0.8, 0.7, 0.7), Vector3(2.0, 0.35, 0.4), CHEST, true)
 		"anvil":
 			_block(root, Vector3(0.6, 0.45, 0.6), Vector3(0, 0.22, 0), LOG, true)
 			_block(root, Vector3(0.5, 0.18, 0.9), Vector3(0, 0.55, 0), METAL_DARK, false)
