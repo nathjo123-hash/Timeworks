@@ -219,6 +219,7 @@ func _process(delta: float) -> void:
 
 
 func _refresh_target() -> void:
+	player.hold(_held_item())
 	if build.active:
 		hud.set_action("Remove" if build.removing else "Place", true)
 		return
@@ -328,6 +329,17 @@ func _use_structure(s: Dictionary) -> void:
 			hud.open_chest(inventory, loot)
 
 
+## What the player holds: the tool for the job while gathering, otherwise the best weapon.
+func _held_item() -> String:
+	if gatherer.busy:
+		if gatherer.target.get("kind", "") == "prop" and gatherer.target["rule"]["tool"] != "":
+			return inventory.best_tool(gatherer.target["rule"]["tool"])
+		return ""
+	if build.active:
+		return ""
+	return Combat.weapon(inventory)["id"]
+
+
 func near_campfire() -> bool:
 	for s in state.structures:
 		if s["type"] == "campfire" and Gatherer._flat_dist(state.structure_position(s), player.global_position) < 3.0:
@@ -392,6 +404,7 @@ func attack() -> void:
 	gatherer.stop()
 	var w := Combat.weapon(inventory)
 	_attack_cooldown = float(w["cooldown"])
+	player.hold(w["id"])
 	player.swing()
 	var target := creatures.target_for(player.global_position, player.facing(), float(w["reach"]))
 	if target == null:

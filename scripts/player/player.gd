@@ -80,6 +80,15 @@ func swing() -> void:
 	_model.swing()
 
 
+## Shows a tool or weapon in the right hand ("" for an empty hand).
+func hold(id: String) -> void:
+	_model.set_held(id)
+
+
+func held() -> String:
+	return _model.held()
+
+
 func _process(delta: float) -> void:
 	_model.blocking = blocking
 	_model.working = working
