@@ -267,6 +267,32 @@ func _add(s: Dictionary) -> void:
 				_block(root, Vector3(0.5, 0.12 + k * 0.12, 0.5), Vector3(-0.8 + k * 0.1, 1.0 + (0.12 + k * 0.12) * 0.5, 0.0), COIN, false)
 			_block(root, Vector3(0.7, 0.6, 0.7), Vector3(1.0, 1.2, 0.0), CHEST, false)
 			_block(root, Vector3(0.8, 0.7, 0.7), Vector3(2.0, 0.35, 0.4), CHEST, true)
+		"track":
+			for k in 8:
+				_block(root, Vector3(0.18, 0.12, 3.4), Vector3(-1.75 + k * 0.5, 0.06, 0), STICK, false)
+			for side in [-0.7, 0.7]:
+				_block(root, Vector3(4.0, 0.12, 0.1), Vector3(0, 0.2, side), METAL, false)
+		"ore_cart":
+			_block(root, Vector3(1.6, 0.6, 1.0), Vector3(0, 0.7, 0), LOG, true)
+			_block(root, Vector3(1.3, 0.25, 0.7), Vector3(0, 1.1, 0), STONE_DARK, false)
+			for k in 4:
+				var wheel := MeshInstance3D.new()
+				wheel.mesh = _cylinder(0.22, 0.08)
+				wheel.material_override = Player._flat(METAL_DARK)
+				wheel.rotation.x = PI / 2.0
+				wheel.position = Vector3(-0.55 + (k % 2) * 1.1, 0.25, -0.55 + (k / 2) * 1.1)
+				root.add_child(wheel)
+		"grand_exchange":
+			_block(root, Vector3(7.4, 0.5, 4.2), Vector3(0, 0.25, 0), STONE_DARK, true)
+			_block(root, Vector3(6.6, 3.2, 3.4), Vector3(0, 2.1, 0), STONE, true)
+			for k in 6:
+				_block(root, Vector3(0.5, 3.4, 0.5), Vector3(-3.0 + k * 1.2, 2.2, 1.9), PAINT_WHITE, false)
+			_block(root, Vector3(7.4, 0.5, 4.2), Vector3(0, 4.05, 0), STONE_DARK, false)
+			_block(root, Vector3(5.2, 0.7, 3.4), Vector3(0, 4.65, 0), STONE, false)
+			_block(root, Vector3(3.2, 0.6, 3.0), Vector3(0, 5.3, 0), COIN, false)
+			_block(root, Vector3(1.4, 2.0, 0.1), Vector3(0, 1.4, 1.72), Color(0.2, 0.13, 0.08), false)
+			_block(root, Vector3(2.6, 0.8, 0.1), Vector3(0, 3.5, 1.74), METAL_DARK, false)
+			_block(root, Vector3(2.0, 0.12, 0.06), Vector3(0, 3.5, 1.8), COIN, false)
 		"anvil":
 			_block(root, Vector3(0.6, 0.45, 0.6), Vector3(0, 0.22, 0), LOG, true)
 			_block(root, Vector3(0.5, 0.18, 0.9), Vector3(0, 0.55, 0), METAL_DARK, false)
@@ -423,6 +449,13 @@ func _add(s: Dictionary) -> void:
 				root.add_child(top)
 				_block(root, Vector3(0.05, 0.9, 0.7), Vector3(0.0, 4.1, 0.4), PAINT_RED, false)
 				_block(root, Vector3(0.05, 0.9, 0.7), Vector3(0.0, 4.1, -0.4), PAINT_WHITE, false)
+			if int(s.get("tier", 0)) >= 5:
+				# Metropolis: a golden crown on the pole.
+				var orb := MeshInstance3D.new()
+				orb.mesh = _sphere(0.4)
+				orb.material_override = _glow(COIN, 1.2)
+				orb.position.y = 4.8
+				root.add_child(orb)
 			_collider(root, Vector3(0.7, 3.2, 0.7), Vector3(0, 1.6, 0))
 		"farm_plot":
 			var soil := MeshInstance3D.new()
