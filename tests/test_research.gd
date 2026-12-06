@@ -100,3 +100,12 @@ func test_research_roundtrip() -> void:
 	bad.from_data({"done": ["storytelling", "made_up"], "current": "storytelling", "progress": 5})
 	assert_eq(bad.done, ["storytelling"])
 	assert_eq(bad.current, "", "can't be studying something already known")
+
+
+func test_iron_chain_needs_every_branch() -> void:
+	var r := Research.new()
+	for id in ["iron_prospecting", "blast_furnace", "waterwheel", "arcana_lore", "iron_frame"]:
+		assert_eq(Research.node(id)["age"], 3, id)
+		assert_true(Research.ORDER.has(id), id)
+	assert_eq(Research.node("iron_frame")["needs"].size(), 3)
+	assert_true(r.can_start("iron_frame") != "")
