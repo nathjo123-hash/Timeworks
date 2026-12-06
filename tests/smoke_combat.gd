@@ -16,7 +16,7 @@ var _health := 0.0
 
 func _initialize() -> void:
 	SaveGame.delete(SAVE)
-	SaveGame.save(SAVE, {"seed": 777, "time": 0.4})
+	SaveGame.save(SAVE, {"seed": 777, "time": 0.4, "look": {}})
 	_main = load("res://scenes/main.tscn").instantiate()
 	_main.save_path = SAVE
 	root.add_child(_main)
