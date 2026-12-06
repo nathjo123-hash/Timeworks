@@ -17,13 +17,14 @@ const WATER := Color(0.78, 0.9, 1.0)
 const COPPER := Color(0.78, 0.46, 0.26)
 const COPPER_GREEN := Color(0.3, 0.62, 0.5)
 const TIN := Color(0.78, 0.8, 0.86)
+const IRON_ORE := Color(0.62, 0.34, 0.24)
 const CLAY := Color(0.66, 0.44, 0.32)
 
 ## Collision radius and height for props that block the player; others have none.
 const COLLIDERS := {
 	"pine": [0.35, 3.0], "oak": [0.4, 3.0], "palm": [0.3, 3.0], "dead_tree": [0.3, 3.0],
 	"cactus": [0.35, 2.0], "rock": [0.7, 1.0], "boulder": [1.4, 2.2], "ember_rock": [0.8, 1.2],
-	"copper_rock": [0.7, 1.0], "tin_rock": [0.7, 1.0],
+	"copper_rock": [0.7, 1.0], "tin_rock": [0.7, 1.0], "iron_rock": [0.7, 1.0], "ruin": [0.6, 2.4],
 }
 const EMBER_ROCK := Color(0.24, 0.2, 0.2)
 const EMBER := Color(1.0, 0.5, 0.12)
@@ -206,6 +207,20 @@ static func _build(type: String) -> Mesh:
 			_ore(b, COPPER, COPPER_GREEN)
 		"tin_rock":
 			_ore(b, TIN, Color(0.5, 0.56, 0.7))
+		"iron_rock":
+			_ore(b, IRON_ORE, Color(0.85, 0.5, 0.3))
+		"ruin":
+			var ruin_stone := Color(0.52, 0.5, 0.5)
+			b.add(_cyl(0.55, 0.65, 0.3, 6), Vector3(0, 0.15, 0), ruin_stone.darkened(0.1))
+			b.add(_cyl(0.4, 0.45, 2.0, 6), Vector3(0, 1.2, 0), ruin_stone)
+			b.add(_cyl(0.48, 0.4, 0.2, 6), Vector3(0, 2.3, 0), ruin_stone.darkened(0.1), Vector3(0.12, 0, 0.1))
+			b.add(_sphere(0.35, 4, 2), Vector3(0.7, 0.2, 0.3), ruin_stone.darkened(0.2))
+			var ruin_mesh := b.commit()
+			var runes := _Builder.new()
+			for k in 3:
+				runes.add(_cyl(0.07, 0.07, 0.04, 4), Vector3(0, 0.8 + k * 0.45, 0.43), Color(0.65, 0.4, 1.0), Vector3(PI / 2.0, 0, k * 0.8))
+			runes.commit_into(ruin_mesh, rift_material())
+			return ruin_mesh
 		"clay_pit":
 			b.add(_sphere(0.8, 7, 3), Vector3(0, 0.05, 0), CLAY, Vector3.ZERO, Vector3(1.2, 0.35, 1.2))
 			b.add(_sphere(0.45, 6, 3), Vector3(0.2, 0.12, -0.15), _tone(CLAY, -0.1), Vector3.ZERO, Vector3(1.0, 0.3, 1.0))
