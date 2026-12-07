@@ -30,6 +30,8 @@ const RECIPES := {
 	"steel_plate": {"machine": "foundry", "in": {"steel_bar": 2, "coal": 1}, "out": {"steel_plate": 3}, "time": 30.0, "skill": "smithing", "level": 38, "xp": 440},
 	"gear_press": {"machine": "factory", "in": {"steel_bar": 1, "bronze_bar": 1}, "out": {"clockwork_gear": 4}, "time": 20.0, "skill": "crafting", "level": 15, "xp": 300},
 	"piston": {"machine": "factory", "in": {"steel_plate": 2, "clockwork_gear": 2}, "out": {"piston": 1}, "time": 40.0, "skill": "crafting", "level": 18, "xp": 500},
+	"copper_wire": {"machine": "factory", "in": {"copper_bar": 1}, "out": {"copper_wire": 4}, "time": 15.0, "skill": "crafting", "level": 22, "xp": 160},
+	"magnet": {"machine": "factory", "in": {"steel_bar": 2, "rune_shard": 1}, "out": {"magnet": 1}, "time": 45.0, "skill": "crafting", "level": 26, "xp": 600},
 	"flour": {"machine": "windmill", "in": {"wheat": 4}, "out": {"flour": 3}, "time": 20.0, "skill": "crafting", "level": 6, "xp": 30},
 	"bread": {"machine": "windmill", "in": {"flour": 3}, "out": {"bread": 3}, "time": 30.0, "skill": "crafting", "level": 8, "xp": 50},
 	"bronze_axe": {"machine": "anvil", "in": {"bronze_bar": 2, "stick": 1, "fiber": 1}, "out": {"bronze_axe": 1}, "time": 10.0, "skill": "smithing", "level": 6, "xp": 35},
