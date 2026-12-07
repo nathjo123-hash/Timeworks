@@ -43,6 +43,12 @@ var _wheels: Array = []   # spinning waterwheel nodes
 var _wires: Node3D        # cables between linked power poles and generators
 var _blinkers: Array = []   # warning lights on radio masts
 var age := 1   # the town centre's look follows the age (set by main)
+var _ghost_nodes := {}   # ghost key -> Node3D
+var _zones: Node3D       # zone squares, only shown in build mode
+var _zones_shown := false
+const GHOST_TINT := Color(0.45, 0.75, 1.0, 0.35)
+const ZONE_COLOURS := {"town": Color(0.35, 0.9, 0.4, 0.3), "factory": Color(1.0, 0.6, 0.2, 0.3)}
+static var _ghost_mat: StandardMaterial3D
 
 ## Structures that carry power, and where their cables attach (height above the base).
 const WIRE_TOPS := {"generator": 2.6, "power_pole": 4.7}
@@ -55,7 +61,97 @@ func rebuild() -> void:
 	_nodes.clear()
 	for s in state.structures:
 		_add(s)
+	for n in _ghost_nodes.values():
+		n.queue_free()
+	_ghost_nodes.clear()
+	for g in state.ghosts:
+		add_ghost(g)
 	update_power()
+	refresh_zones()
+
+
+## A planned building: the real model, see-through blue, with what it still needs floating above it.
+func add_ghost(g: Dictionary) -> void:
+	var k := Ghosts.key(g)
+	if _ghost_nodes.has(k):
+		_ghost_nodes[k].queue_free()
+	var root := _make(g)
+	_ghostify(root)
+	var size: Vector3 = BuildPieces.get_piece(g["type"]).get("size", Vector3.ONE)
+	var label := Label3D.new()
+	label.text = "Needs " + Ghosts.missing_text(g)
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.font_size = 40
+	label.outline_size = 10
+	label.pixel_size = 0.006
+	label.no_depth_test = true
+	label.modulate = Color(0.75, 0.9, 1.0)
+	label.position.y = maxf(size.y, 0.5) + 0.8
+	root.add_child(label)
+	add_child(root)
+	_ghost_nodes[k] = root
+
+
+func remove_ghost(g: Dictionary) -> void:
+	var k := Ghosts.key(g)
+	if _ghost_nodes.has(k):
+		_ghost_nodes[k].queue_free()
+		_ghost_nodes.erase(k)
+
+
+func refresh_ghost(g: Dictionary) -> void:
+	add_ghost(g)
+
+
+## Strips a model down to a see-through shell: no collision, lights or effects.
+func _ghostify(n: Node) -> void:
+	if _ghost_mat == null:
+		_ghost_mat = StandardMaterial3D.new()
+		_ghost_mat.albedo_color = GHOST_TINT
+		_ghost_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_ghost_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for c in n.get_children():
+		if c is CollisionObject3D or c is Light3D or c is CPUParticles3D or c is GPUParticles3D:
+			n.remove_child(c)
+			c.free()
+			continue
+		if c is MeshInstance3D:
+			c.material_override = _ghost_mat
+			c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_ghostify(c)
+
+
+func show_zones(on: bool) -> void:
+	_zones_shown = on
+	if _zones:
+		_zones.visible = on
+
+
+## Redraws the marked zones as coloured squares on the ground.
+func refresh_zones() -> void:
+	if state == null:
+		return
+	if _zones != null:
+		remove_child(_zones)
+		_zones.queue_free()
+	_zones = Node3D.new()
+	_zones.name = "Zones"
+	_zones.visible = _zones_shown
+	add_child(_zones)
+	for k in state.zones:
+		var sq := MeshInstance3D.new()
+		var pm := PlaneMesh.new()
+		pm.size = Vector2(WorldState.ZONE_SIZE - 0.2, WorldState.ZONE_SIZE - 0.2)
+		sq.mesh = pm
+		var m := StandardMaterial3D.new()
+		m.albedo_color = ZONE_COLOURS.get(state.zones[k]["kind"], Color(1, 1, 1, 0.3))
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		sq.material_override = m
+		sq.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sq.position = state.zone_center(k) + Vector3(0, 0.12, 0)
+		_zones.add_child(sq)
 
 
 func add(s: Dictionary) -> void:
@@ -235,6 +331,17 @@ func _fx(root: Node3D, kind: String, at: Vector3, only_working := false, scale :
 
 
 func _add(s: Dictionary) -> void:
+	var root := _make(s)
+	add_child(root)
+	_nodes[_id(s)] = root
+	if Machine.is_machine(s["type"]):
+		update_machine(s)
+	if s["type"] == "farm_plot":
+		update_crop(s)
+
+
+## Builds the model for a structure (not yet added to the scene).
+func _make(s: Dictionary) -> Node3D:
 	var root := Node3D.new()
 	root.position = state.structure_position(s)
 	root.rotation.y = s.get("rot", 0.0)
@@ -773,12 +880,7 @@ func _add(s: Dictionary) -> void:
 			soil.material_override = Player._flat(DIRT)
 			soil.position.y = 0.02
 			root.add_child(soil)
-	add_child(root)
-	_nodes[_id(s)] = root
-	if Machine.is_machine(s["type"]):
-		update_machine(s)
-	if s["type"] == "farm_plot":
-		update_crop(s)
+	return root
 
 
 ## A villager home, door on local +z, drawn in its age's style.
