@@ -47,7 +47,7 @@ const NODES := {
 		"cost": {"iron_bar": 8, "rune_shard": 4}, "time": 360.0,
 		"parts": ["iron_frame"], "text": "How to raise the frame of a time machine. Lets you build the Iron Frame."},
 	"masonry": {"name": "Masonry", "age": 4, "tier": 1, "needs": ["iron_prospecting"], "building": "library", "cost": {"stone": 40, "brick": 10}, "time": 300.0,
-		"pieces": ["castle_wall", "castle_gate", "castle_tower"], "text": "Cut stone and mortar. Unlocks castle walls, gates and towers."},
+		"pieces": ["castle_wall", "castle_gate", "castle_tower", "cobble_path"], "text": "Cut stone and mortar. Unlocks castle walls, gates, towers and cobbled paths."},
 	"milling": {"name": "Milling", "age": 4, "tier": 1, "needs": ["wheel_and_cart"], "building": "library", "cost": {"log": 10, "fiber": 15}, "time": 240.0,
 		"pieces": ["windmill"], "text": "Sails that grind grain. Unlocks the windmill: flour and bread."},
 	"trade_guilds": {"name": "Trade guilds", "age": 4, "tier": 2, "needs": ["masonry", "milling"], "building": "library", "cost": {"iron_bar": 4, "bread": 5}, "time": 360.0,
