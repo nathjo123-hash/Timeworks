@@ -113,7 +113,7 @@ func _plan_place() -> void:
 	var pos: Vector3 = snapped["pos"]
 	var rot: float = snapped["rot"]
 	var reason := ""
-	if Conveyors.is_conveyor(piece):
+	if Conveyors.on_grid(piece):
 		rot = Conveyors.rot_for(conveyor_dir())
 		if piece == "belt" and belt_start != null:
 			_show_belt_line(belt_start, Conveyors.cell_of(pos))
@@ -136,9 +136,14 @@ func _plan_place() -> void:
 		reason = "Build it beside the water"
 	if reason == "" and BuildGrid.conflicts(piece, pos, rot, state.structures + state.ghosts):
 		reason = "Something is already there"
+	var ore := ""
+	if reason == "" and piece == "miner":
+		ore = ore_at(pos)
+		if ore == "":
+			reason = "Put a miner right on an ore rock"
 	# Can't afford it: it still goes down, as a ghost to be filled in later.
 	var as_ghost := reason == "" and not BuildPieces.can_afford(piece, inventory)
-	_plan = {"ok": reason == "", "pos": pos, "rot": rot, "reason": reason, "ghost": as_ghost}
+	_plan = {"ok": reason == "", "pos": pos, "rot": rot, "reason": reason, "ghost": as_ghost, "ore": ore}
 	_ghost.visible = true
 	_ghost.global_position = pos + _ghost_offset(piece)
 	_ghost.rotation = Vector3(0, rot, 0)
@@ -215,6 +220,8 @@ func confirm() -> bool:
 		return true
 	if _plan.get("ghost", false):
 		var g := state.add_ghost(piece, _plan["pos"], _plan["rot"], BuildPieces.PIECES[piece]["cost"])
+		if piece == "miner":
+			g["ore"] = _plan["ore"]
 		structures.add_ghost(g)
 		message.emit("Planned %s. It needs %s: tap it to put things in, or give someone the Builder job" % [BuildPieces.PIECES[piece]["name"].to_lower(), Ghosts.missing_text(g)])
 		return true
@@ -226,9 +233,31 @@ func confirm() -> bool:
 		_clear_props(BuildGrid.footprint(piece, _plan["pos"], _plan["rot"]))
 	if BuildPieces.is_storage(piece):
 		s["items"] = []
+	if piece == "miner":
+		s["ore"] = _plan["ore"]
 	structures.add(s)
-	message.emit("Built %s" % BuildPieces.PIECES[piece]["name"].to_lower())
+	if piece == "miner":
+		message.emit("Built a miner on %s. It needs a steam engine close by or electric power" % ItemDB.item_name(_plan["ore"]).to_lower())
+	elif Factory.is_factory(piece):
+		message.emit("Built %s. Tap it to pick what it makes" % BuildPieces.PIECES[piece]["name"].to_lower())
+	else:
+		message.emit("Built %s" % BuildPieces.PIECES[piece]["name"].to_lower())
 	return true
+
+
+## What a miner would dig at pos: the nearest ore rock in the loaded chunks around it, or "".
+func ore_at(pos: Vector3) -> String:
+	var center := ChunkManager.chunk_coord(pos)
+	var near := []
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			var ch: Chunk = chunks.get_chunk(center + Vector2i(dx, dz))
+			if ch == null:
+				continue
+			for id in ch.props.size():
+				if not ch.cleared.has(id):
+					near.append(ch.props[id])
+	return Factory.ore_near(near, pos)
 
 
 ## First tap: where the belt starts. Second tap: where it ends; the belt is laid between, along x then

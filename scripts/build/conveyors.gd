@@ -23,6 +23,11 @@ static func is_conveyor(type: String) -> bool:
 	return TYPES.has(type)
 
 
+## Pieces on the belt grid that face a way: conveyors and factory machines.
+static func on_grid(type: String) -> bool:
+	return TYPES.has(type) or Factory.is_factory(type)
+
+
 static func cell_of(p: Vector3) -> Vector2i:
 	return Vector2i(floori(p.x / CELL), floori(p.z / CELL))
 
@@ -80,11 +85,11 @@ static func moving(s: Dictionary) -> Array:
 	return m if m is Array else []
 
 
-## Conveyor pieces by grid cell.
+## Conveyor pieces and factory machines by grid cell.
 static func index(state: WorldState) -> Dictionary:
 	var out := {}
 	for s in state.structures:
-		if is_conveyor(s["type"]):
+		if on_grid(s["type"]):
 			out[cell_of(state.structure_position(s))] = s
 	return out
 
@@ -93,9 +98,11 @@ static func _capacity(type: String) -> int:
 	return SMALL if type != "belt" else int(round(1.0 / SPACING))
 
 
-## Can s take an item arriving from the cell `from` right now?
-static func accepts(s: Dictionary, cell: Vector2i, from: Vector2i) -> bool:
+## Can s take an item (id) arriving from the cell `from` right now?
+static func accepts(s: Dictionary, cell: Vector2i, from: Vector2i, id := "") -> bool:
 	var t: String = s["type"]
+	if Factory.is_factory(t):
+		return Factory.accepts(s, cell, from, id)
 	if t == "storage_container":
 		return true   # whether it fits is checked when it is put in
 	var d := dir_of(float(s.get("rot", 0.0)))
@@ -114,8 +121,11 @@ static func accepts(s: Dictionary, cell: Vector2i, from: Vector2i) -> bool:
 
 ## Puts an item onto s (coming from `from`). Returns true when it went in.
 static func push(s: Dictionary, cell: Vector2i, from: Vector2i, id: String) -> bool:
-	if not accepts(s, cell, from):
+	if not accepts(s, cell, from, id):
 		return false
+	if Factory.is_factory(s["type"]):
+		Factory.take(s, id)
+		return true
 	if s["type"] == "storage_container":
 		var inv := Village.chest_inventory(s)
 		if inv.add(id, 1) > 0:
@@ -145,6 +155,9 @@ static func tick(state: WorldState, dt: float, idx = null) -> void:
 		var s: Dictionary = grid[cell]
 		if s["type"] == "storage_container":
 			_send_out(s, cell, grid, dt)
+			continue
+		if Factory.is_factory(s["type"]):
+			Factory.tick_one(s, cell, grid, dt)
 			continue
 		var m := moving(s)
 		if m.is_empty():
@@ -189,6 +202,13 @@ static func _send_out(s: Dictionary, cell: Vector2i, grid: Dictionary, dt: float
 		if not grid.has(to):
 			continue
 		var b: Dictionary = grid[to]
+		if Factory.is_factory(b["type"]):
+			# A machine right beside the container takes what its recipe needs straight out of it.
+			for slot in inv.slots:
+				if slot != null and push(b, to, cell, slot["id"]):
+					inv.remove(slot["id"], 1)
+					break
+			continue
 		if not CARRIERS.has(b["type"]) or dir_of(float(b.get("rot", 0.0))) != d:
 			continue
 		var id := ""
@@ -215,8 +235,10 @@ static func item_positions(state: WorldState, s: Dictionary) -> Array:
 	return out
 
 
-## Everything riding on a piece, as {item: count} (handed back when it is removed).
+## Everything riding on a piece, or inside a machine, as {item: count} (handed back when it is removed).
 static func contents(s: Dictionary) -> Dictionary:
+	if Factory.is_factory(s["type"]):
+		return Factory.contents(s)
 	var out := {}
 	for it in moving(s):
 		out[str(it["id"])] = int(out.get(str(it["id"]), 0)) + 1

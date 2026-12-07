@@ -1,6 +1,7 @@
 class_name ConveyorView
 extends MultiMeshInstance3D
-## Runs the belts every frame and draws everything riding on them as small coloured crates.
+## Runs the belts and factory machines every frame (only while the game is open, however far away you
+## are) and draws everything riding on the belts as small coloured crates.
 
 const CRATE := 0.34
 
@@ -39,6 +40,7 @@ func _process(delta: float) -> void:
 		_regrid = 0.0
 		_grid = Conveyors.index(state)
 		_structures_seen = state.structures.size()
+		Factory.refresh_power(state, _grid)
 	Conveyors.tick(state, delta, _grid)
 	var crates := []
 	for cell in _grid:

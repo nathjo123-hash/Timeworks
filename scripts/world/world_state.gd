@@ -145,8 +145,11 @@ func from_data(d: Dictionary) -> void:
 					for k in raw:
 						if int(raw[k]) > 0:
 							need[str(k)] = int(raw[k])
-				ghosts.append({"type": str(g["type"]), "pos": [float(g["pos"][0]), float(g["pos"][1]), float(g["pos"][2])],
-					"rot": float(g.get("rot", 0.0)), "need": need})
+				var ghost := {"type": str(g["type"]), "pos": [float(g["pos"][0]), float(g["pos"][1]), float(g["pos"][2])],
+					"rot": float(g.get("rot", 0.0)), "need": need}
+				if g.has("ore"):
+					ghost["ore"] = str(g["ore"])   # a planned miner remembers what it will dig
+				ghosts.append(ghost)
 	zones.clear()
 	var zn = d.get("zones", {})
 	if zn is Dictionary:

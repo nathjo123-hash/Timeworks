@@ -52,6 +52,10 @@ const PIECES := {
 	"splitter": {"name": "Splitter", "snap": "cell2", "layer": "object", "size": Vector3(2, 1.0, 2), "cost": {"steel_bar": 3, "clockwork_gear": 1}},
 	"merger": {"name": "Merger", "snap": "cell2", "layer": "object", "size": Vector3(2, 1.0, 2), "cost": {"steel_bar": 3, "clockwork_gear": 1}},
 	"storage_container": {"name": "Storage container", "snap": "cell2", "layer": "object", "size": Vector3(1.8, 1.6, 1.8), "cost": {"steel_bar": 4, "log": 6}},
+	"miner": {"name": "Miner", "snap": "cell2", "layer": "object", "size": Vector3(1.9, 3.0, 1.9), "cost": {"steel_bar": 6, "clockwork_gear": 4, "brick": 4}},
+	"smelter": {"name": "Smelter", "snap": "cell2", "layer": "object", "size": Vector3(1.9, 2.4, 1.9), "cost": {"brick": 12, "steel_bar": 4}},
+	"constructor": {"name": "Constructor", "snap": "cell2", "layer": "object", "size": Vector3(1.9, 2.0, 1.9), "cost": {"steel_bar": 6, "clockwork_gear": 4}},
+	"assembler": {"name": "Assembler", "snap": "cell2", "layer": "object", "size": Vector3(1.9, 2.6, 1.9), "cost": {"steel_bar": 10, "clockwork_gear": 6}},
 	"hand_cart": {"name": "Hand cart", "snap": "cell2", "layer": "object", "size": Vector3(1.6, 0.9, 1.0), "cost": {"log": 8, "fiber": 6}},
 }
 
@@ -72,7 +76,7 @@ const PATH_SPEED := {"dirt_path": 1.15, "cobble_path": 1.25, "road": 1.35}
 ## factory zones, and once any town zone exists they only go up in town zones.
 const ZONES := {"town_zone": "town", "factory_zone": "factory"}
 ## Pieces that clear trees and rocks from under themselves for good.
-const CLEARS_PROPS := ["fire_circle", "library", "kiln", "furnace", "blast_furnace", "anvil", "waterwheel", "hand_cart", "windmill", "castle_tower", "market", "track", "ore_cart", "grand_exchange", "steam_engine", "foundry", "factory", "generator", "apartment_block"]
+const CLEARS_PROPS := ["fire_circle", "library", "kiln", "furnace", "blast_furnace", "anvil", "waterwheel", "hand_cart", "windmill", "castle_tower", "market", "track", "ore_cart", "grand_exchange", "steam_engine", "foundry", "factory", "generator", "apartment_block", "smelter", "constructor", "assembler"]
 ## Storage: chests and baskets hold items and count as village storage.
 const STORAGE := ["chest", "reed_basket", "storage_container"]
 
@@ -86,7 +90,7 @@ const OTHER_FOOTPRINTS := {
 	"home": {"layer": "object", "size": Vector3(4.4, 4.0, 4.4)},
 }
 
-const ORDER := ["dirt_path", "cobble_path", "town_zone", "factory_zone", "foundation", "stone_floor", "wall", "stone_wall", "doorway", "roof", "fence", "chest", "reed_basket", "bed", "totem", "fire_circle", "library", "kiln", "furnace", "blast_furnace", "anvil", "waterwheel", "hand_cart", "windmill", "castle_wall", "castle_gate", "castle_tower", "market", "track", "ore_cart", "grand_exchange", "steam_engine", "foundry", "factory", "belt", "splitter", "merger", "storage_container", "generator", "power_pole", "street_lamp", "concrete_floor", "road", "concrete_wall", "glass_wall", "apartment_block", "radio_mast"]
+const ORDER := ["dirt_path", "cobble_path", "town_zone", "factory_zone", "foundation", "stone_floor", "wall", "stone_wall", "doorway", "roof", "fence", "chest", "reed_basket", "bed", "totem", "fire_circle", "library", "kiln", "furnace", "blast_furnace", "anvil", "waterwheel", "hand_cart", "windmill", "castle_wall", "castle_gate", "castle_tower", "market", "track", "ore_cart", "grand_exchange", "steam_engine", "foundry", "factory", "belt", "splitter", "merger", "storage_container", "miner", "smelter", "constructor", "assembler", "generator", "power_pole", "street_lamp", "concrete_floor", "road", "concrete_wall", "glass_wall", "apartment_block", "radio_mast"]
 
 
 static func get_piece(id: String) -> Dictionary:

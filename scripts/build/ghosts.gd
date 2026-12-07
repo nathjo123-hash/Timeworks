@@ -110,4 +110,6 @@ static func complete(state: WorldState, g: Dictionary) -> Dictionary:
 	var s := state.add_structure(g["type"], state.structure_position(g), float(g.get("rot", 0.0)))
 	if BuildPieces.is_storage(g["type"]):
 		s["items"] = []
+	if g.has("ore"):
+		s["ore"] = g["ore"]
 	return s

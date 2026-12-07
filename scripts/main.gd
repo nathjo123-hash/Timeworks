@@ -31,6 +31,7 @@ var guide := Guide.new()
 var age := 1
 var research_panel: ResearchPanel
 var work_panel: WorkPanel
+var factory_panel: FactoryPanel
 var trade_panel: TradePanel
 var _trader_day := -1
 var machine_panel: TimeMachinePanel
@@ -181,6 +182,13 @@ func _ready() -> void:
 	work_panel.closed.connect(hud.close_panel)
 	work_panel.start.connect(_start_machine)
 	work_panel.collect.connect(_collect_machine)
+	factory_panel = FactoryPanel.new()
+	factory_panel.inventory = inventory
+	factory_panel.visible = false
+	hud.add_child(factory_panel)
+	factory_panel.closed.connect(hud.close_panel)
+	factory_panel.pick.connect(_pick_factory_recipe)
+	factory_panel.take.connect(_take_factory)
 	trade_panel = TradePanel.new()
 	trade_panel.inventory = inventory
 	trade_panel.visible = false
@@ -376,6 +384,10 @@ func _use_structure(s: Dictionary) -> void:
 			work_panel.machine = s
 			work_panel.refresh()
 			hud.open_panel(work_panel)
+		"miner", "smelter", "constructor", "assembler":
+			factory_panel.machine = s
+			factory_panel.refresh()
+			hud.open_panel(factory_panel)
 		"time_machine":
 			machine_panel.machine = s
 			machine_panel.age = age
@@ -757,6 +769,41 @@ func _collect_machine() -> void:
 	if int(r["xp"]) > 0:
 		skills.add_xp(r["xp_skill"], int(r["xp"]))
 		hud.toasts.show_text("+%d %s XP" % [int(r["xp"]), str(r["xp_skill"]).capitalize()], Color(0.7, 1.0, 0.7))
+
+
+## A factory machine switches to a new recipe; whatever it was holding comes back to you.
+func _pick_factory_recipe(id: String) -> void:
+	var m: Dictionary = factory_panel.machine
+	var back := Factory.set_recipe(m, id)
+	var kept := _hand_back(back)
+	if not kept.is_empty():
+		m["buf"] = kept   # no room anywhere: it stays inside, and comes back when it's removed or switched again
+		hud.toasts.show_text("No room for everything it held: the rest stays inside the machine")
+	structures.update_factory(m)
+	hud.toasts.show_text("Now making %s" % Factory.text(Factory.recipe(id)).to_lower(), Color(1.0, 0.85, 0.4))
+
+
+func _take_factory() -> void:
+	var got := Factory.collect(factory_panel.machine, inventory)
+	if got.is_empty():
+		hud.toasts.show_text("Your bag is full")
+		return
+	var parts := []
+	for id in got:
+		parts.append("+%d %s" % [got[id], ItemDB.item_name(id)])
+	hud.toasts.show_text(", ".join(parts), Color(0.7, 1.0, 0.7))
+
+
+## Puts items in your bag, and what doesn't fit into the village chests. Returns what fitted nowhere.
+func _hand_back(items: Dictionary) -> Dictionary:
+	var kept := {}
+	for id in items:
+		var left := inventory.add(id, int(items[id]))
+		if left > 0:
+			left = Village.deliver(state, id, left)
+		if left > 0:
+			kept[id] = left
+	return kept
 
 
 func _give_step() -> void:
