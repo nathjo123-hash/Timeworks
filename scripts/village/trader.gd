@@ -48,6 +48,9 @@ const EXCHANGE := [
 	{"give": {"steel_plate": 1}, "get": {"coin": 10}},
 	{"give": {"copper_wire": 4}, "get": {"coin": 3}},
 	{"give": {"coin": 60}, "get": {"magnet": 1}},
+	{"give": {"coin": 6}, "get": {"cement": 2}},
+	{"give": {"coin": 6}, "get": {"asphalt": 2}},
+	{"give": {"circuit_board": 1}, "get": {"coin": 30}},
 ]
 
 

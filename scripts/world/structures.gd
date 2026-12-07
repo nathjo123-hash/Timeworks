@@ -24,12 +24,17 @@ const EMBER := Color(1.0, 0.5, 0.12)
 const BRICK := Color(0.66, 0.36, 0.26)
 const BRONZE := Color(0.8, 0.58, 0.25)
 const COIN := Color(0.95, 0.8, 0.25)
+const CONCRETE := Color(0.7, 0.7, 0.68)
+const TARMAC := Color(0.17, 0.17, 0.19)
+const LINE_WHITE := Color(0.93, 0.93, 0.9)
+const WINDOW_LIT := Color(1.0, 0.86, 0.55)
 
 var state: WorldState
 var _nodes := {}        # structure dict (by instance id) -> Node3D
 var _refresh := 0.0
 var _wheels: Array = []   # spinning waterwheel nodes
 var _wires: Node3D        # cables between linked power poles and generators
+var _blinkers: Array = []   # warning lights on radio masts
 
 ## Structures that carry power, and where their cables attach (height above the base).
 const WIRE_TOPS := {"generator": 2.6, "power_pole": 4.7}
@@ -154,6 +159,10 @@ func _process(delta: float) -> void:
 		if is_instance_valid(w):
 			w.rotation.z += delta * 1.2
 	_wheels = _wheels.filter(func(w): return is_instance_valid(w))
+	_blinkers = _blinkers.filter(func(b): return is_instance_valid(b))
+	var blink_on := fmod(Time.get_ticks_msec() / 1000.0, 1.4) < 0.5
+	for b in _blinkers:
+		b.visible = blink_on
 	_refresh += delta
 	if _refresh < 2.0 or state == null:
 		return
@@ -431,6 +440,80 @@ func _add(s: Dictionary) -> void:
 			lamp.add_child(light)
 			root.add_child(lamp)
 			_collider(root, Vector3(0.2, 3.4, 0.2), Vector3(0, 1.7, 0))
+		"concrete_floor":
+			_block(root, Vector3(4, 2, 4), Vector3(0, -1.0, 0), CONCRETE, true)
+			for k in 2:   # expansion joints
+				_block(root, Vector3(4.02, 0.02, 0.04), Vector3(0, 0.005, -1.0 + k * 2.0), CONCRETE.darkened(0.2), false)
+				_block(root, Vector3(0.04, 0.02, 4.02), Vector3(-1.0 + k * 2.0, 0.005, 0), CONCRETE.darkened(0.2), false)
+		"road":
+			_block(root, Vector3(4, 2, 4), Vector3(0, -1.0, 0), TARMAC, true)
+			for k in 2:   # a dashed white centre line, along the road
+				_block(root, Vector3(1.2, 0.02, 0.14), Vector3(-1.0 + k * 2.0, 0.01, 0), LINE_WHITE, false)
+			for side in [-1.8, 1.8]:   # kerbs
+				_block(root, Vector3(4.0, 0.12, 0.2), Vector3(0, 0.06, side), CONCRETE, false)
+		"concrete_wall":
+			_block(root, Vector3(4, 3, 0.3), Vector3(0, 1.5, 0), CONCRETE, true)
+			for k in 2:
+				_block(root, Vector3(0.04, 3.0, 0.32), Vector3(-1.33 + k * 2.66, 1.5, 0), CONCRETE.darkened(0.18), false)
+		"glass_wall":
+			_block(root, Vector3(4, 0.15, 0.22), Vector3(0, 0.075, 0), METAL_DARK, false)
+			_block(root, Vector3(4, 0.15, 0.22), Vector3(0, 2.925, 0), METAL_DARK, false)
+			for x in [-1.95, -0.65, 0.65, 1.95]:
+				_block(root, Vector3(0.1, 3.0, 0.22), Vector3(x, 1.5, 0), METAL_DARK, false)
+			var pane := MeshInstance3D.new()
+			pane.mesh = _box(Vector3(3.9, 2.7, 0.06))
+			pane.material_override = _glass()
+			pane.position.y = 1.5
+			pane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(pane)
+			_collider(root, Vector3(4, 3, 0.2), Vector3(0, 1.5, 0))
+		"apartment_block":
+			_block(root, Vector3(3.8, 8.4, 3.8), Vector3(0, 4.2, 0), CONCRETE, true)
+			_block(root, Vector3(4.0, 0.4, 4.0), Vector3(0, 8.6, 0), CONCRETE.darkened(0.25), false)
+			_block(root, Vector3(0.9, 0.7, 0.9), Vector3(1.0, 9.15, -1.0), METAL_DARK, false)   # roof plant
+			_block(root, Vector3(1.0, 1.8, 0.1), Vector3(0, 0.9, 1.92), Color(0.15, 0.12, 0.1), false)   # front door
+			var lit := _glow(WINDOW_LIT, 1.2)
+			var dark := _glass()
+			for floor_i in 4:
+				for side in 4:
+					var a := side * PI / 2.0
+					var face := Basis(Vector3.UP, a)
+					for k in 3:
+						if floor_i == 0 and side == 0 and k == 1:
+							continue   # the door goes there
+						var w := MeshInstance3D.new()
+						w.mesh = _box(Vector3(0.7, 0.9, 0.06))
+						w.material_override = lit if (floor_i * 7 + side * 3 + k) % 3 != 0 else dark
+						w.position = face * Vector3(-1.2 + k * 1.2, 1.4 + floor_i * 1.9, 1.91)
+						w.rotation.y = a
+						w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+						root.add_child(w)
+		"radio_mast":
+			_block(root, Vector3(1.0, 0.3, 1.0), Vector3(0, 0.15, 0), CONCRETE, true)
+			for k in 4:   # a tapering lattice, in four sections
+				var w := 0.5 - k * 0.1
+				_block(root, Vector3(w, 2.8, w), Vector3(0, 1.7 + k * 2.8, 0), PAINT_RED if k % 2 == 0 else PAINT_WHITE, false)
+			_block(root, Vector3(0.9, 0.08, 0.08), Vector3(0, 9.0, 0), METAL_DARK, false)   # dish arm
+			var dish := MeshInstance3D.new()
+			dish.mesh = _cylinder(0.4, 0.1)
+			dish.material_override = Player._flat(PAINT_WHITE)
+			dish.rotation.x = PI / 2.0
+			dish.position = Vector3(0.45, 9.0, 0.1)
+			root.add_child(dish)
+			var beacon := Node3D.new()
+			beacon.position.y = 12.4
+			var bulb := MeshInstance3D.new()
+			bulb.mesh = _sphere(0.18)
+			bulb.material_override = _glow(Color(1.0, 0.15, 0.1), 3.0)
+			beacon.add_child(bulb)
+			var red := OmniLight3D.new()
+			red.light_color = Color(1.0, 0.2, 0.15)
+			red.light_energy = 1.2
+			red.omni_range = 6.0
+			beacon.add_child(red)
+			root.add_child(beacon)
+			_blinkers.append(beacon)
+			_collider(root, Vector3(0.6, 12.0, 0.6), Vector3(0, 6.0, 0))
 		"castle_wall":
 			_block(root, Vector3(4, 5, 0.8), Vector3(0, 2.5, 0), STONE, true)
 			for k in 4:
@@ -788,6 +871,16 @@ func _wreck(root: Node3D, s: Dictionary) -> void:
 	light.position.y = 2.5
 	root.add_child(light)
 	_collider(root, Vector3(2.8, 2.6, 2.8), Vector3(0, 1.3, 0))
+
+
+## See-through, slightly blue and shiny, for windows.
+static func _glass() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.6, 0.8, 0.9, 0.35)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.roughness = 0.05
+	m.metallic = 0.3
+	return m
 
 
 static func _glow(c: Color, energy: float) -> StandardMaterial3D:
