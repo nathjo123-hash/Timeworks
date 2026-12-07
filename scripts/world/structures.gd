@@ -277,6 +277,8 @@ func _process(delta: float) -> void:
 			update_crop(s)
 		elif Machine.is_machine(s["type"]):
 			update_machine(s)
+		elif Factory.is_factory(s["type"]):
+			update_factory(s)
 
 
 ## An ember glow and light on a machine, shown only while it works.
@@ -298,12 +300,40 @@ func _machine_glow(root: Node3D, at: Vector3) -> void:
 	root.add_child(g)
 
 
+## A small glowing light for factory machines: no real light, since a factory may have dozens.
+func _factory_glow(root: Node3D, at: Vector3) -> void:
+	var g := MeshInstance3D.new()
+	g.name = "Glow"
+	g.mesh = _box(Vector3(0.3, 0.3, 0.3))
+	g.material_override = _glow(Color(1.0, 0.6, 0.15), 2.5)
+	g.position = at
+	g.visible = false
+	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(g)
+
+
 ## Shows or hides a machine's glow to match whether it is working.
 func update_machine(s: Dictionary) -> void:
 	var n: Node3D = _nodes.get(_id(s))
 	if n == null:
 		return
 	var working := Machine.busy(s)
+	var g: Node3D = n.get_node_or_null("Glow")
+	if g:
+		g.visible = working
+	var fx: Node3D = n.get_node_or_null("Fx")
+	if fx:
+		for p in fx.get_children():
+			if p is CPUParticles3D and p.emitting != working:
+				p.emitting = working
+
+
+## Factory machines glow and smoke only while they are actually working.
+func update_factory(s: Dictionary) -> void:
+	var n: Node3D = _nodes.get(_id(s))
+	if n == null:
+		return
+	var working := Factory.running(s)
 	var g: Node3D = n.get_node_or_null("Glow")
 	if g:
 		g.visible = working
@@ -337,6 +367,8 @@ func _add(s: Dictionary) -> void:
 	_nodes[_id(s)] = root
 	if Machine.is_machine(s["type"]):
 		update_machine(s)
+	if Factory.is_factory(s["type"]):
+		update_factory(s)
 	if s["type"] == "farm_plot":
 		update_crop(s)
 
@@ -860,6 +892,57 @@ func _make(s: Dictionary) -> Node3D:
 				_block(root, Vector3(1.84, 0.08, 1.84), Vector3(0, y, 0), METAL_DARK, false)
 			_block(root, Vector3(0.9, 1.0, 0.06), Vector3(0, 0.7, 0.92), METAL_DARK, false)
 			_block(root, Vector3(0.12, 0.12, 0.06), Vector3(0.3, 0.75, 0.96), COIN, false)
+		"miner":
+			_block(root, Vector3(1.9, 0.3, 1.9), Vector3(0, 0.15, 0), METAL_DARK, false)
+			for c in [Vector2(-0.8, -0.8), Vector2(0.8, -0.8), Vector2(-0.8, 0.8), Vector2(0.8, 0.8)]:
+				_block(root, Vector3(0.18, 2.4, 0.18), Vector3(c.x, 1.3, c.y), METAL_DARK, false)
+			_block(root, Vector3(1.9, 0.2, 1.9), Vector3(0, 2.4, 0), METAL, false)
+			_block(root, Vector3(1.1, 0.6, 1.1), Vector3(0, 2.8, 0), PAINT_RED, false)   # motor
+			_block(root, Vector3(0.35, 2.0, 0.35), Vector3(0, 1.4, 0), METAL, false)    # drill shaft
+			var bit := MeshInstance3D.new()
+			bit.mesh = _cone(0.35, 0.7)
+			bit.material_override = Player._flat(METAL_DARK)
+			bit.rotation.x = PI
+			bit.position.y = 0.45
+			root.add_child(bit)
+			_block(root, Vector3(0.7, 0.4, 0.6), Vector3(0, 0.55, -0.85), METAL, false)   # chute out the front
+			_block(root, Vector3(0.3, 0.06, 0.5), Vector3(0, 3.12, -0.2), LINE_WHITE, false)
+			_collider(root, Vector3(1.9, 3.0, 1.9), Vector3(0, 1.5, 0))
+			_factory_glow(root, Vector3(0, 2.8, -0.6))
+			_fx(root, "dust", Vector3(0, 0.3, 0), true)
+		"smelter":
+			_block(root, Vector3(1.8, 1.6, 1.8), Vector3(0, 0.8, 0), BRICK, true)
+			_block(root, Vector3(1.9, 0.25, 1.9), Vector3(0, 1.7, 0), STONE_DARK, false)
+			_block(root, Vector3(0.5, 1.0, 0.5), Vector3(0.4, 2.3, 0.4), BRICK.darkened(0.2), false)   # chimney
+			_block(root, Vector3(0.8, 0.5, 0.1), Vector3(0, 0.6, -0.92), Color(0.1, 0.07, 0.06), false)   # mouth, front
+			_block(root, Vector3(0.6, 0.3, 0.1), Vector3(0, 1.1, 0.92), METAL_DARK, false)   # hopper, back
+			_block(root, Vector3(0.3, 0.06, 0.5), Vector3(-0.4, 1.86, -0.2), LINE_WHITE, false)
+			_factory_glow(root, Vector3(0, 0.55, -0.95))
+			_fx(root, "smoke", Vector3(0.4, 3.0, 0.4), true)
+			_fx(root, "embers", Vector3(0, 0.6, -1.0), true)
+		"constructor":
+			_block(root, Vector3(1.8, 1.0, 1.8), Vector3(0, 0.5, 0), METAL, true)
+			_block(root, Vector3(1.6, 0.2, 1.6), Vector3(0, 1.1, 0), METAL_DARK, false)
+			for x in [-0.7, 0.7]:   # press frame
+				_block(root, Vector3(0.2, 0.9, 0.2), Vector3(x, 1.6, 0), Color(0.95, 0.75, 0.2), false)
+			_block(root, Vector3(1.6, 0.25, 0.4), Vector3(0, 2.0, 0), Color(0.95, 0.75, 0.2), false)
+			_block(root, Vector3(0.6, 0.35, 0.6), Vector3(0, 1.4, 0), METAL_DARK, false)   # press head
+			_block(root, Vector3(0.8, 0.3, 0.1), Vector3(0, 0.45, -0.92), METAL_DARK, false)   # out slot
+			_block(root, Vector3(0.3, 0.06, 0.5), Vector3(0, 2.15, -0.3), LINE_WHITE, false)
+			_factory_glow(root, Vector3(0, 0.5, -0.95))
+			_fx(root, "sparks", Vector3(0, 1.25, 0), true, 0.7)
+		"assembler":
+			_block(root, Vector3(1.8, 0.5, 1.8), Vector3(0, 0.25, 0), METAL_DARK, true)
+			_block(root, Vector3(1.7, 1.3, 1.7), Vector3(0, 1.15, 0), Color(0.3, 0.45, 0.6), true)
+			_block(root, Vector3(1.8, 0.2, 1.8), Vector3(0, 1.9, 0), METAL_DARK, false)
+			for x in [-0.5, 0.5]:   # robot arms on top
+				_block(root, Vector3(0.18, 0.6, 0.18), Vector3(x, 2.3, 0.2), Color(0.95, 0.75, 0.2), false)
+				_block(root, Vector3(0.18, 0.18, 0.6), Vector3(x, 2.6, -0.05), Color(0.95, 0.75, 0.2), false)
+			_block(root, Vector3(1.0, 0.5, 0.06), Vector3(0, 1.2, -0.88), _glass().albedo_color, false)   # window
+			_block(root, Vector3(0.8, 0.3, 0.1), Vector3(0, 0.45, -0.92), METAL, false)   # out slot
+			_block(root, Vector3(0.3, 0.06, 0.5), Vector3(0, 2.05, -0.5), LINE_WHITE, false)
+			_factory_glow(root, Vector3(0, 1.2, -0.95))
+			_fx(root, "sparks", Vector3(0, 2.4, -0.2), true, 0.6)
 		"home":
 			_home(root, str(s.get("style", "tent")))
 		"dirt_path":
