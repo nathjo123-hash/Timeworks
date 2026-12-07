@@ -3,7 +3,7 @@ extends RefCounted
 ## Machine recipes: the kiln, bellows furnace and anvil each turn inputs into outputs over time.
 ## Pure rules: nothing is taken unless every input is there and the skill is high enough.
 
-const MACHINES := ["kiln", "furnace", "blast_furnace", "anvil", "windmill"]
+const MACHINES := ["kiln", "furnace", "blast_furnace", "anvil", "windmill", "foundry", "factory"]
 
 const RECIPES := {
 	"charcoal": {"machine": "kiln", "in": {"log": 3}, "out": {"charcoal": 2}, "time": 40.0, "skill": "crafting", "level": 1, "xp": 15},
@@ -26,6 +26,10 @@ const RECIPES := {
 	"steel_greaves": {"machine": "anvil", "in": {"steel_bar": 6}, "out": {"steel_greaves": 1}, "time": 18.0, "skill": "smithing", "level": 29, "xp": 330},
 	"steel_cuirass": {"machine": "anvil", "in": {"steel_bar": 8}, "out": {"steel_cuirass": 1}, "time": 20.0, "skill": "smithing", "level": 31, "xp": 400},
 	"clockwork_gear": {"machine": "anvil", "in": {"steel_bar": 1, "bronze_bar": 1}, "out": {"clockwork_gear": 2}, "time": 20.0, "skill": "smithing", "level": 34, "xp": 420},
+	"coal_steel": {"machine": "foundry", "in": {"iron_bar": 2, "coal": 2}, "out": {"steel_bar": 2}, "time": 40.0, "skill": "smithing", "level": 36, "xp": 360},
+	"steel_plate": {"machine": "foundry", "in": {"steel_bar": 2, "coal": 1}, "out": {"steel_plate": 3}, "time": 30.0, "skill": "smithing", "level": 38, "xp": 440},
+	"gear_press": {"machine": "factory", "in": {"steel_bar": 1, "bronze_bar": 1}, "out": {"clockwork_gear": 4}, "time": 20.0, "skill": "crafting", "level": 15, "xp": 300},
+	"piston": {"machine": "factory", "in": {"steel_plate": 2, "clockwork_gear": 2}, "out": {"piston": 1}, "time": 40.0, "skill": "crafting", "level": 18, "xp": 500},
 	"flour": {"machine": "windmill", "in": {"wheat": 4}, "out": {"flour": 3}, "time": 20.0, "skill": "crafting", "level": 6, "xp": 30},
 	"bread": {"machine": "windmill", "in": {"flour": 3}, "out": {"bread": 3}, "time": 30.0, "skill": "crafting", "level": 8, "xp": 50},
 	"bronze_axe": {"machine": "anvil", "in": {"bronze_bar": 2, "stick": 1, "fiber": 1}, "out": {"bronze_axe": 1}, "time": 10.0, "skill": "smithing", "level": 6, "xp": 35},

@@ -41,6 +41,11 @@ const PARTS := {
 		{"name": "Rune escapement", "needs": {"clockwork_gear": 10, "rune_shard": 15, "ember_shard": 8}, "text": "A rune-set escapement that ticks once per heartbeat of time."},
 		{"name": "Winding and feast", "needs": {"steel_bar": 15, "bread": 20, "cooked_meat": 20}, "text": "The regulator is wound, and the whole city feasts."},
 	]},
+	"pressure_drive": {"name": "Pressure Drive", "steps": [
+		{"name": "Boiler shell", "needs": {"steel_plate": 20, "brick": 20}, "text": "Riveted steel plate, set in brick, to hold the pressure."},
+		{"name": "Pistons", "needs": {"piston": 6, "steel_bar": 10, "coal": 20}, "text": "Pistons fitted, and coal piled high to raise steam."},
+		{"name": "Firing and feast", "needs": {"coal": 30, "bread": 20, "cooked_meat": 20}, "text": "The boiler is fired for the first time, and the whole city feasts."},
+	]},
 }
 
 
