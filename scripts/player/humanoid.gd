@@ -53,26 +53,45 @@ func _init(style: Dictionary = PLAYER_STYLE) -> void:
 	_build(style)
 
 
-## A tribe member's look, picked from their name so it never changes.
-static func villager_style(key: String, tunic: Color) -> Dictionary:
+## What villagers wear in each age (index 0 = Stone Age).
+const OUTFITS := ["furs", "tunic", "tunic", "medieval", "medieval", "workwear", "workwear", "modern", "modern"]
+
+
+static func outfit_for(age: int) -> String:
+	return OUTFITS[clampi(age, 1, OUTFITS.size()) - 1]
+
+
+## A tribe member's look: face and hair picked from their name so they never change, clothes from the age.
+static func villager_style(key: String, tunic: Color, age := 2) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(key)
 	var skins := [Color(0.9, 0.72, 0.57), Color(0.8, 0.58, 0.42), Color(0.66, 0.46, 0.32), Color(0.5, 0.34, 0.23), Color(0.38, 0.25, 0.17)]
 	var hairs := [Color(0.1, 0.07, 0.05), Color(0.28, 0.17, 0.08), Color(0.5, 0.32, 0.14), Color(0.72, 0.56, 0.32), Color(0.55, 0.55, 0.55)]
 	var skin: Color = skins[rng.randi_range(0, skins.size() - 1)]
 	var styles := ["short", "short", "long", "long", "bald"]
-	return {
+	var st := {
 		"skin": skin,
 		"hair": hairs[rng.randi_range(0, hairs.size() - 1)],
 		"hair_style": styles[rng.randi_range(0, styles.size() - 1)],
 		"beard": rng.randf() < 0.35,
-		"top": tunic,
-		"skirt": tunic.darkened(0.15),
-		"legs": skin,
-		"boots": Color(0.45, 0.33, 0.2),
 		"hands": skin,
-		"belt": Color(0.36, 0.25, 0.14),
 	}
+	var pick := rng.randf()   # drawn last, so faces stay the same as before outfits existed
+	match outfit_for(age):
+		"furs":
+			var hide: Color = [Color(0.55, 0.4, 0.25), Color(0.45, 0.32, 0.2), Color(0.62, 0.5, 0.34)][int(pick * 3.0) % 3]
+			st.merge({"top": hide, "skirt": hide.darkened(0.2), "legs": skin, "boots": skin.darkened(0.15), "belt": Color(0.5, 0.42, 0.25)})
+		"tunic":
+			st.merge({"top": tunic, "skirt": tunic.darkened(0.15), "legs": skin, "boots": Color(0.45, 0.33, 0.2), "belt": Color(0.36, 0.25, 0.14)})
+		"medieval":
+			var hose: Color = [Color(0.3, 0.22, 0.15), Color(0.2, 0.25, 0.18), Color(0.35, 0.18, 0.15)][int(pick * 3.0) % 3]
+			st.merge({"top": tunic, "sleeve": tunic.darkened(0.12), "legs": hose, "boots": Color(0.3, 0.2, 0.12), "belt": Color(0.3, 0.2, 0.1)})
+		"workwear":
+			st.merge({"top": tunic.darkened(0.45), "sleeve": Color(0.88, 0.86, 0.8), "legs": Color(0.25, 0.24, 0.23), "boots": Color(0.1, 0.09, 0.08),
+				"belt": Color(0.15, 0.12, 0.1), "hat": "cap", "hat_colour": Color(0.22, 0.2, 0.18)})
+		_:
+			st.merge({"top": tunic.lightened(0.15), "legs": Color(0.22, 0.32, 0.55), "boots": Color(0.92, 0.92, 0.9), "belt": Color(0.18, 0.26, 0.45)})
+	return st
 
 
 ## Moves the limbs. speed is how fast the body is going across the ground, in m/s.
@@ -273,6 +292,10 @@ func _build(st: Dictionary) -> void:
 		"buzz":
 			_box(_head, Vector3(0.28, 0.03, 0.28), Vector3(0, 0.295, 0.0), hair)
 			_box(_head, Vector3(0.28, 0.12, 0.03), Vector3(0, 0.22, 0.137), hair)
+	if st.get("hat", "") == "cap":
+		var cap: Color = st.get("hat_colour", Color(0.2, 0.2, 0.2))
+		_box(_head, Vector3(0.31, 0.07, 0.31), Vector3(0, 0.32, 0.0), cap)
+		_box(_head, Vector3(0.29, 0.03, 0.12), Vector3(0, 0.3, -0.19), cap.darkened(0.15))
 	if st.get("beard", false):
 		match st.get("beard_style", "beard"):
 			"stubble":

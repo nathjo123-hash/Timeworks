@@ -24,6 +24,8 @@ var water_level := 0.0
 var blocking := false
 ## While true (gathering or cooking) the body does a working animation.
 var working := false
+## Walking speed multiplier from the path or road underfoot (set by main).
+var ground_speed := 1.0
 ## How the time traveller looks (see Look).
 var look: Dictionary = Look.DEFAULT.duplicate()
 
@@ -137,7 +139,7 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= _gravity * delta
 	_dodge_cooldown = maxf(0.0, _dodge_cooldown - delta)
 	var dir := move_direction(move_input, camera_yaw)
-	var speed := SPEED * (SWIM_SPEED if swimming else 1.0) * (BLOCK_SPEED if blocking else 1.0)
+	var speed := SPEED * ground_speed * (SWIM_SPEED if swimming else 1.0) * (BLOCK_SPEED if blocking else 1.0)
 	velocity.x = dir.x * speed
 	velocity.z = dir.z * speed
 	if _dodge_time > 0.0:

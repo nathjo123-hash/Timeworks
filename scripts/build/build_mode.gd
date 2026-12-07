@@ -129,6 +129,11 @@ func ground_for(id: String, pos: Vector3) -> float:
 		for c in [Vector2(-2, -2), Vector2(2, -2), Vector2(-2, 2), Vector2(2, 2), Vector2.ZERO]:
 			h = maxf(h, chunks.ground_height(pos.x + c.x, pos.z + c.y))
 		return h + 0.15
+	if BuildPieces.is_path(id):
+		var top := -INF
+		for c in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1), Vector2.ZERO]:
+			top = maxf(top, chunks.ground_height(pos.x + c.x, pos.z + c.y))
+		return top + 0.04
 	var floor_top := NAN
 	for s in state.structures:
 		if BuildPieces.is_floor(s["type"]) and BuildGrid.on_foundation(pos, state.structure_position(s), 0.3 if id != "roof" else 0.1):
@@ -155,7 +160,7 @@ func confirm() -> bool:
 	for item in cost:
 		inventory.remove(item, cost[item])
 	var s := state.add_structure(piece, _plan["pos"], _plan["rot"])
-	if BuildPieces.is_floor(piece) or piece in ["fire_circle", "library", "kiln", "furnace", "blast_furnace", "anvil", "waterwheel", "hand_cart", "windmill", "castle_tower", "market", "track", "ore_cart", "grand_exchange", "steam_engine", "foundry", "factory", "generator", "apartment_block"]:
+	if BuildPieces.is_floor(piece) or BuildPieces.is_path(piece) or piece in ["fire_circle", "library", "kiln", "furnace", "blast_furnace", "anvil", "waterwheel", "hand_cart", "windmill", "castle_tower", "market", "track", "ore_cart", "grand_exchange", "steam_engine", "foundry", "factory", "generator", "apartment_block"]:
 		_clear_props(BuildGrid.footprint(piece, _plan["pos"], _plan["rot"]))
 	if BuildPieces.is_storage(piece):
 		s["items"] = []

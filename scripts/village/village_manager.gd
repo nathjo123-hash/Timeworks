@@ -19,6 +19,14 @@ var structures: Structures
 
 var _nodes := {}         # name -> Villager
 var _check := 0.0
+## The current age: decides the style of new homes and what villagers wear.
+var age := 1
+## Clears trees and rocks for good from a ground rectangle (set by main; optional in tests).
+var clear_ground: Callable
+## How many people the homes hold, kept up to date by update_homes.
+var _home_capacity := -1
+## Homes built or upgraded per check, so the town grows a little at a time.
+const HOMES_PER_CHECK := 2
 
 
 func load_data(d: Dictionary) -> void:
@@ -45,6 +53,7 @@ func _process(delta: float) -> void:
 	_check = 0.0
 	var morning := day_night.time > 0.26 and day_night.time < 0.45
 	var day := int(state.clock / DayNight.DAY_LENGTH)
+	update_homes(HOMES_PER_CHECK)
 	if morning:
 		var before := Village.tier_name(village.villagers.size())
 		var n := village.arrivals_today(state, day)
@@ -68,6 +77,8 @@ func _feed(v: Dictionary, delta: float) -> void:
 	var bed := bed_for(v)
 	if not bed.is_empty():
 		target += 20.0 if _under_roof(state.structure_position(bed)) else 8.0
+	elif _has_home(v):
+		target += 20.0
 	target += minf(10.0, Village.structures_of(state, "fence").size() * 0.5)
 	v["happiness"] = move_toward(float(v["happiness"]), clampf(target, 0.0, 100.0), delta * 0.2)
 
@@ -95,6 +106,90 @@ func _tier_up(tier: String) -> void:
 	message.emit("Your tribe has grown into a %s!" % tier)
 	update_totem()
 	tier_changed.emit(tier)
+
+
+## A villager without a bed of their own still lives well if the homes have room for them.
+func _has_home(v: Dictionary) -> bool:
+	if _home_capacity < 0:
+		_home_capacity = Housing.total_capacity(Housing.homes(state))
+	return village.villagers.find(v) < _home_capacity
+
+
+## Builds homes the village is short of, then rebuilds old ones in this age's style, at most `steps`
+## changes in all. Returns how many changes it made.
+func update_homes(steps: int) -> int:
+	var t := Village.totem(state)
+	if t.is_empty() or steps <= 0:
+		return 0
+	var center := state.structure_position(t)
+	var style := Housing.style_for(age)
+	var have := Housing.homes(state)
+	var changed := 0
+	var need := Housing.homes_needed(village.villagers.size(), age)
+	if have.size() < need:
+		var taken := {}
+		for h in have:
+			var p = h.get("plot", [])
+			if p is Array and p.size() == 2:
+				taken[Vector2i(int(p[0]), int(p[1]))] = true
+		for plot in Housing.plots():
+			if have.size() >= need or changed >= steps:
+				break
+			if taken.has(plot):
+				continue
+			var pos := Housing.plot_position(center, plot)
+			var y := _plot_height(pos)
+			if is_nan(y) or Housing.blocked(pos, state.structures):
+				continue
+			pos.y = y
+			var s := state.add_structure("home", pos, Housing.facing(center, pos))
+			s["style"] = style
+			s["plot"] = [plot.x, plot.y]
+			taken[plot] = true
+			have.append(s)
+			if clear_ground.is_valid():
+				clear_ground.call(Housing.plot_rect(pos))
+			if structures:
+				structures.add(s)
+			changed += 1
+	# Then the oldest homes, nearest the totem first, are rebuilt in the new style.
+	for h in have:
+		if changed >= steps:
+			break
+		if Housing.older(str(h.get("style", "tent")), style):
+			h["style"] = style
+			if structures:
+				structures.refresh(h)
+			changed += 1
+	if changed > 0:
+		_home_capacity = Housing.total_capacity(have)
+	return changed
+
+
+## Builds and upgrades every home that is due, at once (for tests and loading screens).
+func settle_homes() -> void:
+	while update_homes(100) > 0:
+		pass
+
+
+## The height to build a home at: the highest corner, or NAN on water or a steep slope.
+func _plot_height(pos: Vector3) -> float:
+	var lo := INF
+	var hi := -INF
+	var half := Housing.PLOT * 0.4
+	for c in [Vector2(-half, -half), Vector2(half, -half), Vector2(-half, half), Vector2(half, half), Vector2.ZERO]:
+		var h := chunks.ground_height(pos.x + c.x, pos.z + c.y)
+		lo = minf(lo, h)
+		hi = maxf(hi, h)
+	if lo < WorldGen.SEA_LEVEL + 0.3 or hi - lo > Housing.MAX_SLOPE:
+		return NAN
+	return hi
+
+
+## Dresses everyone for the current age.
+func restyle_villagers() -> void:
+	for name in _nodes:
+		_nodes[name].restyle()
 
 
 ## Shows the village tier on the totem.

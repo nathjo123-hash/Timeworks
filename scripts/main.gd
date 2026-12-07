@@ -69,6 +69,7 @@ func _ready() -> void:
 	add_child(chunks)
 	structures = Structures.new()
 	structures.state = state
+	structures.age = age
 	add_child(structures)
 	structures.rebuild()
 	player = Player.new()
@@ -103,6 +104,8 @@ func _ready() -> void:
 	tribe.chunks = chunks
 	tribe.day_night = day_night
 	tribe.structures = structures
+	tribe.age = age
+	tribe.clear_ground = _clear_ground
 	add_child(tribe)
 	tribe.load_data(data.get("village", {}))
 	_place_wreck()
@@ -260,6 +263,7 @@ func _process(delta: float) -> void:
 
 func _refresh_target() -> void:
 	player.hold(_held_item())
+	player.ground_speed = BuildPieces.path_speed_at(state.structures, player.global_position)
 	if build.active:
 		hud.set_action("Remove" if build.removing else "Place", true)
 		return
@@ -748,10 +752,21 @@ func _age_up() -> void:
 	audio.play("age_up", 1.0, 0.0)
 	hud.close_panel()
 	structures.refresh(tm)
+	_apply_age_looks()
 	hud.age_overlay.play(Ages.age_name(age), "Your tribe has learned more than any people before them. The machine hums with new power.")
 	_check_guide()
 	hud.guide.say(guide.hint())
 	save_game()
+
+
+## The town grows up with you: a new town centre and new clothes now; homes are rebuilt over the next while.
+func _apply_age_looks() -> void:
+	structures.age = age
+	tribe.age = age
+	var totem := Village.totem(state)
+	if not totem.is_empty():
+		structures.refresh(totem)
+	tribe.restyle_villagers()
 
 
 ## The crashed time machine sits near the start. Older saves get it on first load, on clear ground.

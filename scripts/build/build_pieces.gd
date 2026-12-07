@@ -44,6 +44,8 @@ const PIECES := {
 	"glass_wall": {"name": "Glass wall", "snap": "edge4", "layer": "wall", "size": Vector3(4, 3, 0.2), "cost": {"glass": 4, "steel_bar": 1}},
 	"apartment_block": {"name": "Apartment block", "snap": "cell4", "layer": "object", "size": Vector3(3.8, 9.0, 3.8), "cost": {"cement": 30, "glass": 12, "steel_bar": 10}},
 	"radio_mast": {"name": "Radio mast", "snap": "cell2", "layer": "object", "size": Vector3(1.0, 12.0, 1.0), "cost": {"steel_bar": 12, "circuit_board": 2}},
+	"dirt_path": {"name": "Dirt path", "snap": "cell2", "layer": "path", "size": Vector3(2, 0.1, 2), "cost": {"stone": 1}},
+	"cobble_path": {"name": "Cobbled path", "snap": "cell2", "layer": "path", "size": Vector3(2, 0.1, 2), "cost": {"stone": 3}},
 	"hand_cart": {"name": "Hand cart", "snap": "cell2", "layer": "object", "size": Vector3(1.6, 0.9, 1.0), "cost": {"log": 8, "fiber": 6}},
 }
 
@@ -57,6 +59,9 @@ const RESEARCH_BUILDINGS := ["fire_circle", "library"]
 
 ## Floors: roofs sit on them, pieces stand on them, they clear props underneath.
 const FLOORS := ["foundation", "stone_floor", "concrete_floor", "road"]
+## Paths: flat tiles laid on the ground. Walking on a path or road is faster, by this much.
+const PATHS := ["dirt_path", "cobble_path"]
+const PATH_SPEED := {"dirt_path": 1.15, "cobble_path": 1.25, "road": 1.35}
 ## Storage: chests and baskets hold items and count as village storage.
 const STORAGE := ["chest", "reed_basket"]
 
@@ -67,9 +72,10 @@ const OTHER_FOOTPRINTS := {
 	"time_machine": {"layer": "object", "size": Vector3(4.5, 3, 4.5)},
 	"grave": {"layer": "object", "size": Vector3(1.0, 0.5, 1.8)},
 	"trader": {"layer": "object", "size": Vector3(2.4, 2.4, 1.6)},
+	"home": {"layer": "object", "size": Vector3(4.4, 4.0, 4.4)},
 }
 
-const ORDER := ["foundation", "stone_floor", "wall", "stone_wall", "doorway", "roof", "fence", "chest", "reed_basket", "bed", "totem", "fire_circle", "library", "kiln", "furnace", "blast_furnace", "anvil", "waterwheel", "hand_cart", "windmill", "castle_wall", "castle_gate", "castle_tower", "market", "track", "ore_cart", "grand_exchange", "steam_engine", "foundry", "factory", "generator", "power_pole", "street_lamp", "concrete_floor", "road", "concrete_wall", "glass_wall", "apartment_block", "radio_mast"]
+const ORDER := ["dirt_path", "cobble_path", "foundation", "stone_floor", "wall", "stone_wall", "doorway", "roof", "fence", "chest", "reed_basket", "bed", "totem", "fire_circle", "library", "kiln", "furnace", "blast_furnace", "anvil", "waterwheel", "hand_cart", "windmill", "castle_wall", "castle_gate", "castle_tower", "market", "track", "ore_cart", "grand_exchange", "steam_engine", "foundry", "factory", "generator", "power_pole", "street_lamp", "concrete_floor", "road", "concrete_wall", "glass_wall", "apartment_block", "radio_mast"]
 
 
 static func get_piece(id: String) -> Dictionary:
@@ -95,6 +101,23 @@ static func is_piece(id: String) -> bool:
 
 static func is_floor(id: String) -> bool:
 	return FLOORS.has(id)
+
+
+static func is_path(id: String) -> bool:
+	return PATHS.has(id)
+
+
+## How much faster you walk standing at p: the best path or road under you, else 1.
+static func path_speed_at(structures: Array, p: Vector3) -> float:
+	var best := 1.0
+	for s in structures:
+		var k: float = PATH_SPEED.get(s["type"], 0.0)
+		if k <= best:
+			continue
+		var sp := Vector3(s["pos"][0], s["pos"][1], s["pos"][2])
+		if absf(p.y - sp.y) < 1.5 and BuildGrid.footprint(s["type"], sp, float(s.get("rot", 0.0))).grow(0.1).has_point(Vector2(p.x, p.z)):
+			best = k
+	return best
 
 
 static func is_storage(id: String) -> bool:

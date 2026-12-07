@@ -28,6 +28,13 @@ const CONCRETE := Color(0.7, 0.7, 0.68)
 const TARMAC := Color(0.17, 0.17, 0.19)
 const LINE_WHITE := Color(0.93, 0.93, 0.9)
 const WINDOW_LIT := Color(1.0, 0.86, 0.55)
+const HIDE := Color(0.6, 0.47, 0.33)
+const MUD := Color(0.56, 0.42, 0.28)
+const SLATE := Color(0.3, 0.32, 0.36)
+const BEAM := Color(0.24, 0.16, 0.1)
+const DOOR := Color(0.2, 0.13, 0.08)
+const COBBLE := Color(0.5, 0.49, 0.47)
+const PATH_DIRT := Color(0.5, 0.38, 0.24)
 
 var state: WorldState
 var _nodes := {}        # structure dict (by instance id) -> Node3D
@@ -35,6 +42,7 @@ var _refresh := 0.0
 var _wheels: Array = []   # spinning waterwheel nodes
 var _wires: Node3D        # cables between linked power poles and generators
 var _blinkers: Array = []   # warning lights on radio masts
+var age := 1   # the town centre's look follows the age (set by main)
 
 ## Structures that carry power, and where their cables attach (height above the base).
 const WIRE_TOPS := {"generator": 2.6, "power_pole": 4.7}
@@ -715,6 +723,24 @@ func _add(s: Dictionary) -> void:
 			_block(root, Vector3(1.2, 0.25, 2.0), Vector3(0, 0.12, 0), CHEST, false)
 			_block(root, Vector3(1.1, 0.12, 1.5), Vector3(0, 0.3, 0.2), FUR, false)
 			_block(root, Vector3(0.8, 0.14, 0.35), Vector3(0, 0.32, -0.75), PAINT_WHITE, false)
+		"home":
+			_home(root, str(s.get("style", "tent")))
+		"dirt_path":
+			_block(root, Vector3(2, 0.6, 2), Vector3(0, -0.28, 0), PATH_DIRT, false)
+			for k in 3:   # a few pebbles
+				var pb := MeshInstance3D.new()
+				pb.mesh = _sphere(0.08)
+				pb.material_override = Player._flat(STONE)
+				pb.position = Vector3(-0.6 + k * 0.55, 0.03, 0.4 - k * 0.35)
+				root.add_child(pb)
+		"cobble_path":
+			_block(root, Vector3(2, 0.6, 2), Vector3(0, -0.28, 0), COBBLE.darkened(0.3), false)
+			for i in 4:
+				for j in 4:
+					var c := COBBLE.darkened(0.12 * float((i * 3 + j * 5) % 3))
+					_block(root, Vector3(0.44, 0.06, 0.44), Vector3(-0.75 + i * 0.5, 0.03, -0.75 + j * 0.5), c, false)
+		"totem" when age >= 3:
+			_town_centre(root)
 		"totem":
 			var pole := MeshInstance3D.new()
 			pole.mesh = _cylinder(0.3, 3.2)
@@ -753,6 +779,153 @@ func _add(s: Dictionary) -> void:
 		update_machine(s)
 	if s["type"] == "farm_plot":
 		update_crop(s)
+
+
+## A villager home, door on local +z, drawn in its age's style.
+func _home(root: Node3D, style: String) -> void:
+	_block(root, Vector3(4.2, 1.6, 4.2), Vector3(0, -0.72, 0), STONE_DARK if style != "tent" else DIRT, false)   # plinth, hides slopes
+	match style:
+		"tent":
+			var c := MeshInstance3D.new()
+			c.mesh = _cone(1.7, 2.6)
+			c.material_override = Player._flat(HIDE)
+			c.position.y = 1.3
+			root.add_child(c)
+			for k in 3:   # poles poking out of the top
+				_block(root, Vector3(0.07, 0.7, 0.07), Vector3(-0.1 + k * 0.1, 2.75, 0), STICK, false)
+			_block(root, Vector3(0.7, 1.1, 0.1), Vector3(0, 0.55, 1.2), DOOR, false)
+			_collider(root, Vector3(2.2, 2.0, 2.2), Vector3(0, 1.0, 0))
+		"hut":
+			var w := MeshInstance3D.new()
+			w.mesh = _cylinder(1.8, 1.8)
+			w.material_override = Player._flat(MUD)
+			w.position.y = 0.9
+			root.add_child(w)
+			var r := MeshInstance3D.new()
+			r.mesh = _cone(2.3, 1.9)
+			r.material_override = Player._flat(THATCH)
+			r.position.y = 2.75
+			root.add_child(r)
+			_block(root, Vector3(0.8, 1.4, 0.2), Vector3(0, 0.7, 1.75), DOOR, false)
+			_collider(root, Vector3(3.2, 1.8, 3.2), Vector3(0, 0.9, 0))
+		"cottage":
+			_block(root, Vector3(3.6, 2.4, 3.0), Vector3(0, 1.2, 0), PAINT_WHITE, true)
+			for x in [-1.75, 1.75]:   # corner and middle beams
+				_block(root, Vector3(0.14, 2.4, 3.04), Vector3(x, 1.2, 0), BEAM, false)
+			_block(root, Vector3(3.64, 0.14, 3.04), Vector3(0, 2.35, 0), BEAM, false)
+			for side in [-1, 1]:   # a steep roof, two slopes
+				var slope := MeshInstance3D.new()
+				slope.mesh = _box(Vector3(3.9, 0.16, 2.3))
+				slope.material_override = Player._flat(THATCH.darkened(0.15))
+				slope.position = Vector3(0, 3.2, side * 0.8)
+				slope.rotation.x = side * deg_to_rad(48.0)
+				root.add_child(slope)
+			_block(root, Vector3(3.5, 1.2, 0.1), Vector3(0, 2.95, 0), PAINT_WHITE, false)   # gable fill
+			_block(root, Vector3(0.9, 1.7, 0.1), Vector3(0, 0.85, 1.52), DOOR, false)
+			for x in [-1.1, 1.1]:
+				_block(root, Vector3(0.6, 0.6, 0.08), Vector3(x, 1.4, 1.52), WINDOW_LIT.darkened(0.3), false)
+		"terrace":
+			_block(root, Vector3(4.0, 4.4, 3.4), Vector3(0, 2.2, 0), BRICK, true)
+			_block(root, Vector3(4.2, 0.3, 3.6), Vector3(0, 4.55, 0), SLATE, false)
+			for side in [-1, 1]:
+				var slope := MeshInstance3D.new()
+				slope.mesh = _box(Vector3(4.2, 0.14, 2.0))
+				slope.material_override = Player._flat(SLATE)
+				slope.position = Vector3(0, 5.15, side * 0.8)
+				slope.rotation.x = side * deg_to_rad(35.0)
+				root.add_child(slope)
+			_block(root, Vector3(0.5, 1.4, 0.5), Vector3(1.4, 5.6, -0.6), BRICK.darkened(0.2), false)   # chimney
+			_block(root, Vector3(0.9, 1.9, 0.1), Vector3(-1.1, 0.95, 1.72), DOOR, false)
+			var lit := _glow(WINDOW_LIT, 1.0)
+			for p in [Vector3(0.9, 1.3, 1.72), Vector3(-1.1, 3.3, 1.72), Vector3(0.9, 3.3, 1.72)]:
+				var wi := MeshInstance3D.new()
+				wi.mesh = _box(Vector3(0.9, 1.0, 0.06))
+				wi.material_override = lit
+				wi.position = p
+				wi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				root.add_child(wi)
+		"flat":
+			_block(root, Vector3(4.0, 6.0, 3.6), Vector3(0, 3.0, 0), CONCRETE, true)
+			_block(root, Vector3(4.2, 0.3, 3.8), Vector3(0, 6.15, 0), CONCRETE.darkened(0.25), false)
+			_block(root, Vector3(1.0, 2.1, 0.1), Vector3(0, 1.05, 1.82), METAL_DARK, false)
+			var glass := _glass()
+			var lit := _glow(WINDOW_LIT, 1.1)
+			for floor_i in 2:
+				for k in 2:
+					if floor_i == 0 and k == 0:
+						continue
+					var wi := MeshInstance3D.new()
+					wi.mesh = _box(Vector3(1.4, 1.4, 0.06))
+					wi.material_override = lit if (floor_i + k) % 2 == 0 else glass
+					wi.position = Vector3(-1.0 + k * 2.0, 1.6 + floor_i * 2.9, 1.82)
+					wi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					root.add_child(wi)
+			_block(root, Vector3(2.4, 0.15, 0.7), Vector3(0, 3.1, 2.15), CONCRETE.darkened(0.1), false)   # balcony
+			_block(root, Vector3(2.4, 0.6, 0.06), Vector3(0, 3.45, 2.48), METAL, false)
+
+
+## The town centre that replaces the totem from the Iron Age on.
+func _town_centre(root: Node3D) -> void:
+	if age <= 4:
+		# A stone column with a brazier on top.
+		_block(root, Vector3(1.4, 0.4, 1.4), Vector3(0, 0.2, 0), STONE_DARK, false)
+		var col := MeshInstance3D.new()
+		col.mesh = _cylinder(0.35, 3.0)
+		col.material_override = Player._flat(STONE)
+		col.position.y = 1.9
+		root.add_child(col)
+		_block(root, Vector3(0.9, 0.3, 0.9), Vector3(0, 3.55, 0), BRONZE if age == 3 else STONE_DARK, false)
+		var bowl := Node3D.new()
+		bowl.position.y = 3.7
+		root.add_child(bowl)
+		_fire(bowl, 0.6)
+		_collider(root, Vector3(1.4, 3.7, 1.4), Vector3(0, 1.85, 0))
+		return
+	if age <= 7:
+		# A brick clock tower; the faces light up once there's electricity.
+		_block(root, Vector3(1.6, 6.0, 1.6), Vector3(0, 3.0, 0), BRICK, true)
+		_block(root, Vector3(1.8, 0.3, 1.8), Vector3(0, 6.15, 0), STONE, false)
+		var cap := MeshInstance3D.new()
+		cap.mesh = _cone(1.3, 1.6)
+		cap.material_override = Player._flat(SLATE)
+		cap.position.y = 7.1
+		cap.rotation.y = PI / 4.0
+		root.add_child(cap)
+		var face_mat := _glow(PAINT_WHITE, 1.3) if age >= 7 else Player._flat(PAINT_WHITE)
+		for side in 4:
+			var a := side * PI / 2.0
+			var face := MeshInstance3D.new()
+			face.mesh = _cylinder(0.5, 0.06)
+			face.material_override = face_mat
+			face.rotation = Vector3(PI / 2.0, a, 0)
+			face.position = Basis(Vector3.UP, a) * Vector3(0, 5.2, 0.82)
+			root.add_child(face)
+			var hand := MeshInstance3D.new()
+			hand.mesh = _box(Vector3(0.06, 0.4, 0.04))
+			hand.material_override = Player._flat(METAL_DARK)
+			hand.rotation.y = a
+			hand.position = Basis(Vector3.UP, a) * Vector3(0, 5.32, 0.86)
+			root.add_child(hand)
+		_block(root, Vector3(0.7, 1.6, 0.1), Vector3(0, 0.8, 0.82), DOOR, false)
+		return
+	# Space-age city hall: a glass spire on a concrete plinth.
+	_block(root, Vector3(1.8, 0.5, 1.8), Vector3(0, 0.25, 0), CONCRETE, false)
+	_block(root, Vector3(1.2, 7.0, 1.2), Vector3(0, 4.0, 0), METAL_DARK, true)
+	var spire := MeshInstance3D.new()
+	spire.mesh = _box(Vector3(1.3, 7.0, 1.3))
+	spire.material_override = _glass()
+	spire.position.y = 4.0
+	root.add_child(spire)
+	var tip := MeshInstance3D.new()
+	tip.mesh = _cone(0.8, 2.4)
+	tip.material_override = _glass()
+	tip.position.y = 8.7
+	root.add_child(tip)
+	var beacon := MeshInstance3D.new()
+	beacon.mesh = _sphere(0.25)
+	beacon.material_override = _glow(BEAM_BLUE, 2.0)
+	beacon.position.y = 10.0
+	root.add_child(beacon)
 
 
 ## A small fire with a flame, glow and light, scaled up for the fire circle.
