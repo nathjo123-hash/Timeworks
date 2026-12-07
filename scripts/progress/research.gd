@@ -89,6 +89,18 @@ const NODES := {
 	"dynamo_coil": {"name": "The Dynamo Coil", "age": 7, "tier": 4, "needs": ["generators", "power_lines", "street_lighting"], "building": "library",
 		"cost": {"magnet": 4, "rune_shard": 10}, "time": 660.0,
 		"parts": ["dynamo_coil"], "text": "How to build the heart of a time machine's power. Lets you build the Dynamo Coil."},
+	# ---- Modern Age.
+	"concrete": {"name": "Concrete", "age": 8, "tier": 1, "needs": ["street_lighting"], "building": "library", "cost": {"steel_plate": 6, "coal": 20}, "time": 540.0,
+		"pieces": ["concrete_floor", "concrete_wall"], "text": "Stone you can pour. The kiln can now burn cement; unlocks concrete floors and walls."},
+	"roads": {"name": "Roads", "age": 8, "tier": 2, "needs": ["concrete"], "building": "library", "cost": {"cement": 10, "coal": 20}, "time": 600.0,
+		"pieces": ["road"], "text": "Tarmac laid smooth and marked in white. The foundry makes asphalt; unlocks roads."},
+	"glassworks": {"name": "Glassworks", "age": 8, "tier": 2, "needs": ["concrete"], "building": "library", "cost": {"cement": 10, "steel_bar": 8}, "time": 600.0,
+		"pieces": ["glass_wall", "apartment_block"], "text": "Clear glass by the sheet. Unlocks glass walls and apartment blocks."},
+	"electronics": {"name": "Electronics", "age": 8, "tier": 3, "needs": ["roads", "glassworks"], "building": "library", "cost": {"copper_wire": 30, "glass": 10}, "time": 660.0,
+		"pieces": ["radio_mast"], "text": "Thinking in copper and silicon. The factory makes circuit boards; unlocks the radio mast."},
+	"navigation_computer": {"name": "The Navigation Computer", "age": 8, "tier": 4, "needs": ["roads", "glassworks", "electronics"], "building": "library",
+		"cost": {"circuit_board": 4, "rune_shard": 12}, "time": 720.0,
+		"parts": ["navigation_computer"], "text": "How to build the brain of a time machine. Lets you build the Navigation Computer."},
 }
 const ORDER := ["storytelling", "stone_tools", "weaving", "stone_building", "ember_lore", "ember_core",
 	"writing", "pottery", "prospecting", "wheel_and_cart", "smelting", "bronze_working", "bronze_casing",
@@ -96,7 +108,8 @@ const ORDER := ["storytelling", "stone_tools", "weaving", "stone_building", "emb
 	"masonry", "milling", "trade_guilds", "rune_lens",
 	"clockwork", "railways", "banking", "clockwork_regulator",
 	"coal_mining", "steam_power", "steelworks", "mass_production", "pressure_drive",
-	"electricity", "generators", "power_lines", "street_lighting", "dynamo_coil"]
+	"electricity", "generators", "power_lines", "street_lighting", "dynamo_coil",
+	"concrete", "roads", "glassworks", "electronics", "navigation_computer"]
 
 var done: Array = []
 var current := ""

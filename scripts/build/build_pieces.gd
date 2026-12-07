@@ -38,6 +38,12 @@ const PIECES := {
 	"generator": {"name": "Generator", "snap": "cell4", "layer": "object", "size": Vector3(2.6, 2.8, 2.2), "cost": {"steel_plate": 6, "copper_wire": 20, "magnet": 2}},
 	"power_pole": {"name": "Power pole", "snap": "cell2", "layer": "object", "size": Vector3(0.5, 5.0, 0.5), "cost": {"log": 4, "copper_wire": 4}},
 	"street_lamp": {"name": "Street lamp", "snap": "cell2", "layer": "object", "size": Vector3(0.5, 3.6, 0.5), "cost": {"steel_bar": 1, "copper_wire": 2}},
+	"concrete_floor": {"name": "Concrete floor", "snap": "cell4", "layer": "floor", "size": Vector3(4, 0.4, 4), "cost": {"cement": 4}},
+	"concrete_wall": {"name": "Concrete wall", "snap": "edge4", "layer": "wall", "size": Vector3(4, 3, 0.3), "cost": {"cement": 5}},
+	"road": {"name": "Road", "snap": "cell4", "layer": "floor", "size": Vector3(4, 0.4, 4), "cost": {"asphalt": 4}},
+	"glass_wall": {"name": "Glass wall", "snap": "edge4", "layer": "wall", "size": Vector3(4, 3, 0.2), "cost": {"glass": 4, "steel_bar": 1}},
+	"apartment_block": {"name": "Apartment block", "snap": "cell4", "layer": "object", "size": Vector3(3.8, 9.0, 3.8), "cost": {"cement": 30, "glass": 12, "steel_bar": 10}},
+	"radio_mast": {"name": "Radio mast", "snap": "cell2", "layer": "object", "size": Vector3(1.0, 12.0, 1.0), "cost": {"steel_bar": 12, "circuit_board": 2}},
 	"hand_cart": {"name": "Hand cart", "snap": "cell2", "layer": "object", "size": Vector3(1.6, 0.9, 1.0), "cost": {"log": 8, "fiber": 6}},
 }
 
@@ -50,7 +56,7 @@ const WATER_REACH := 7.0
 const RESEARCH_BUILDINGS := ["fire_circle", "library"]
 
 ## Floors: roofs sit on them, pieces stand on them, they clear props underneath.
-const FLOORS := ["foundation", "stone_floor"]
+const FLOORS := ["foundation", "stone_floor", "concrete_floor", "road"]
 ## Storage: chests and baskets hold items and count as village storage.
 const STORAGE := ["chest", "reed_basket"]
 
@@ -63,7 +69,7 @@ const OTHER_FOOTPRINTS := {
 	"trader": {"layer": "object", "size": Vector3(2.4, 2.4, 1.6)},
 }
 
-const ORDER := ["foundation", "stone_floor", "wall", "stone_wall", "doorway", "roof", "fence", "chest", "reed_basket", "bed", "totem", "fire_circle", "library", "kiln", "furnace", "blast_furnace", "anvil", "waterwheel", "hand_cart", "windmill", "castle_wall", "castle_gate", "castle_tower", "market", "track", "ore_cart", "grand_exchange", "steam_engine", "foundry", "factory", "generator", "power_pole", "street_lamp"]
+const ORDER := ["foundation", "stone_floor", "wall", "stone_wall", "doorway", "roof", "fence", "chest", "reed_basket", "bed", "totem", "fire_circle", "library", "kiln", "furnace", "blast_furnace", "anvil", "waterwheel", "hand_cart", "windmill", "castle_wall", "castle_gate", "castle_tower", "market", "track", "ore_cart", "grand_exchange", "steam_engine", "foundry", "factory", "generator", "power_pole", "street_lamp", "concrete_floor", "road", "concrete_wall", "glass_wall", "apartment_block", "radio_mast"]
 
 
 static func get_piece(id: String) -> Dictionary:
