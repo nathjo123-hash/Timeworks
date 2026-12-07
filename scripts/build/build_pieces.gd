@@ -48,6 +48,10 @@ const PIECES := {
 	"cobble_path": {"name": "Cobbled path", "snap": "cell2", "layer": "path", "size": Vector3(2, 0.1, 2), "cost": {"stone": 3}},
 	"town_zone": {"name": "Town zone", "snap": "cell4", "layer": "zone", "size": Vector3(4, 0.1, 4), "cost": {}},
 	"factory_zone": {"name": "Factory zone", "snap": "cell4", "layer": "zone", "size": Vector3(4, 0.1, 4), "cost": {}},
+	"belt": {"name": "Conveyor belt", "snap": "cell2", "layer": "object", "size": Vector3(2, 0.6, 2), "cost": {"steel_bar": 1, "fiber": 2}},
+	"splitter": {"name": "Splitter", "snap": "cell2", "layer": "object", "size": Vector3(2, 1.0, 2), "cost": {"steel_bar": 3, "clockwork_gear": 1}},
+	"merger": {"name": "Merger", "snap": "cell2", "layer": "object", "size": Vector3(2, 1.0, 2), "cost": {"steel_bar": 3, "clockwork_gear": 1}},
+	"storage_container": {"name": "Storage container", "snap": "cell2", "layer": "object", "size": Vector3(1.8, 1.6, 1.8), "cost": {"steel_bar": 4, "log": 6}},
 	"hand_cart": {"name": "Hand cart", "snap": "cell2", "layer": "object", "size": Vector3(1.6, 0.9, 1.0), "cost": {"log": 8, "fiber": 6}},
 }
 
@@ -70,7 +74,7 @@ const ZONES := {"town_zone": "town", "factory_zone": "factory"}
 ## Pieces that clear trees and rocks from under themselves for good.
 const CLEARS_PROPS := ["fire_circle", "library", "kiln", "furnace", "blast_furnace", "anvil", "waterwheel", "hand_cart", "windmill", "castle_tower", "market", "track", "ore_cart", "grand_exchange", "steam_engine", "foundry", "factory", "generator", "apartment_block"]
 ## Storage: chests and baskets hold items and count as village storage.
-const STORAGE := ["chest", "reed_basket"]
+const STORAGE := ["chest", "reed_basket", "storage_container"]
 
 ## Pieces placed from the hotbar before build mode existed; they use these footprints.
 const OTHER_FOOTPRINTS := {
@@ -82,7 +86,7 @@ const OTHER_FOOTPRINTS := {
 	"home": {"layer": "object", "size": Vector3(4.4, 4.0, 4.4)},
 }
 
-const ORDER := ["dirt_path", "cobble_path", "town_zone", "factory_zone", "foundation", "stone_floor", "wall", "stone_wall", "doorway", "roof", "fence", "chest", "reed_basket", "bed", "totem", "fire_circle", "library", "kiln", "furnace", "blast_furnace", "anvil", "waterwheel", "hand_cart", "windmill", "castle_wall", "castle_gate", "castle_tower", "market", "track", "ore_cart", "grand_exchange", "steam_engine", "foundry", "factory", "generator", "power_pole", "street_lamp", "concrete_floor", "road", "concrete_wall", "glass_wall", "apartment_block", "radio_mast"]
+const ORDER := ["dirt_path", "cobble_path", "town_zone", "factory_zone", "foundation", "stone_floor", "wall", "stone_wall", "doorway", "roof", "fence", "chest", "reed_basket", "bed", "totem", "fire_circle", "library", "kiln", "furnace", "blast_furnace", "anvil", "waterwheel", "hand_cart", "windmill", "castle_wall", "castle_gate", "castle_tower", "market", "track", "ore_cart", "grand_exchange", "steam_engine", "foundry", "factory", "belt", "splitter", "merger", "storage_container", "generator", "power_pole", "street_lamp", "concrete_floor", "road", "concrete_wall", "glass_wall", "apartment_block", "radio_mast"]
 
 
 static func get_piece(id: String) -> Dictionary:

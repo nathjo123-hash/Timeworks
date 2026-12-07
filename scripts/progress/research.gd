@@ -72,6 +72,8 @@ const NODES := {
 		"pieces": ["steam_engine"], "text": "Boiling water drives a piston. Unlocks the steam engine: it speeds up machines nearby, no water needed."},
 	"steelworks": {"name": "Steelworks", "age": 6, "tier": 2, "needs": ["coal_mining"], "building": "library", "cost": {"brick": 20, "steel_bar": 4}, "time": 480.0,
 		"pieces": ["foundry"], "text": "Coal-fired casting on a grand scale. Unlocks the foundry: more steel from iron, and steel plate."},
+	"conveyors": {"name": "Conveyors", "age": 6, "tier": 2, "needs": ["coal_mining"], "building": "library", "cost": {"steel_bar": 6, "clockwork_gear": 4}, "time": 420.0,
+		"pieces": ["belt", "splitter", "merger", "storage_container"], "text": "Things that carry themselves. Unlocks conveyor belts, splitters, mergers and storage containers that fill and empty onto belts."},
 	"mass_production": {"name": "Mass production", "age": 6, "tier": 3, "needs": ["steam_power", "steelworks"], "building": "library", "cost": {"steel_bar": 10, "clockwork_gear": 6}, "time": 540.0,
 		"pieces": ["factory"], "text": "Parts made by the hundred. Unlocks the factory: gear presses and pistons."},
 	"pressure_drive": {"name": "The Pressure Drive", "age": 6, "tier": 4, "needs": ["steam_power", "steelworks", "mass_production"], "building": "library",
@@ -107,7 +109,7 @@ const ORDER := ["storytelling", "stone_tools", "weaving", "stone_building", "emb
 	"iron_prospecting", "blast_furnace", "waterwheel", "arcana_lore", "iron_frame",
 	"masonry", "milling", "trade_guilds", "rune_lens",
 	"clockwork", "railways", "banking", "clockwork_regulator",
-	"coal_mining", "steam_power", "steelworks", "mass_production", "pressure_drive",
+	"coal_mining", "steam_power", "steelworks", "conveyors", "mass_production", "pressure_drive",
 	"electricity", "generators", "power_lines", "street_lighting", "dynamo_coil",
 	"concrete", "roads", "glassworks", "electronics", "navigation_computer"]
 
