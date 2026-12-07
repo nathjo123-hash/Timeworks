@@ -8,6 +8,8 @@ signal xp_gained(skill: String, amount: int)
 signal changed
 ## A chest, bed or totem was used.
 signal used(structure: Dictionary)
+## A planned (ghost) building was tapped.
+signal ghost_used(ghost: Dictionary)
 
 const USABLE := {"campfire": true, "farm_plot": true, "chest": true, "bed": true, "totem": true,
 	"reed_basket": true, "fire_circle": true, "time_machine": true, "grave": true,
@@ -63,6 +65,12 @@ func find_target(pos: Vector3) -> Dictionary:
 		if d < REACH.get(s["type"], STRUCTURE_REACH) and d < best_d:
 			best_d = d
 			best = {"kind": "structure", "type": s["type"], "pos": sp, "structure": s}
+	for g in state.ghosts:
+		var gp := state.structure_position(g)
+		var d := _flat_dist(pos, gp)
+		if d < Ghosts.reach(g) and d < best_d:
+			best_d = d
+			best = {"kind": "ghost", "type": g["type"], "pos": gp, "ghost": g}
 	if not best.is_empty():
 		best["label"] = label_for(best)
 	return best
@@ -71,6 +79,8 @@ func find_target(pos: Vector3) -> Dictionary:
 func label_for(t: Dictionary) -> String:
 	if t["kind"] == "prop":
 		return t["rule"]["action"]
+	if t["kind"] == "ghost":
+		return "Build"
 	var s: Dictionary = t["structure"]
 	match s["type"]:
 		"campfire":
@@ -102,6 +112,9 @@ func start(t: Dictionary) -> void:
 	if t.is_empty():
 		return
 	player.face_point(t["pos"])
+	if t["kind"] == "ghost":
+		ghost_used.emit(t["ghost"])
+		return
 	if t["kind"] == "structure":
 		if t["type"] in OPENS:
 			used.emit(t["structure"])
