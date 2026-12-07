@@ -82,11 +82,11 @@ func _fill(grid: GridContainer, from: Inventory, to: Inventory) -> void:
 		if s == null:
 			b.disabled = true
 		else:
-			b.text = "%s\n%d" % [ItemDB.item_name(s["id"]), s["count"]]
 			var sb := StyleBoxFlat.new()
-			sb.bg_color = ItemDB.colour(s["id"]).darkened(0.45)
+			sb.bg_color = ItemIcons.SLOT_BG
 			sb.set_corner_radius_all(8)
 			b.add_theme_stylebox_override("normal", sb)
+			ItemIcons.fill_slot(b, s["id"], s["count"], 15)
 			b.pressed.connect(_move.bind(from, to, i))
 		grid.add_child(b)
 
