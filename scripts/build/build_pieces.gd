@@ -35,6 +35,9 @@ const PIECES := {
 	"steam_engine": {"name": "Steam engine", "snap": "cell4", "layer": "object", "size": Vector3(2.4, 3.6, 2.4), "cost": {"steel_bar": 8, "brick": 15, "clockwork_gear": 4}},
 	"foundry": {"name": "Foundry", "snap": "cell4", "layer": "object", "size": Vector3(3.0, 3.6, 2.6), "cost": {"brick": 30, "stone": 20, "steel_bar": 6}},
 	"factory": {"name": "Factory", "snap": "cell4", "layer": "object", "size": Vector3(4.4, 4.0, 3.4), "cost": {"brick": 30, "steel_bar": 10, "clockwork_gear": 6}},
+	"generator": {"name": "Generator", "snap": "cell4", "layer": "object", "size": Vector3(2.6, 2.8, 2.2), "cost": {"steel_plate": 6, "copper_wire": 20, "magnet": 2}},
+	"power_pole": {"name": "Power pole", "snap": "cell2", "layer": "object", "size": Vector3(0.5, 5.0, 0.5), "cost": {"log": 4, "copper_wire": 4}},
+	"street_lamp": {"name": "Street lamp", "snap": "cell2", "layer": "object", "size": Vector3(0.5, 3.6, 0.5), "cost": {"steel_bar": 1, "copper_wire": 2}},
 	"hand_cart": {"name": "Hand cart", "snap": "cell2", "layer": "object", "size": Vector3(1.6, 0.9, 1.0), "cost": {"log": 8, "fiber": 6}},
 }
 
@@ -60,7 +63,7 @@ const OTHER_FOOTPRINTS := {
 	"trader": {"layer": "object", "size": Vector3(2.4, 2.4, 1.6)},
 }
 
-const ORDER := ["foundation", "stone_floor", "wall", "stone_wall", "doorway", "roof", "fence", "chest", "reed_basket", "bed", "totem", "fire_circle", "library", "kiln", "furnace", "blast_furnace", "anvil", "waterwheel", "hand_cart", "windmill", "castle_wall", "castle_gate", "castle_tower", "market", "track", "ore_cart", "grand_exchange", "steam_engine", "foundry", "factory"]
+const ORDER := ["foundation", "stone_floor", "wall", "stone_wall", "doorway", "roof", "fence", "chest", "reed_basket", "bed", "totem", "fire_circle", "library", "kiln", "furnace", "blast_furnace", "anvil", "waterwheel", "hand_cart", "windmill", "castle_wall", "castle_gate", "castle_tower", "market", "track", "ore_cart", "grand_exchange", "steam_engine", "foundry", "factory", "generator", "power_pole", "street_lamp"]
 
 
 static func get_piece(id: String) -> Dictionary:

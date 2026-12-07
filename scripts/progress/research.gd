@@ -77,13 +77,26 @@ const NODES := {
 	"pressure_drive": {"name": "The Pressure Drive", "age": 6, "tier": 4, "needs": ["steam_power", "steelworks", "mass_production"], "building": "library",
 		"cost": {"steel_plate": 6, "rune_shard": 8}, "time": 600.0,
 		"parts": ["pressure_drive"], "text": "How to build the engine of a time machine. Lets you build the Pressure Drive."},
+	# ---- Electric Age.
+	"electricity": {"name": "Electricity", "age": 7, "tier": 1, "needs": ["mass_production"], "building": "library", "cost": {"steel_plate": 4, "copper_bar": 6}, "time": 480.0,
+		"text": "A spark you can keep. The factory's copper wire and magnets open the way to generators and power lines."},
+	"generators": {"name": "Generators", "age": 7, "tier": 2, "needs": ["electricity"], "building": "library", "cost": {"copper_wire": 12, "steel_plate": 4}, "time": 540.0,
+		"pieces": ["generator"], "text": "Magnets spun inside coils of wire. Unlocks the generator: machines near it work three times as fast."},
+	"power_lines": {"name": "Power lines", "age": 7, "tier": 2, "needs": ["electricity"], "building": "library", "cost": {"copper_wire": 16, "log": 20}, "time": 540.0,
+		"pieces": ["power_pole"], "text": "Wire strung from pole to pole. Each pole within 14 m of a powered one carries the power on."},
+	"street_lighting": {"name": "Street lighting", "age": 7, "tier": 3, "needs": ["generators", "power_lines"], "building": "library", "cost": {"copper_wire": 10, "steel_bar": 6}, "time": 480.0,
+		"pieces": ["street_lamp"], "text": "Light without fire. Unlocks street lamps, which shine when they are on the grid."},
+	"dynamo_coil": {"name": "The Dynamo Coil", "age": 7, "tier": 4, "needs": ["generators", "power_lines", "street_lighting"], "building": "library",
+		"cost": {"magnet": 4, "rune_shard": 10}, "time": 660.0,
+		"parts": ["dynamo_coil"], "text": "How to build the heart of a time machine's power. Lets you build the Dynamo Coil."},
 }
 const ORDER := ["storytelling", "stone_tools", "weaving", "stone_building", "ember_lore", "ember_core",
 	"writing", "pottery", "prospecting", "wheel_and_cart", "smelting", "bronze_working", "bronze_casing",
 	"iron_prospecting", "blast_furnace", "waterwheel", "arcana_lore", "iron_frame",
 	"masonry", "milling", "trade_guilds", "rune_lens",
 	"clockwork", "railways", "banking", "clockwork_regulator",
-	"coal_mining", "steam_power", "steelworks", "mass_production", "pressure_drive"]
+	"coal_mining", "steam_power", "steelworks", "mass_production", "pressure_drive",
+	"electricity", "generators", "power_lines", "street_lighting", "dynamo_coil"]
 
 var done: Array = []
 var current := ""

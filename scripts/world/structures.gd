@@ -29,6 +29,11 @@ var state: WorldState
 var _nodes := {}        # structure dict (by instance id) -> Node3D
 var _refresh := 0.0
 var _wheels: Array = []   # spinning waterwheel nodes
+var _wires: Node3D        # cables between linked power poles and generators
+
+## Structures that carry power, and where their cables attach (height above the base).
+const WIRE_TOPS := {"generator": 2.6, "power_pole": 4.7}
+const WIRE := Color(0.12, 0.12, 0.13)
 
 
 func rebuild() -> void:
@@ -37,10 +42,13 @@ func rebuild() -> void:
 	_nodes.clear()
 	for s in state.structures:
 		_add(s)
+	update_power()
 
 
 func add(s: Dictionary) -> void:
 	_add(s)
+	if WIRE_TOPS.has(s["type"]) or s["type"] == "street_lamp":
+		update_power()
 
 
 func remove(s: Dictionary) -> void:
@@ -48,6 +56,67 @@ func remove(s: Dictionary) -> void:
 	if _nodes.has(id):
 		_nodes[id].queue_free()
 		_nodes.erase(id)
+	if WIRE_TOPS.has(s["type"]):
+		update_power()
+
+
+## Redraws the cables of the power grid and switches street lamps on or off.
+func update_power() -> void:
+	if state == null:
+		return
+	if _wires != null:
+		remove_child(_wires)
+		_wires.queue_free()
+	_wires = Node3D.new()
+	_wires.name = "Wires"
+	add_child(_wires)
+	var points := Machine.power_points(state)
+	var carriers: Array = []
+	for s in state.structures:
+		if WIRE_TOPS.has(s["type"]):
+			carriers.append(state.structure_position(s) + Vector3(0, WIRE_TOPS[s["type"]], 0))
+	# One cable per pair in reach; a cable is only drawn if at least one end is a pole.
+	for i in carriers.size():
+		for j in range(i + 1, carriers.size()):
+			var a: Vector3 = carriers[i]
+			var b: Vector3 = carriers[j]
+			if Gatherer._flat_dist(a, b) > Machine.POLE_REACH or Gatherer._flat_dist(a, b) < 0.5:
+				continue
+			if _is_generator_top(a) and _is_generator_top(b):
+				continue
+			_cable(a, b)
+	for s in state.structures:
+		if s["type"] == "street_lamp":
+			var n: Node3D = _nodes.get(_id(s))
+			if n:
+				var lamp: Node3D = n.get_node_or_null("Lamp")
+				if lamp:
+					lamp.visible = Machine.powered(state.structure_position(s), state, points)
+
+
+func _is_generator_top(p: Vector3) -> bool:
+	for s in state.structures:
+		if s["type"] == "generator" and state.structure_position(s).distance_to(p - Vector3(0, WIRE_TOPS["generator"], 0)) < 0.01:
+			return true
+	return false
+
+
+## A sagging cable from a to b, drawn as two straight runs meeting a little below the middle.
+func _cable(a: Vector3, b: Vector3) -> void:
+	var mid := (a + b) * 0.5 - Vector3(0, 0.35, 0)
+	for seg in [[a, mid], [mid, b]]:
+		var from: Vector3 = seg[0]
+		var to: Vector3 = seg[1]
+		var d := to - from
+		if d.length() < 0.01:
+			continue
+		var mi := MeshInstance3D.new()
+		mi.mesh = _box(Vector3(0.05, 0.05, d.length()))
+		mi.material_override = Player._flat(WIRE)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var up := Vector3.UP if absf(d.normalized().y) < 0.99 else Vector3.RIGHT
+		mi.transform = Transform3D(Basis.looking_at(d, up), (from + to) * 0.5)
+		_wires.add_child(mi)
 
 
 ## Redraws one structure after its data changed (wreck parts, totem tier).
@@ -302,6 +371,66 @@ func _add(s: Dictionary) -> void:
 			_machine_glow(root, Vector3(0, 1.1, 1.6))
 			_fx(root, "smoke", Vector3(1.6, 6.0, -0.8), true, 1.6)
 			_fx(root, "sparks", Vector3(0, 1.2, 1.7), true)
+		"generator":
+			_block(root, Vector3(2.6, 0.4, 2.2), Vector3(0, 0.2, 0), STONE_DARK, true)
+			var drum := MeshInstance3D.new()
+			drum.mesh = _cylinder(0.75, 1.8)
+			drum.material_override = Player._flat(METAL)
+			drum.rotation.z = PI / 2.0
+			drum.position = Vector3(-0.2, 1.2, 0)
+			root.add_child(drum)
+			for k in 4:   # copper windings
+				var coil := MeshInstance3D.new()
+				coil.mesh = _cylinder(0.8, 0.14)
+				coil.material_override = Player._flat(Color(0.85, 0.5, 0.25))
+				coil.rotation.z = PI / 2.0
+				coil.position = Vector3(-0.85 + k * 0.42, 1.2, 0)
+				root.add_child(coil)
+			_block(root, Vector3(0.6, 1.4, 0.9), Vector3(1.0, 1.1, 0), METAL_DARK, false)    # switch box
+			_block(root, Vector3(0.3, 0.3, 0.05), Vector3(1.0, 1.4, 0.48), Color(0.3, 0.9, 0.4), false)
+			_block(root, Vector3(0.12, 0.5, 0.12), Vector3(1.0, 2.35, 0), METAL, false)   # terminal for the cables
+			_collider(root, Vector3(2.4, 2.0, 2.0), Vector3(0, 1.0, 0))
+			var hum := _glow(Color(0.5, 0.8, 1.0), 2.0)
+			var spark := MeshInstance3D.new()
+			spark.mesh = _sphere(0.12)
+			spark.material_override = hum
+			spark.position = Vector3(1.0, 2.65, 0)
+			root.add_child(spark)
+			_fx(root, "sparks", Vector3(1.0, 2.6, 0), false, 0.6)
+		"power_pole":
+			var pole := MeshInstance3D.new()
+			pole.mesh = _cylinder(0.14, 5.0)
+			pole.material_override = Player._flat(LOG.darkened(0.15))
+			pole.position.y = 2.5
+			root.add_child(pole)
+			_block(root, Vector3(1.4, 0.12, 0.12), Vector3(0, 4.6, 0), LOG.darkened(0.2), false)
+			for x in [-0.6, 0.0, 0.6]:
+				_block(root, Vector3(0.1, 0.16, 0.1), Vector3(x, 4.74, 0), PAINT_WHITE, false)   # insulators
+			_collider(root, Vector3(0.3, 5.0, 0.3), Vector3(0, 2.5, 0))
+		"street_lamp":
+			var post := MeshInstance3D.new()
+			post.mesh = _cylinder(0.08, 3.4)
+			post.material_override = Player._flat(METAL_DARK)
+			post.position.y = 1.7
+			root.add_child(post)
+			_block(root, Vector3(0.7, 0.08, 0.08), Vector3(0.3, 3.35, 0), METAL_DARK, false)
+			_block(root, Vector3(0.36, 0.18, 0.36), Vector3(0.6, 3.3, 0), METAL_DARK, false)
+			var lamp := Node3D.new()
+			lamp.name = "Lamp"
+			lamp.position = Vector3(0.6, 3.15, 0)
+			lamp.visible = false
+			var bulb := MeshInstance3D.new()
+			bulb.mesh = _sphere(0.14)
+			bulb.material_override = _glow(Color(1.0, 0.92, 0.65), 3.0)
+			lamp.add_child(bulb)
+			var light := OmniLight3D.new()
+			light.light_color = Color(1.0, 0.9, 0.65)
+			light.light_energy = 1.4
+			light.omni_range = 9.0
+			light.position.y = -0.2
+			lamp.add_child(light)
+			root.add_child(lamp)
+			_collider(root, Vector3(0.2, 3.4, 0.2), Vector3(0, 1.7, 0))
 		"castle_wall":
 			_block(root, Vector3(4, 5, 0.8), Vector3(0, 2.5, 0), STONE, true)
 			for k in 4:

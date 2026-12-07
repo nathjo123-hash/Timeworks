@@ -72,6 +72,8 @@ const ITEMS := {
 	"coal": {"name": "Coal", "colour": Color(0.1, 0.1, 0.12)},
 	"steel_plate": {"name": "Steel plate", "colour": Color(0.6, 0.65, 0.72)},
 	"piston": {"name": "Piston", "colour": Color(0.66, 0.5, 0.3)},
+	"copper_wire": {"name": "Copper wire", "colour": Color(0.9, 0.52, 0.28)},
+	"magnet": {"name": "Magnet", "colour": Color(0.75, 0.2, 0.22)},
 }
 
 const DEFAULT_STACK := 50
