@@ -25,6 +25,9 @@ var _good: StandardMaterial3D
 var _bad: StandardMaterial3D
 var _plan_mat: StandardMaterial3D   # blue: you can't afford it, so it goes down as a ghost
 var _plan := {}        # {ok, pos, rot, reason} for placing, or {ok, structure} for removing
+## Drawing a belt: the first tap sets where it starts, the second where it ends.
+var belt_start = null   # Vector2i cell, or null
+var _line: Array[MeshInstance3D] = []   # preview of the belt being drawn (two straight runs)
 
 
 func _ready() -> void:
@@ -34,6 +37,13 @@ func _ready() -> void:
 	_ghost = MeshInstance3D.new()
 	_ghost.visible = false
 	add_child(_ghost)
+	for i in 2:
+		var seg := MeshInstance3D.new()
+		seg.mesh = BoxMesh.new()
+		seg.material_override = _good
+		seg.visible = false
+		add_child(seg)
+		_line.append(seg)
 
 
 func start() -> void:
@@ -47,6 +57,7 @@ func start() -> void:
 func stop() -> void:
 	active = false
 	_ghost.visible = false
+	_cancel_belt()
 	if structures:
 		structures.show_zones(false)
 
@@ -54,11 +65,27 @@ func stop() -> void:
 func choose(id: String) -> void:
 	piece = id
 	removing = false
+	_cancel_belt()
 	_set_ghost_mesh(id)
 
 
+## Turn cycles through all four ways for belts and the like; other pieces only have two.
 func rotate() -> void:
-	rot_index = (rot_index + 1) % 2
+	rot_index = (rot_index + 1) % 4
+
+
+func _cancel_belt() -> void:
+	belt_start = null
+	for seg in _line:
+		seg.visible = false
+
+
+## The way a conveyor piece will face: where the camera looks, turned by Turn.
+func conveyor_dir() -> Vector2i:
+	var d := Conveyors.dir_for_yaw(rig.yaw)
+	for i in rot_index:
+		d = Conveyors.right_of(d)
+	return d
 
 
 func toggle_remove() -> void:
@@ -86,6 +113,10 @@ func _plan_place() -> void:
 	var pos: Vector3 = snapped["pos"]
 	var rot: float = snapped["rot"]
 	var reason := ""
+	if Conveyors.is_conveyor(piece):
+		rot = Conveyors.rot_for(conveyor_dir())
+		if piece == "belt" and belt_start != null:
+			_show_belt_line(belt_start, Conveyors.cell_of(pos))
 	if BuildPieces.is_zone(piece):
 		pos.y = chunks.ground_height(pos.x, pos.z)
 		_plan = {"ok": true, "pos": pos, "rot": 0.0, "reason": ""}
@@ -171,6 +202,8 @@ func confirm() -> bool:
 		_plan_remove()
 		return _remove()
 	_plan_place()
+	if piece == "belt":
+		return _confirm_belt()
 	if not _plan.get("ok", false):
 		message.emit(_plan.get("reason", "Can't build here"))
 		return false
@@ -196,6 +229,65 @@ func confirm() -> bool:
 	structures.add(s)
 	message.emit("Built %s" % BuildPieces.PIECES[piece]["name"].to_lower())
 	return true
+
+
+## First tap: where the belt starts. Second tap: where it ends; the belt is laid between, along x then
+## z. Tiles you can't afford go down as ghosts; tiles where something is in the way are skipped.
+func _confirm_belt() -> bool:
+	var here := Conveyors.cell_of(_plan["pos"])
+	if belt_start == null:
+		belt_start = here
+		message.emit("Belt starts here. Aim at where it should end and tap Place again")
+		return true
+	var cells := Conveyors.path_cells(belt_start, here, conveyor_dir())
+	_cancel_belt()
+	var built := 0
+	var planned := 0
+	var skipped := 0
+	for c in cells:
+		var cell: Vector2i = c[0]
+		var rot := Conveyors.rot_for(c[1])
+		var pos := Conveyors.cell_center(cell)
+		pos.y = ground_for("belt", pos)
+		if chunks.ground_height(pos.x, pos.z) < WorldGen.SEA_LEVEL + 0.1 or BuildGrid.conflicts("belt", pos, rot, state.structures + state.ghosts):
+			skipped += 1
+			continue
+		if BuildPieces.can_afford("belt", inventory):
+			for item in BuildPieces.PIECES["belt"]["cost"]:
+				inventory.remove(item, BuildPieces.PIECES["belt"]["cost"][item])
+			var s := state.add_structure("belt", pos, rot)
+			_clear_props(BuildGrid.footprint("belt", pos, rot))
+			structures.add(s)
+			built += 1
+		else:
+			structures.add_ghost(state.add_ghost("belt", pos, rot, BuildPieces.PIECES["belt"]["cost"]))
+			planned += 1
+	var parts := []
+	if built > 0:
+		parts.append("built %d" % built)
+	if planned > 0:
+		parts.append("planned %d as ghosts" % planned)
+	if skipped > 0:
+		parts.append("skipped %d in the way" % skipped)
+	message.emit(("Belt: " + ", ".join(parts)) if not parts.is_empty() else "Nothing to lay there")
+	return built + planned > 0
+
+
+## Shows the belt that would be laid from a to b as two flat bars.
+func _show_belt_line(a: Vector2i, b: Vector2i) -> void:
+	var corner := Vector2i(b.x, a.y)
+	var runs := [[a, corner], [corner, b]]
+	for i in 2:
+		var from: Vector2i = runs[i][0]
+		var to: Vector2i = runs[i][1]
+		var seg := _line[i]
+		var pa := Conveyors.cell_center(from)
+		var pb := Conveyors.cell_center(to)
+		var mid := (pa + pb) * 0.5
+		var size := Vector3(absf(pb.x - pa.x) + 1.6, 0.15, absf(pb.z - pa.z) + 1.6)
+		(seg.mesh as BoxMesh).size = size
+		seg.global_position = Vector3(mid.x, chunks.ground_height(mid.x, mid.z) + 0.4, mid.z)
+		seg.visible = true
 
 
 ## Removes plants and rocks from under a new floor, for good.
@@ -238,7 +330,10 @@ func _remove() -> bool:
 	if BuildPieces.is_storage(s["type"]) and not _chest_empty(s):
 		message.emit("Empty it first")
 		return false
-	var cost: Dictionary = BuildPieces.PIECES[s["type"]]["cost"]
+	var cost: Dictionary = BuildPieces.PIECES[s["type"]]["cost"].duplicate()
+	var riding := Conveyors.contents(s)   # whatever was on the belt comes back too
+	for item in riding:
+		cost[item] = int(cost.get(item, 0)) + riding[item]
 	for item in cost:
 		if inventory.add(item, cost[item]) > 0:
 			message.emit("Your bag is full")
