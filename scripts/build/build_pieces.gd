@@ -46,6 +46,8 @@ const PIECES := {
 	"radio_mast": {"name": "Radio mast", "snap": "cell2", "layer": "object", "size": Vector3(1.0, 12.0, 1.0), "cost": {"steel_bar": 12, "circuit_board": 2}},
 	"dirt_path": {"name": "Dirt path", "snap": "cell2", "layer": "path", "size": Vector3(2, 0.1, 2), "cost": {"stone": 1}},
 	"cobble_path": {"name": "Cobbled path", "snap": "cell2", "layer": "path", "size": Vector3(2, 0.1, 2), "cost": {"stone": 3}},
+	"town_zone": {"name": "Town zone", "snap": "cell4", "layer": "zone", "size": Vector3(4, 0.1, 4), "cost": {}},
+	"factory_zone": {"name": "Factory zone", "snap": "cell4", "layer": "zone", "size": Vector3(4, 0.1, 4), "cost": {}},
 	"hand_cart": {"name": "Hand cart", "snap": "cell2", "layer": "object", "size": Vector3(1.6, 0.9, 1.0), "cost": {"log": 8, "fiber": 6}},
 }
 
@@ -62,6 +64,11 @@ const FLOORS := ["foundation", "stone_floor", "concrete_floor", "road"]
 ## Paths: flat tiles laid on the ground. Walking on a path or road is faster, by this much.
 const PATHS := ["dirt_path", "cobble_path"]
 const PATH_SPEED := {"dirt_path": 1.15, "cobble_path": 1.25, "road": 1.35}
+## Zone markers: not buildings. Tapping Place marks the 4 m square (again to clear it). Homes stay out of
+## factory zones, and once any town zone exists they only go up in town zones.
+const ZONES := {"town_zone": "town", "factory_zone": "factory"}
+## Pieces that clear trees and rocks from under themselves for good.
+const CLEARS_PROPS := ["fire_circle", "library", "kiln", "furnace", "blast_furnace", "anvil", "waterwheel", "hand_cart", "windmill", "castle_tower", "market", "track", "ore_cart", "grand_exchange", "steam_engine", "foundry", "factory", "generator", "apartment_block"]
 ## Storage: chests and baskets hold items and count as village storage.
 const STORAGE := ["chest", "reed_basket"]
 
@@ -75,7 +82,7 @@ const OTHER_FOOTPRINTS := {
 	"home": {"layer": "object", "size": Vector3(4.4, 4.0, 4.4)},
 }
 
-const ORDER := ["dirt_path", "cobble_path", "foundation", "stone_floor", "wall", "stone_wall", "doorway", "roof", "fence", "chest", "reed_basket", "bed", "totem", "fire_circle", "library", "kiln", "furnace", "blast_furnace", "anvil", "waterwheel", "hand_cart", "windmill", "castle_wall", "castle_gate", "castle_tower", "market", "track", "ore_cart", "grand_exchange", "steam_engine", "foundry", "factory", "generator", "power_pole", "street_lamp", "concrete_floor", "road", "concrete_wall", "glass_wall", "apartment_block", "radio_mast"]
+const ORDER := ["dirt_path", "cobble_path", "town_zone", "factory_zone", "foundation", "stone_floor", "wall", "stone_wall", "doorway", "roof", "fence", "chest", "reed_basket", "bed", "totem", "fire_circle", "library", "kiln", "furnace", "blast_furnace", "anvil", "waterwheel", "hand_cart", "windmill", "castle_wall", "castle_gate", "castle_tower", "market", "track", "ore_cart", "grand_exchange", "steam_engine", "foundry", "factory", "generator", "power_pole", "street_lamp", "concrete_floor", "road", "concrete_wall", "glass_wall", "apartment_block", "radio_mast"]
 
 
 static func get_piece(id: String) -> Dictionary:
@@ -101,6 +108,14 @@ static func is_piece(id: String) -> bool:
 
 static func is_floor(id: String) -> bool:
 	return FLOORS.has(id)
+
+
+static func is_zone(id: String) -> bool:
+	return ZONES.has(id)
+
+
+static func clears_props(id: String) -> bool:
+	return is_floor(id) or is_path(id) or CLEARS_PROPS.has(id)
 
 
 static func is_path(id: String) -> bool:

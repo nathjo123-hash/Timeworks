@@ -5,6 +5,9 @@ extends Node3D
 signal message(text: String)
 signal arrived(villager: Dictionary)
 signal tier_changed(tier: String)
+## A builder put materials into a ghost (redraw it), or filled it (make it real).
+signal ghost_changed(ghost: Dictionary)
+signal ghost_finished(ghost: Dictionary)
 
 const CHECK_EVERY := 5.0
 const FOOD_DRAIN := 100.0 / 1200.0    # a full villager gets hungry over 20 minutes
@@ -27,6 +30,8 @@ var clear_ground: Callable
 var _home_capacity := -1
 ## Homes built or upgraded per check, so the town grows a little at a time.
 const HOMES_PER_CHECK := 2
+## What builders are carrying to each ghost right now: ghost key -> {item: count}.
+var _incoming := {}
 
 
 func load_data(d: Dictionary) -> void:
@@ -139,7 +144,7 @@ func update_homes(steps: int) -> int:
 				continue
 			var pos := Housing.plot_position(center, plot)
 			var y := _plot_height(pos)
-			if is_nan(y) or Housing.blocked(pos, state.structures):
+			if is_nan(y) or Housing.blocked(pos, state.structures + state.ghosts, state.zones):
 				continue
 			pos.y = y
 			var s := state.add_structure("home", pos, Housing.facing(center, pos))
@@ -184,6 +189,39 @@ func _plot_height(pos: Vector3) -> float:
 	if lo < WorldGen.SEA_LEVEL + 0.3 or hi - lo > Housing.MAX_SLOPE:
 		return NAN
 	return hi
+
+
+## The nearest ghost a builder can fetch something for, or {}.
+func ghost_task(from: Vector3) -> Dictionary:
+	return Ghosts.task_for(state, from, _incoming)
+
+
+func reserve(g: Dictionary, id: String, n: int) -> void:
+	var k := Ghosts.key(g)
+	var c: Dictionary = _incoming.get(k, {})
+	c[id] = int(c.get(id, 0)) + n
+	_incoming[k] = c
+
+
+func unreserve(g: Dictionary, id: String, n: int) -> void:
+	var k := Ghosts.key(g)
+	if not _incoming.has(k):
+		return
+	var c: Dictionary = _incoming[k]
+	c[id] = int(c.get(id, 0)) - n
+	if int(c[id]) <= 0:
+		c.erase(id)
+	if c.is_empty():
+		_incoming.erase(k)
+
+
+## A builder has put something into a ghost.
+func ghost_delivered(g: Dictionary) -> void:
+	if Ghosts.is_complete(g):
+		_incoming.erase(Ghosts.key(g))
+		ghost_finished.emit(g)
+	else:
+		ghost_changed.emit(g)
 
 
 ## Dresses everyone for the current age.

@@ -23,12 +23,14 @@ var removing := false
 var _ghost: MeshInstance3D
 var _good: StandardMaterial3D
 var _bad: StandardMaterial3D
+var _plan_mat: StandardMaterial3D   # blue: you can't afford it, so it goes down as a ghost
 var _plan := {}        # {ok, pos, rot, reason} for placing, or {ok, structure} for removing
 
 
 func _ready() -> void:
 	_good = _ghost_material(Color(0.3, 1.0, 0.4, 0.4))
 	_bad = _ghost_material(Color(1.0, 0.3, 0.25, 0.4))
+	_plan_mat = _ghost_material(Color(0.35, 0.65, 1.0, 0.4))
 	_ghost = MeshInstance3D.new()
 	_ghost.visible = false
 	add_child(_ghost)
@@ -38,11 +40,15 @@ func start() -> void:
 	active = true
 	removing = false
 	_set_ghost_mesh(piece)
+	if structures:
+		structures.show_zones(true)
 
 
 func stop() -> void:
 	active = false
 	_ghost.visible = false
+	if structures:
+		structures.show_zones(false)
 
 
 func choose(id: String) -> void:
@@ -80,6 +86,14 @@ func _plan_place() -> void:
 	var pos: Vector3 = snapped["pos"]
 	var rot: float = snapped["rot"]
 	var reason := ""
+	if BuildPieces.is_zone(piece):
+		pos.y = chunks.ground_height(pos.x, pos.z)
+		_plan = {"ok": true, "pos": pos, "rot": 0.0, "reason": ""}
+		_ghost.visible = true
+		_ghost.global_position = pos + Vector3(0, 0.1, 0)
+		_ghost.rotation = Vector3.ZERO
+		_ghost.material_override = _good if piece == "town_zone" else _plan_mat
+		return
 	var y := ground_for(piece, pos)
 	if is_nan(y):
 		reason = "A roof needs a floor under it"
@@ -89,29 +103,33 @@ func _plan_place() -> void:
 		reason = "Can't build in water"
 	if reason == "" and BuildPieces.NEEDS_WATER.has(piece) and not BuildPieces.near_water(chunks.ground_height, pos, WorldGen.SEA_LEVEL):
 		reason = "Build it beside the water"
-	if reason == "" and BuildGrid.conflicts(piece, pos, rot, state.structures):
+	if reason == "" and BuildGrid.conflicts(piece, pos, rot, state.structures + state.ghosts):
 		reason = "Something is already there"
-	if reason == "" and not BuildPieces.can_afford(piece, inventory):
-		reason = "You need " + BuildPieces.cost_text(piece)
-	_plan = {"ok": reason == "", "pos": pos, "rot": rot, "reason": reason}
+	# Can't afford it: it still goes down, as a ghost to be filled in later.
+	var as_ghost := reason == "" and not BuildPieces.can_afford(piece, inventory)
+	_plan = {"ok": reason == "", "pos": pos, "rot": rot, "reason": reason, "ghost": as_ghost}
 	_ghost.visible = true
 	_ghost.global_position = pos + _ghost_offset(piece)
 	_ghost.rotation = Vector3(0, rot, 0)
-	_ghost.material_override = _good if reason == "" else _bad
+	_ghost.material_override = _bad if reason != "" else (_plan_mat if as_ghost else _good)
 
 
 func _plan_remove() -> void:
 	var aim := aim_point()
 	var best := {}
 	var best_d := REMOVE_REACH
-	for s in state.structures:
-		if not BuildPieces.is_piece(s["type"]):
-			continue
-		var d := Gatherer._flat_dist(state.structure_position(s), aim)
-		if d < best_d:
-			best_d = d
-			best = s
-	_plan = {"ok": not best.is_empty(), "structure": best, "reason": "Nothing to remove here"}
+	var is_ghost := false
+	for li in 2:
+		var list: Array = state.structures if li == 0 else state.ghosts
+		for s in list:
+			if not BuildPieces.is_piece(s["type"]):
+				continue
+			var d := Gatherer._flat_dist(state.structure_position(s), aim)
+			if d < best_d:
+				best_d = d
+				best = s
+				is_ghost = li == 1
+	_plan = {"ok": not best.is_empty(), "structure": best, "ghost": is_ghost, "reason": "Nothing to remove here"}
 	if best.is_empty():
 		_ghost.visible = false
 		return
@@ -156,11 +174,22 @@ func confirm() -> bool:
 	if not _plan.get("ok", false):
 		message.emit(_plan.get("reason", "Can't build here"))
 		return false
+	if BuildPieces.is_zone(piece):
+		var p: Vector3 = _plan["pos"]
+		var kind := state.toggle_zone(p.x, p.z, BuildPieces.ZONES[piece], p.y)
+		structures.refresh_zones()
+		message.emit("Marked as %s zone" % kind if kind != "" else "Zone cleared")
+		return true
+	if _plan.get("ghost", false):
+		var g := state.add_ghost(piece, _plan["pos"], _plan["rot"], BuildPieces.PIECES[piece]["cost"])
+		structures.add_ghost(g)
+		message.emit("Planned %s. It needs %s: tap it to put things in, or give someone the Builder job" % [BuildPieces.PIECES[piece]["name"].to_lower(), Ghosts.missing_text(g)])
+		return true
 	var cost: Dictionary = BuildPieces.PIECES[piece]["cost"]
 	for item in cost:
 		inventory.remove(item, cost[item])
 	var s := state.add_structure(piece, _plan["pos"], _plan["rot"])
-	if BuildPieces.is_floor(piece) or BuildPieces.is_path(piece) or piece in ["fire_circle", "library", "kiln", "furnace", "blast_furnace", "anvil", "waterwheel", "hand_cart", "windmill", "castle_tower", "market", "track", "ore_cart", "grand_exchange", "steam_engine", "foundry", "factory", "generator", "apartment_block"]:
+	if BuildPieces.clears_props(piece):
 		_clear_props(BuildGrid.footprint(piece, _plan["pos"], _plan["rot"]))
 	if BuildPieces.is_storage(piece):
 		s["items"] = []
@@ -194,6 +223,18 @@ func _remove() -> bool:
 		message.emit(_plan.get("reason", "Nothing to remove here"))
 		return false
 	var s: Dictionary = _plan["structure"]
+	if _plan.get("ghost", false):
+		var back := Ghosts.put_in(s)
+		for item in back:
+			var left := inventory.add(item, back[item])
+			if left > 0:
+				left = Village.deliver(state, item, left)
+			if left > 0:
+				message.emit("Your bag is full")
+		structures.remove_ghost(s)
+		state.ghosts.erase(s)
+		message.emit("Removed the plan")
+		return true
 	if BuildPieces.is_storage(s["type"]) and not _chest_empty(s):
 		message.emit("Empty it first")
 		return false
