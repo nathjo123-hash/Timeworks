@@ -83,14 +83,14 @@ func _fill_bag() -> void:
 	_content.add_child(grid)
 	for i in Inventory.SIZE:
 		var s = inventory.slots[i]
-		var text := "" if s == null else "%s\n%d" % [ItemDB.item_name(s["id"]), s["count"]]
-		var b := _button(text, Vector2(170, 110))
+		var b := _button("", Vector2(170, 110))
 		b.add_theme_font_size_override("font_size", 22)
 		if s != null:
 			var sb := StyleBoxFlat.new()
-			sb.bg_color = ItemDB.colour(s["id"]).darkened(0.45)
+			sb.bg_color = ItemIcons.SLOT_BG
 			sb.set_corner_radius_all(10)
 			b.add_theme_stylebox_override("normal", sb)
+			ItemIcons.fill_slot(b, s["id"], s["count"], 18)
 			b.pressed.connect(func() -> void: use_slot.emit(i))
 		else:
 			b.disabled = true
@@ -104,6 +104,11 @@ func _fill_craft() -> void:
 			continue
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 16)
+		var pic := ItemIcon.new()
+		pic.id = r["out"]
+		pic.custom_minimum_size = Vector2(72, 72)
+		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(pic)
 		var needs := []
 		for id in r["needs"]:
 			needs.append("%d %s (%d)" % [r["needs"][id], ItemDB.item_name(id), inventory.count(id)])

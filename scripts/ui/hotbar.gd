@@ -34,8 +34,7 @@ func _draw() -> void:
 		var s = inventory.slots[i] if inventory else null
 		if s == null:
 			continue
-		var c := ItemDB.colour(s["id"])
-		draw_circle(r.position + Vector2(SLOT * 0.5, SLOT * 0.42), SLOT * 0.24, c)
+		ItemIcons.draw(self, s["id"], Rect2(r.position + Vector2(SLOT * 0.17, 8), Vector2(SLOT * 0.66, SLOT * 0.62)))
 		var name := ItemDB.item_name(s["id"])
 		var fs := 18
 		var w := font.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
