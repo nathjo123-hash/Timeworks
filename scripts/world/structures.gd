@@ -35,6 +35,7 @@ const BEAM := Color(0.24, 0.16, 0.1)
 const DOOR := Color(0.2, 0.13, 0.08)
 const COBBLE := Color(0.5, 0.49, 0.47)
 const PATH_DIRT := Color(0.5, 0.38, 0.24)
+const BELT := Color(0.13, 0.13, 0.14)
 
 var state: WorldState
 var _nodes := {}        # structure dict (by instance id) -> Node3D
@@ -830,6 +831,35 @@ func _make(s: Dictionary) -> Node3D:
 			_block(root, Vector3(1.2, 0.25, 2.0), Vector3(0, 0.12, 0), CHEST, false)
 			_block(root, Vector3(1.1, 0.12, 1.5), Vector3(0, 0.3, 0.2), FUR, false)
 			_block(root, Vector3(0.8, 0.14, 0.35), Vector3(0, 0.32, -0.75), PAINT_WHITE, false)
+		"belt":
+			for x in [-0.82, 0.82]:   # side rails, and legs down to the ground
+				_block(root, Vector3(0.14, 0.3, 2.0), Vector3(x, 0.25, 0), METAL_DARK, false)
+				_block(root, Vector3(0.12, 0.9, 0.12), Vector3(x, -0.25, 0), METAL_DARK, false)
+			_block(root, Vector3(1.5, 0.08, 2.0), Vector3(0, 0.3, 0), BELT, false)
+			for z in [-0.5, 0.5]:   # chevrons pointing the way it runs (local -z)
+				for side in [-1, 1]:
+					var arrow := MeshInstance3D.new()
+					arrow.mesh = _box(Vector3(0.45, 0.02, 0.08))
+					arrow.material_override = Player._flat(LINE_WHITE.darkened(0.3))
+					arrow.position = Vector3(side * 0.17, 0.35, z)
+					arrow.rotation.y = side * deg_to_rad(35.0)
+					root.add_child(arrow)
+		"splitter", "merger":
+			var tint := Color(0.95, 0.65, 0.15) if s["type"] == "splitter" else Color(0.3, 0.6, 0.95)
+			_block(root, Vector3(1.8, 0.5, 1.8), Vector3(0, 0.25, 0), METAL_DARK, true)
+			_block(root, Vector3(1.6, 0.4, 1.6), Vector3(0, 0.7, 0), tint, false)
+			_block(root, Vector3(1.5, 0.08, 1.5), Vector3(0, 0.3, 0), BELT, false)
+			# Arrows on top: a splitter sends three ways, a merger takes in three ways.
+			var ways := [Vector3(0, 0, -1), Vector3(-1, 0, 0), Vector3(1, 0, 0)]
+			for w in ways:
+				_block(root, Vector3(0.25, 0.06, 0.25), Vector3(0, 0.93, 0) + w * 0.55, LINE_WHITE, false)
+			_block(root, Vector3(0.3, 0.08, 0.6), Vector3(0, 0.94, -0.2 if s["type"] == "merger" else 0.2), LINE_WHITE, false)
+		"storage_container":
+			_block(root, Vector3(1.8, 1.5, 1.8), Vector3(0, 0.75, 0), METAL, true)
+			for y in [0.25, 0.75, 1.25]:
+				_block(root, Vector3(1.84, 0.08, 1.84), Vector3(0, y, 0), METAL_DARK, false)
+			_block(root, Vector3(0.9, 1.0, 0.06), Vector3(0, 0.7, 0.92), METAL_DARK, false)
+			_block(root, Vector3(0.12, 0.12, 0.06), Vector3(0.3, 0.75, 0.96), COIN, false)
 		"home":
 			_home(root, str(s.get("style", "tent")))
 		"dirt_path":

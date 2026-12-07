@@ -21,6 +21,7 @@ var skills := Skills.new()
 var vitals := Vitals.new()
 var state := WorldState.new()
 var structures: Structures
+var conveyors: ConveyorView
 var gatherer: Gatherer
 var build: BuildMode
 var tribe: VillageManager
@@ -72,6 +73,9 @@ func _ready() -> void:
 	structures.age = age
 	add_child(structures)
 	structures.rebuild()
+	conveyors = ConveyorView.new()
+	conveyors.state = state
+	add_child(conveyors)
 	player = Player.new()
 	player.spawn_point = Vector3(0, gen.height(0, 0) + 1.0, 0)
 	player.position = _saved_position(data)
@@ -341,7 +345,7 @@ func _on_build_bar(action: String) -> void:
 
 func _use_structure(s: Dictionary) -> void:
 	match s["type"]:
-		"chest", "reed_basket":
+		"chest", "reed_basket", "storage_container":
 			var chest := Inventory.new()
 			chest.from_data(s.get("items", []))
 			chest.changed.connect(func() -> void: s["items"] = chest.to_data())

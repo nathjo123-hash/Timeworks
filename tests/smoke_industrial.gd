@@ -87,6 +87,7 @@ func _process(delta: float) -> bool:
 			_check(m.research.prop_unlocked("coal_rock"), "coal unlocked")
 			_study("steam_power")
 			_study("steelworks")
+			_study("conveyors")
 			_study("mass_production")
 			_study("pressure_drive")
 			_check(m.research.age_complete(6), "Industrial research done")
