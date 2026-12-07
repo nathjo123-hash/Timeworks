@@ -19,6 +19,7 @@ const RULES := {
 	"copper_rock": {"action": "Mine", "tool": "pick", "skill": "mining", "level": 8, "xp": 40, "item": "copper_ore", "amount": [1, 2], "deplete": 0.4, "regrow": 400.0, "research": "prospecting"},
 	"tin_rock": {"action": "Mine", "tool": "pick", "skill": "mining", "level": 10, "xp": 50, "item": "tin_ore", "amount": [1, 2], "deplete": 0.4, "regrow": 400.0, "research": "prospecting"},
 	"iron_rock": {"action": "Mine", "tool": "pick", "skill": "mining", "level": 15, "xp": 70, "item": "iron_ore", "amount": [1, 2], "deplete": 0.4, "regrow": 500.0, "research": "iron_prospecting"},
+	"coal_rock": {"action": "Mine", "tool": "pick", "skill": "mining", "level": 22, "xp": 110, "item": "coal", "amount": [1, 3], "deplete": 0.4, "regrow": 500.0, "research": "coal_mining"},
 	"ruin": {"action": "Study", "tool": "", "skill": "arcana", "level": 1, "xp": 60, "item": "rune_shard", "amount": [1, 1], "deplete": 0.5, "regrow": 900.0, "research": "arcana_lore"},
 	"clay_pit": {"action": "Dig", "tool": "hoe", "skill": "", "level": 1, "xp": 0, "item": "clay", "amount": [1, 2], "deplete": 0.3, "regrow": 150.0},
 	"fishing_spot": {"action": "Fish", "tool": "spear", "skill": "fishing", "level": 1, "xp": 20, "item": "raw_fish", "amount": [1, 1], "deplete": 0.0, "regrow": 0.0},

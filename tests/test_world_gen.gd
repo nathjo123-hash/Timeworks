@@ -61,7 +61,7 @@ func test_ember_rocks_far_from_spawn_and_last() -> void:
 					found += 1
 					var pos: Vector3 = p["pos"]
 					assert_true(Vector2(pos.x, pos.z).length() >= WorldGen.EMBER_MIN_DIST, "ember rock near spawn")
-				elif p["type"] != "rift" and not ["copper_rock", "tin_rock", "clay_pit", "iron_rock", "ruin"].has(p["type"]):
+				elif p["type"] != "rift" and not ["copper_rock", "tin_rock", "clay_pit", "iron_rock", "ruin", "coal_rock"].has(p["type"]):
 					assert_true(not seen_ember, "ember rocks come after the normal props")
 	assert_true(found > 10, "ember rocks found: %d" % found)
 
@@ -81,7 +81,7 @@ func test_rifts_far_out_and_appended_last() -> void:
 			var props := g.props_for_chunk(c.x, c.y, 32.0)
 			# Ore and clay are appended after the rift; the rift is the last of the older props.
 			var last := props.size() - 1
-			while last > 0 and ["copper_rock", "tin_rock", "clay_pit", "iron_rock", "ruin"].has(props[last]["type"]):
+			while last > 0 and ["copper_rock", "tin_rock", "clay_pit", "iron_rock", "ruin", "coal_rock"].has(props[last]["type"]):
 				last -= 1
 			assert_eq(props[last]["type"], "rift", "the rift is the last older prop")
 			var mobs := g.creatures_for_chunk(c.x, c.y, 32.0)
@@ -134,7 +134,7 @@ func test_ore_is_deterministic_and_appended_last() -> void:
 	# Ore comes after every older prop, so earlier prop ids never move.
 	var seen_ore := false
 	for p in a:
-		var is_new: bool = p["type"] in ["copper_rock", "tin_rock", "clay_pit", "iron_rock", "ruin"]
+		var is_new: bool = p["type"] in ["copper_rock", "tin_rock", "clay_pit", "iron_rock", "ruin", "coal_rock"]
 		if is_new:
 			seen_ore = true
 		elif seen_ore:
