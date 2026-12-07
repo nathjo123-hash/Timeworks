@@ -13,9 +13,11 @@ signal ghost_used(ghost: Dictionary)
 
 const USABLE := {"campfire": true, "farm_plot": true, "chest": true, "bed": true, "totem": true,
 	"reed_basket": true, "fire_circle": true, "time_machine": true, "grave": true,
-	"library": true, "kiln": true, "furnace": true, "blast_furnace": true, "anvil": true, "trader": true, "windmill": true, "market": true, "grand_exchange": true, "foundry": true, "factory": true, "storage_container": true}
+	"library": true, "kiln": true, "furnace": true, "blast_furnace": true, "anvil": true, "trader": true, "windmill": true, "market": true, "grand_exchange": true, "foundry": true, "factory": true, "storage_container": true,
+	"miner": true, "smelter": true, "constructor": true, "assembler": true}
 ## Structures that open a screen (or sleep) instead of being worked.
-const OPENS := ["chest", "reed_basket", "storage_container", "bed", "totem", "fire_circle", "library", "kiln", "furnace", "blast_furnace", "anvil", "windmill", "foundry", "factory", "trader", "market", "grand_exchange", "time_machine", "grave"]
+const OPENS := ["chest", "reed_basket", "storage_container", "bed", "totem", "fire_circle", "library", "kiln", "furnace", "blast_furnace", "anvil", "windmill", "foundry", "factory", "trader", "market", "grand_exchange", "time_machine", "grave",
+	"miner", "smelter", "constructor", "assembler"]
 ## Bigger structures can be used from further away.
 const REACH := {"fire_circle": 3.2, "time_machine": 3.6, "library": 3.2, "trader": 2.8, "kiln": 2.6, "furnace": 2.6, "blast_furnace": 2.8, "windmill": 3.0, "market": 3.0, "grand_exchange": 4.5, "foundry": 2.8, "factory": 3.4}
 
@@ -91,6 +93,8 @@ func label_for(t: Dictionary) -> String:
 			return "Research"
 		"kiln", "furnace", "blast_furnace", "anvil", "windmill", "foundry", "factory":
 			return "Work"
+		"miner", "smelter", "constructor", "assembler":
+			return "Check"
 		"trader", "market", "grand_exchange":
 			return "Trade"
 		"time_machine":
