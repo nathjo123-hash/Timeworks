@@ -32,11 +32,14 @@ const PIECES := {
 	"track": {"name": "Track", "snap": "cell4", "layer": "track", "size": Vector3(4, 0.3, 4), "cost": {"iron_bar": 2, "log": 4}},
 	"ore_cart": {"name": "Ore cart", "snap": "cell2", "layer": "object", "size": Vector3(1.8, 1.1, 1.2), "cost": {"steel_bar": 4, "clockwork_gear": 2, "log": 10}},
 	"grand_exchange": {"name": "Grand Exchange", "snap": "cell4", "layer": "object", "size": Vector3(7.6, 5.0, 4.4), "cost": {"stone": 60, "brick": 30, "steel_bar": 4, "coin": 60}},
+	"steam_engine": {"name": "Steam engine", "snap": "cell4", "layer": "object", "size": Vector3(2.4, 3.6, 2.4), "cost": {"steel_bar": 8, "brick": 15, "clockwork_gear": 4}},
+	"foundry": {"name": "Foundry", "snap": "cell4", "layer": "object", "size": Vector3(3.0, 3.6, 2.6), "cost": {"brick": 30, "stone": 20, "steel_bar": 6}},
+	"factory": {"name": "Factory", "snap": "cell4", "layer": "object", "size": Vector3(4.4, 4.0, 3.4), "cost": {"brick": 30, "steel_bar": 10, "clockwork_gear": 6}},
 	"hand_cart": {"name": "Hand cart", "snap": "cell2", "layer": "object", "size": Vector3(1.6, 0.9, 1.0), "cost": {"log": 8, "fiber": 6}},
 }
 
 ## Machines run recipes (see Smelting): you start them from the structure.
-const MACHINES := ["kiln", "furnace", "blast_furnace", "anvil", "windmill"]
+const MACHINES := ["kiln", "furnace", "blast_furnace", "anvil", "windmill", "foundry", "factory"]
 ## Pieces that must be built beside water, and how close the water has to be.
 const NEEDS_WATER := ["waterwheel"]
 const WATER_REACH := 7.0
@@ -57,7 +60,7 @@ const OTHER_FOOTPRINTS := {
 	"trader": {"layer": "object", "size": Vector3(2.4, 2.4, 1.6)},
 }
 
-const ORDER := ["foundation", "stone_floor", "wall", "stone_wall", "doorway", "roof", "fence", "chest", "reed_basket", "bed", "totem", "fire_circle", "library", "kiln", "furnace", "blast_furnace", "anvil", "waterwheel", "hand_cart", "windmill", "castle_wall", "castle_gate", "castle_tower", "market", "track", "ore_cart", "grand_exchange"]
+const ORDER := ["foundation", "stone_floor", "wall", "stone_wall", "doorway", "roof", "fence", "chest", "reed_basket", "bed", "totem", "fire_circle", "library", "kiln", "furnace", "blast_furnace", "anvil", "waterwheel", "hand_cart", "windmill", "castle_wall", "castle_gate", "castle_tower", "market", "track", "ore_cart", "grand_exchange", "steam_engine", "foundry", "factory"]
 
 
 static func get_piece(id: String) -> Dictionary:

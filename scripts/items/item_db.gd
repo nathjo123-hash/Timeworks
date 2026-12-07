@@ -69,6 +69,9 @@ const ITEMS := {
 	"steel_helm": {"name": "Steel helm", "colour": Color(0.72, 0.76, 0.82), "stack": 1, "armour": 11, "slot": "head"},
 	"steel_cuirass": {"name": "Steel cuirass", "colour": Color(0.7, 0.74, 0.8), "stack": 1, "armour": 19, "slot": "body"},
 	"steel_greaves": {"name": "Steel greaves", "colour": Color(0.68, 0.72, 0.78), "stack": 1, "armour": 14, "slot": "legs"},
+	"coal": {"name": "Coal", "colour": Color(0.1, 0.1, 0.12)},
+	"steel_plate": {"name": "Steel plate", "colour": Color(0.6, 0.65, 0.72)},
+	"piston": {"name": "Piston", "colour": Color(0.66, 0.5, 0.3)},
 }
 
 const DEFAULT_STACK := 50
