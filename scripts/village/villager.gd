@@ -337,4 +337,15 @@ func _say(text: String) -> void:
 
 func _build_model() -> Humanoid:
 	var tint := Color.from_hsv(fmod(absf(float(hash(data["name"]))) / 1000.0, 1.0), 0.45, 0.75)
-	return Humanoid.new(Humanoid.villager_style(data["name"], tint))
+	return Humanoid.new(Humanoid.villager_style(data["name"], tint, manager.age if manager else 2))
+
+
+## Swaps the model for one dressed for the current age.
+func restyle() -> void:
+	if _model:
+		var rot := _model.rotation
+		remove_child(_model)
+		_model.queue_free()
+		_model = _build_model()
+		_model.rotation = rot
+		add_child(_model)
