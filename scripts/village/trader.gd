@@ -43,6 +43,9 @@ const EXCHANGE := [
 	{"give": {"coin": 45}, "get": {"clockwork_gear": 1}},
 	{"give": {"coin": 7}, "get": {"iron_ore": 2}},
 	{"give": {"coin": 8}, "get": {"ember_shard": 1}},
+	{"give": {"coal": 1}, "get": {"coin": 2}},
+	{"give": {"coin": 5}, "get": {"coal": 2}},
+	{"give": {"steel_plate": 1}, "get": {"coin": 10}},
 ]
 
 

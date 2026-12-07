@@ -54,13 +54,23 @@ const WHEEL_RANGE := 12.0
 const WHEEL_BOOST := 2.0
 
 
-## How fast a machine works: WHEEL_BOOST with a waterwheel close by, otherwise 1.
+## A steam engine drives machines nearby too, a little harder than a waterwheel, and needs no water.
+const ENGINE_BOOST := 2.5
+
+
+## How fast a machine works: the best boost from a waterwheel or steam engine close by, otherwise 1.
 static func boost(s: Dictionary, state: WorldState) -> float:
 	var at := state.structure_position(s)
+	var best := 1.0
 	for w in state.structures:
-		if w["type"] == "waterwheel" and Gatherer._flat_dist(state.structure_position(w), at) <= WHEEL_RANGE:
-			return WHEEL_BOOST
-	return 1.0
+		var b := 1.0
+		if w["type"] == "waterwheel":
+			b = WHEEL_BOOST
+		elif w["type"] == "steam_engine":
+			b = ENGINE_BOOST
+		if b > best and Gatherer._flat_dist(state.structure_position(w), at) <= WHEEL_RANGE:
+			best = b
+	return best
 
 
 ## Moves the job on. Returns true on the frame it finishes. boost > 1 works faster.

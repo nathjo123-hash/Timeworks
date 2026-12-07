@@ -361,7 +361,7 @@ func _use_structure(s: Dictionary) -> void:
 			trade_panel.day = _day()
 			trade_panel.refresh()
 			hud.open_panel(trade_panel)
-		"kiln", "furnace", "blast_furnace", "anvil", "windmill":
+		"kiln", "furnace", "blast_furnace", "anvil", "windmill", "foundry", "factory":
 			work_panel.machine = s
 			work_panel.refresh()
 			hud.open_panel(work_panel)

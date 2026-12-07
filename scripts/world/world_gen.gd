@@ -31,6 +31,7 @@ const CLAY_CHANCE := 0.3
 ## Iron rock sites and golem-guarded ruins. Both only exist beyond the safe start area.
 const IRON_CHANCE := [0.0, 0.1, 0.13, 0.16]
 const RUIN_CHANCE := [0.0, 0.05, 0.07, 0.09]
+const COAL_CHANCE := [0.0, 0.1, 0.13, 0.16]
 const IRON_MIN_DIST := 90.0
 
 ## Chance per 4 m cell of each prop type, by biome.
@@ -168,6 +169,7 @@ func props_for_chunk(cx: int, cz: int, chunk_size: float) -> Array:
 	_add_clay(out, cx, cz, chunk_size)
 	_add_iron(out, cx, cz, chunk_size)
 	_add_ruins(out, cx, cz, chunk_size)
+	_add_coal(out, cx, cz, chunk_size)
 	return out
 
 
@@ -200,17 +202,17 @@ func ore_site(cx: int, cz: int, chunk_size: float) -> Dictionary:
 	return {"kind": kind, "pos": Vector3(x, h, z), "count": 1 + ring + extra, "guard": guard, "guard_count": guard_count}
 
 
-## A deterministic site for `kind` ("iron" or "ruin") in a chunk, or {}: {pos, count, guard, guard_count}.
+## A deterministic site for `kind` ("iron", "ruin" or "coal") in a chunk, or {}: {pos, count, guard, guard_count}.
 func _special_site(kind: String, cx: int, cz: int, chunk_size: float) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash_chunk(world_seed + (6101 if kind == "iron" else 6203), cx, cz)
+	rng.seed = hash_chunk(world_seed + {"iron": 6101, "ruin": 6203, "coal": 6403}[kind], cx, cz)
 	var center := Vector3((cx + 0.5) * chunk_size, 0.0, (cz + 0.5) * chunk_size)
 	var ring := clampi(Combat.ring(center), 0, 3)
 	var roll := rng.randf()
 	var x := cx * chunk_size + rng.randf_range(8.0, chunk_size - 8.0)
 	var z := cz * chunk_size + rng.randf_range(8.0, chunk_size - 8.0)
 	var extra := rng.randi_range(0, 2)
-	var chance: float = (IRON_CHANCE if kind == "iron" else RUIN_CHANCE)[ring]
+	var chance: float = {"iron": IRON_CHANCE, "ruin": RUIN_CHANCE, "coal": COAL_CHANCE}[kind][ring]
 	if roll >= chance or x * x + z * z < IRON_MIN_DIST * IRON_MIN_DIST:
 		return {}
 	var h := height(x, z)
@@ -227,7 +229,7 @@ func _special_site(kind: String, cx: int, cz: int, chunk_size: float) -> Diction
 	elif ring >= 1:
 		guard = "bandit"
 		guard_count = 2
-	return {"pos": Vector3(x, h, z), "count": (2 + extra) if kind == "iron" else 3, "guard": guard, "guard_count": guard_count}
+	return {"pos": Vector3(x, h, z), "count": 3 if kind == "ruin" else 2 + extra, "guard": guard, "guard_count": guard_count}
 
 
 func iron_site(cx: int, cz: int, chunk_size: float) -> Dictionary:
@@ -253,6 +255,27 @@ func _add_iron(out: Array, cx: int, cz: int, chunk_size: float) -> void:
 		var h := height(x, z)
 		if h > SEA_LEVEL + 0.3:
 			out.append({"type": "iron_rock", "pos": Vector3(x, h, z), "rot": rng.randf() * TAU, "scale": rng.randf_range(0.9, 1.2)})
+
+
+func coal_site(cx: int, cz: int, chunk_size: float) -> Dictionary:
+	return _special_site("coal", cx, cz, chunk_size)
+
+
+func _add_coal(out: Array, cx: int, cz: int, chunk_size: float) -> void:
+	var site := coal_site(cx, cz, chunk_size)
+	if site.is_empty():
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash_chunk(world_seed + 6409, cx, cz)
+	var c: Vector3 = site["pos"]
+	for k in int(site["count"]):
+		var a := rng.randf() * TAU
+		var d := rng.randf_range(0.0, 3.2)
+		var x := c.x + cos(a) * d
+		var z := c.z + sin(a) * d
+		var h := height(x, z)
+		if h > SEA_LEVEL + 0.3:
+			out.append({"type": "coal_rock", "pos": Vector3(x, h, z), "rot": rng.randf() * TAU, "scale": rng.randf_range(0.9, 1.2)})
 
 
 func _add_ruins(out: Array, cx: int, cz: int, chunk_size: float) -> void:
@@ -376,11 +399,11 @@ func creatures_for_chunk(cx: int, cz: int, chunk_size: float) -> Array:
 		var sp: Vector3 = site["pos"]
 		_add_group(out, rng, site["guard"], int(site["guard_count"]), sp.x + 4.0, sp.z)
 	# Iron guards, then golems at the ruins (fresh rngs, so nothing above shifts).
-	for kind in ["iron", "ruin"]:
+	for kind in ["iron", "ruin", "coal"]:
 		var s2 := _special_site(kind, cx, cz, chunk_size)
 		if not s2.is_empty() and s2["guard"] != "":
 			var grng := RandomNumberGenerator.new()
-			grng.seed = hash_chunk(world_seed + 6301 + (0 if kind == "iron" else 7), cx, cz)
+			grng.seed = hash_chunk(world_seed + 6301 + {"iron": 0, "ruin": 7, "coal": 14}[kind], cx, cz)
 			var gp: Vector3 = s2["pos"]
 			_add_group(out, grng, s2["guard"], int(s2["guard_count"]), gp.x + 4.0, gp.z)
 	return out

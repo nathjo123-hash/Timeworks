@@ -65,12 +65,25 @@ const NODES := {
 	"clockwork_regulator": {"name": "The Clockwork Regulator", "age": 5, "tier": 3, "needs": ["clockwork", "railways", "banking"], "building": "library",
 		"cost": {"steel_bar": 10, "rune_shard": 8}, "time": 480.0,
 		"parts": ["clockwork_regulator"], "text": "How to build the timekeeper of a time machine. Lets you build the Clockwork Regulator."},
+	# ---- Industrial Age.
+	"coal_mining": {"name": "Coal mining", "age": 6, "tier": 1, "needs": ["clockwork"], "building": "library", "cost": {"steel_bar": 4, "bread": 5}, "time": 420.0,
+		"mining": ["coal_rock"], "text": "Black rock that burns hotter than wood. Lets you mine coal."},
+	"steam_power": {"name": "Steam power", "age": 6, "tier": 2, "needs": ["coal_mining"], "building": "library", "cost": {"steel_bar": 8, "clockwork_gear": 4}, "time": 480.0,
+		"pieces": ["steam_engine"], "text": "Boiling water drives a piston. Unlocks the steam engine: it speeds up machines nearby, no water needed."},
+	"steelworks": {"name": "Steelworks", "age": 6, "tier": 2, "needs": ["coal_mining"], "building": "library", "cost": {"brick": 20, "steel_bar": 4}, "time": 480.0,
+		"pieces": ["foundry"], "text": "Coal-fired casting on a grand scale. Unlocks the foundry: more steel from iron, and steel plate."},
+	"mass_production": {"name": "Mass production", "age": 6, "tier": 3, "needs": ["steam_power", "steelworks"], "building": "library", "cost": {"steel_bar": 10, "clockwork_gear": 6}, "time": 540.0,
+		"pieces": ["factory"], "text": "Parts made by the hundred. Unlocks the factory: gear presses and pistons."},
+	"pressure_drive": {"name": "The Pressure Drive", "age": 6, "tier": 4, "needs": ["steam_power", "steelworks", "mass_production"], "building": "library",
+		"cost": {"steel_plate": 6, "rune_shard": 8}, "time": 600.0,
+		"parts": ["pressure_drive"], "text": "How to build the engine of a time machine. Lets you build the Pressure Drive."},
 }
 const ORDER := ["storytelling", "stone_tools", "weaving", "stone_building", "ember_lore", "ember_core",
 	"writing", "pottery", "prospecting", "wheel_and_cart", "smelting", "bronze_working", "bronze_casing",
 	"iron_prospecting", "blast_furnace", "waterwheel", "arcana_lore", "iron_frame",
 	"masonry", "milling", "trade_guilds", "rune_lens",
-	"clockwork", "railways", "banking", "clockwork_regulator"]
+	"clockwork", "railways", "banking", "clockwork_regulator",
+	"coal_mining", "steam_power", "steelworks", "mass_production", "pressure_drive"]
 
 var done: Array = []
 var current := ""
