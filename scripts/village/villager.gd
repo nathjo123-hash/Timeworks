@@ -32,6 +32,8 @@ var _model: Humanoid
 var _label: Label3D
 var _complained := false
 var _rng := RandomNumberGenerator.new()
+var _task := {}    # builder: {ghost, item, count} being fetched
+var _ghost := {}   # builder: the ghost the carried things are for
 
 
 func _ready() -> void:
@@ -128,6 +130,9 @@ func _idle(delta: float) -> void:
 
 
 func _work(delta: float, job: String) -> void:
+	if job == "builder":
+		_build(delta)
+		return
 	if _carried() >= capacity() or (mode == "to_store"):
 		_go_store(delta)
 		return
@@ -253,6 +258,70 @@ func _study(delta: float) -> void:
 	if _timer >= WORK_TIME["scholar"]:
 		_timer = 0.0
 		data["job_xp"] = int(data["job_xp"]) + 2
+
+
+## Builders fetch what ghost buildings still need from the village chests and carry it over.
+func _build(delta: float) -> void:
+	var st := manager.state
+	if not _carry.is_empty():
+		if _ghost.is_empty() or not st.ghosts.has(_ghost):
+			_put_back()
+			return
+		mode = "to_work"
+		if not _walk_to(st.structure_position(_ghost), delta, Ghosts.reach(_ghost) - 0.5):
+			return
+		for id in _carry.keys():
+			var used := Ghosts.give(_ghost, id, int(_carry[id]))
+			manager.unreserve(_ghost, id, int(_carry[id]))
+			_carry[id] = int(_carry[id]) - used
+			if int(_carry[id]) <= 0:
+				_carry.erase(id)
+		data["job_xp"] = int(data["job_xp"]) + 3
+		var g := _ghost
+		_ghost = {}
+		manager.ghost_delivered(g)
+		_put_back()
+		return
+	if _task.is_empty() or not st.ghosts.has(_task["ghost"]):
+		_task = manager.ghost_task(position)
+		if _task.is_empty():
+			_idle(delta)
+			return
+	var chest := _chest_with(_task["item"])
+	if chest.is_empty():
+		_task = {}
+		return
+	mode = "to_store"
+	if not _walk_to(st.structure_position(chest), delta, 1.6):
+		return
+	var n := Village.take(st, _task["item"], mini(capacity(), int(_task["count"])))
+	if n > 0:
+		_carry = {_task["item"]: n}
+		_ghost = _task["ghost"]
+		manager.reserve(_ghost, _task["item"], n)
+	_task = {}
+
+
+## Anything a builder is left holding goes back into the chests.
+func _put_back() -> void:
+	for id in _carry.keys():
+		Village.deliver(manager.state, id, int(_carry[id]))
+	_carry.clear()
+	_ghost = {}
+	mode = "idle"
+
+
+func _chest_with(id: String) -> Dictionary:
+	var best := {}
+	var best_d := INF
+	for c in Village.structures_of(manager.state, "chest"):
+		if Village.chest_inventory(c).count(id) <= 0:
+			continue
+		var d := Gatherer._flat_dist(position, manager.state.structure_position(c))
+		if d < best_d:
+			best_d = d
+			best = c
+	return best
 
 
 func capacity() -> int:
