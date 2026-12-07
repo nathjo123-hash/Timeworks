@@ -265,6 +265,43 @@ func _add(s: Dictionary) -> void:
 			_wheels.append(sails)
 			_machine_glow(root, Vector3(0, 0.75, 1.15))
 			_fx(root, "dust", Vector3(0, 1.1, 1.2), true)
+		"steam_engine":
+			var iron_dark := Color(0.2, 0.21, 0.24)
+			_block(root, Vector3(2.4, 0.5, 2.4), Vector3(0, 0.25, 0), STONE_DARK, true)
+			_block(root, Vector3(1.4, 1.6, 1.4), Vector3(-0.3, 1.3, 0), iron_dark, false)    # boiler
+			_block(root, Vector3(0.5, 1.2, 0.5), Vector3(-0.3, 2.7, 0), iron_dark, false)    # chimney
+			_block(root, Vector3(0.5, 1.4, 0.5), Vector3(0.8, 1.2, 0.3), Color(0.55, 0.42, 0.25), false)   # piston
+			_block(root, Vector3(0.9, 0.12, 0.12), Vector3(0.7, 2.0, 0.3), Color(0.7, 0.7, 0.74), false)  # rod
+			_block(root, Vector3(0.7, 0.5, 0.2), Vector3(-0.3, 0.6, 0.75), Color(0.1, 0.07, 0.06), false)  # firebox
+			# The engine never runs a job of its own: it is always fired, so its glow and smoke stay on.
+			_machine_glow(root, Vector3(-0.3, 0.55, 0.85))
+			root.get_node("Glow").visible = true
+			_fx(root, "smoke", Vector3(-0.3, 3.4, 0), false, 1.2)
+			_fx(root, "dust", Vector3(0.8, 0.3, 0.6), false, 0.8)
+		"foundry":
+			_block(root, Vector3(3.0, 0.5, 2.6), Vector3(0, 0.25, 0), STONE_DARK, true)
+			_block(root, Vector3(2.4, 2.0, 2.0), Vector3(0, 1.5, 0), BRICK.darkened(0.15), true)
+			_block(root, Vector3(1.4, 1.0, 1.4), Vector3(0, 3.0, 0), STONE_DARK, false)
+			_block(root, Vector3(0.8, 0.6, 0.8), Vector3(0, 3.8, 0), BRICK.darkened(0.3), false)
+			_block(root, Vector3(1.0, 0.7, 0.2), Vector3(0, 0.9, 1.02), Color(0.1, 0.07, 0.06), false)    # tap hole
+			_block(root, Vector3(0.7, 0.3, 0.9), Vector3(0, 0.55, 1.5), Color(0.35, 0.36, 0.4), false)    # mould trough
+			_machine_glow(root, Vector3(0, 0.9, 1.1))
+			_fx(root, "smoke", Vector3(0, 4.3, 0), true, 1.5)
+			_fx(root, "sparks", Vector3(0, 0.9, 1.3), true)
+			_fx(root, "embers", Vector3(0, 0.9, 1.1), true)
+		"factory":
+			var wall := Color(0.55, 0.3, 0.24)
+			_block(root, Vector3(4.4, 0.4, 3.4), Vector3(0, 0.2, 0), STONE_DARK, true)
+			_block(root, Vector3(4.0, 2.6, 3.0), Vector3(0, 1.7, 0), wall, true)
+			for k in 3:   # sawtooth roof
+				_block(root, Vector3(1.3, 0.9, 3.0), Vector3(-1.4 + k * 1.4, 3.45, 0), Color(0.3, 0.3, 0.34), false)
+			_block(root, Vector3(0.7, 3.0, 0.7), Vector3(1.6, 4.4, -0.8), wall.darkened(0.2), false)      # chimney
+			_block(root, Vector3(1.2, 1.4, 0.15), Vector3(0, 1.1, 1.52), Color(0.15, 0.1, 0.08), false)   # doors
+			for k in 3:
+				_block(root, Vector3(0.5, 0.5, 0.1), Vector3(-1.4 + k * 1.4, 2.3, 1.52), Color(0.95, 0.85, 0.5), false)
+			_machine_glow(root, Vector3(0, 1.1, 1.6))
+			_fx(root, "smoke", Vector3(1.6, 6.0, -0.8), true, 1.6)
+			_fx(root, "sparks", Vector3(0, 1.2, 1.7), true)
 		"castle_wall":
 			_block(root, Vector3(4, 5, 0.8), Vector3(0, 2.5, 0), STONE, true)
 			for k in 4:
@@ -687,8 +724,8 @@ static func _box(size: Vector3) -> BoxMesh:
 
 static func _cone(r: float, h: float) -> CylinderMesh:
 	var m := CylinderMesh.new()
-	m.top_radius = 0.0
-	m.bottom_radius = r
+	m.top_radius = r
+	m.bottom_radius = r * 0.0 + r if false else r
 	m.height = h
 	m.radial_segments = 5
 	m.rings = 1
