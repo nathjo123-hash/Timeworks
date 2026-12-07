@@ -147,6 +147,9 @@ func _ready() -> void:
 			gatherer.stop())
 	build.message.connect(func(t: String) -> void: hud.toasts.show_text(t))
 	gatherer.used.connect(_use_structure)
+	gatherer.ghost_used.connect(_fill_ghost)
+	tribe.ghost_changed.connect(structures.refresh_ghost)
+	tribe.ghost_finished.connect(_finish_ghost)
 	tribe.message.connect(func(t: String) -> void: hud.toasts.show_text(t, Color(1.0, 0.9, 0.6)))
 	village_panel = VillagePanel.new()
 	village_panel.manager = tribe
@@ -385,6 +388,34 @@ func _use_structure(s: Dictionary) -> void:
 					hud.close_panel()
 					hud.toasts.show_text("You got everything back"))
 			hud.open_chest(inventory, loot)
+
+
+## Tapping a planned building puts in whatever it still needs from your bag.
+func _fill_ghost(g: Dictionary) -> void:
+	var moved := Ghosts.fill_from(g, inventory)
+	if Ghosts.is_complete(g):
+		_finish_ghost(g)
+		return
+	if moved.is_empty():
+		hud.toasts.show_text("It still needs %s" % Ghosts.missing_text(g))
+		return
+	audio.play("place", 0.7)
+	structures.refresh_ghost(g)
+	hud.toasts.show_text("Put it in. Still needs %s" % Ghosts.missing_text(g))
+
+
+## A ghost has everything it needs: it becomes the real building.
+func _finish_ghost(g: Dictionary) -> void:
+	if not state.ghosts.has(g):
+		return
+	structures.remove_ghost(g)
+	var s := Ghosts.complete(state, g)
+	if BuildPieces.clears_props(s["type"]):
+		_clear_ground(BuildGrid.footprint(s["type"], state.structure_position(s), float(s.get("rot", 0.0))))
+	structures.add(s)
+	audio.play("place", 1.0)
+	hud.toasts.show_text("The %s is built!" % BuildPieces.PIECES[s["type"]]["name"].to_lower(), Color(0.7, 1.0, 0.7))
+	_check_guide()
 
 
 ## What the player holds: the tool for the job while gathering, otherwise the best weapon.
