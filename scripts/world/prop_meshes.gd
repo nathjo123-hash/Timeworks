@@ -18,13 +18,14 @@ const COPPER := Color(0.78, 0.46, 0.26)
 const COPPER_GREEN := Color(0.3, 0.62, 0.5)
 const TIN := Color(0.78, 0.8, 0.86)
 const IRON_ORE := Color(0.62, 0.34, 0.24)
+const COAL := Color(0.09, 0.09, 0.11)
 const CLAY := Color(0.66, 0.44, 0.32)
 
 ## Collision radius and height for props that block the player; others have none.
 const COLLIDERS := {
 	"pine": [0.35, 3.0], "oak": [0.4, 3.0], "palm": [0.3, 3.0], "dead_tree": [0.3, 3.0],
 	"cactus": [0.35, 2.0], "rock": [0.7, 1.0], "boulder": [1.4, 2.2], "ember_rock": [0.8, 1.2],
-	"copper_rock": [0.7, 1.0], "tin_rock": [0.7, 1.0], "iron_rock": [0.7, 1.0], "ruin": [0.6, 2.4],
+	"copper_rock": [0.7, 1.0], "tin_rock": [0.7, 1.0], "iron_rock": [0.7, 1.0], "coal_rock": [0.7, 1.0], "ruin": [0.6, 2.4],
 }
 const EMBER_ROCK := Color(0.24, 0.2, 0.2)
 const EMBER := Color(1.0, 0.5, 0.12)
@@ -209,6 +210,8 @@ static func _build(type: String) -> Mesh:
 			_ore(b, TIN, Color(0.5, 0.56, 0.7))
 		"iron_rock":
 			_ore(b, IRON_ORE, Color(0.85, 0.5, 0.3))
+		"coal_rock":
+			_ore(b, COAL, Color(0.45, 0.5, 0.6))
 		"ruin":
 			var ruin_stone := Color(0.52, 0.5, 0.5)
 			b.add(_cyl(0.55, 0.65, 0.3, 6), Vector3(0, 0.15, 0), ruin_stone.darkened(0.1))
