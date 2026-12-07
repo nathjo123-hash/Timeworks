@@ -58,9 +58,47 @@ const WHEEL_BOOST := 2.0
 const ENGINE_BOOST := 2.5
 
 
-## How fast a machine works: the best boost from a waterwheel or steam engine close by, otherwise 1.
+## Electricity: a generator powers anything within POWER_RANGE, and power poles carry it on. A pole joins
+## the grid when it stands within POLE_REACH of a generator or of another pole that is already on it.
+const ELECTRIC_BOOST := 3.0
+const POWER_RANGE := 10.0
+const POLE_REACH := 14.0
+
+
+## Where power can be drawn from: every generator, and every pole linked to one. Pure; recomputed on demand.
+static func power_points(state: WorldState) -> Array:
+	var on: Array = []
+	var poles: Array = []
+	for w in state.structures:
+		if w["type"] == "generator":
+			on.append(state.structure_position(w))
+		elif w["type"] == "power_pole":
+			poles.append(state.structure_position(w))
+	var i := 0
+	while i < on.size():
+		var src: Vector3 = on[i]
+		for k in range(poles.size() - 1, -1, -1):
+			if Gatherer._flat_dist(src, poles[k]) <= POLE_REACH:
+				on.append(poles[k])
+				poles.remove_at(k)
+		i += 1
+	return on
+
+
+## True when pos is close enough to a generator or a linked pole. Pass points to reuse a computed grid.
+static func powered(pos: Vector3, state: WorldState, points = null) -> bool:
+	var pts: Array = points if points != null else power_points(state)
+	for p in pts:
+		if Gatherer._flat_dist(p, pos) <= POWER_RANGE:
+			return true
+	return false
+
+
+## How fast a machine works: the best boost from the grid, a steam engine or a waterwheel close by, otherwise 1.
 static func boost(s: Dictionary, state: WorldState) -> float:
 	var at := state.structure_position(s)
+	if powered(at, state):
+		return ELECTRIC_BOOST
 	var best := 1.0
 	for w in state.structures:
 		var b := 1.0
