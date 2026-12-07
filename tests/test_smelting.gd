@@ -48,7 +48,7 @@ func test_machines_list_their_recipes() -> void:
 	assert_true(Smelting.for_machine("kiln").has("charcoal"))
 	assert_true(Smelting.for_machine("furnace").has("bronze_bar"))
 	assert_true(Smelting.for_machine("anvil").has("bronze_cuirass"))
-	assert_eq(Smelting.for_machine("kiln").size(), 2)
+	assert_eq(Smelting.for_machine("kiln").size(), 3)   # charcoal, brick, cement
 
 
 func test_bronze_gear_is_better_than_stone() -> void:
