@@ -74,6 +74,10 @@ const ITEMS := {
 	"piston": {"name": "Piston", "colour": Color(0.66, 0.5, 0.3)},
 	"copper_wire": {"name": "Copper wire", "colour": Color(0.9, 0.52, 0.28)},
 	"magnet": {"name": "Magnet", "colour": Color(0.75, 0.2, 0.22)},
+	"cement": {"name": "Cement", "colour": Color(0.72, 0.72, 0.7)},
+	"asphalt": {"name": "Asphalt", "colour": Color(0.16, 0.16, 0.18)},
+	"glass": {"name": "Glass", "colour": Color(0.7, 0.88, 0.95)},
+	"circuit_board": {"name": "Circuit board", "colour": Color(0.2, 0.55, 0.3)},
 }
 
 const DEFAULT_STACK := 50

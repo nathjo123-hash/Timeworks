@@ -51,6 +51,11 @@ const PARTS := {
 		{"name": "Rune magnets", "needs": {"magnet": 8, "rune_shard": 15, "ember_shard": 10}, "text": "Magnets set with rune shards, so the coil sings across time."},
 		{"name": "Switch-on and feast", "needs": {"coal": 40, "bread": 25, "cooked_meat": 25}, "text": "The coil hums into life, the lamps come on, and the whole city feasts."},
 	]},
+	"navigation_computer": {"name": "Navigation Computer", "steps": [
+		{"name": "Casing and screen", "needs": {"circuit_board": 20, "glass": 20, "steel_plate": 15}, "text": "A steel case, a glass screen, and row on row of circuit boards."},
+		{"name": "Rune memory", "needs": {"circuit_board": 10, "rune_shard": 20, "ember_shard": 12}, "text": "Rune shards wired in as memory, so the machine remembers every age it has seen."},
+		{"name": "Boot-up and feast", "needs": {"cement": 40, "bread": 30, "cooked_meat": 30}, "text": "A concrete plinth, the screen flickers on, and the whole city feasts."},
+	]},
 }
 
 
