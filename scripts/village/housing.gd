@@ -70,14 +70,39 @@ static func plot_rect(pos: Vector3) -> Rect2:
 	return Rect2(pos.x - PLOT * 0.5, pos.z - PLOT * 0.5, PLOT, PLOT)
 
 
-## True when anything already built (on any layer) overlaps the plot.
-static func blocked(pos: Vector3, structures: Array) -> bool:
+## True when anything built or planned (on any layer) overlaps the plot, or the zones rule it out.
+static func blocked(pos: Vector3, structures: Array, zones := {}) -> bool:
 	var r := plot_rect(pos)
+	if not zone_ok(pos, zones):
+		return true
 	for s in structures:
 		var sp := Vector3(s["pos"][0], s["pos"][1], s["pos"][2])
 		if r.intersects(BuildGrid.footprint(s["type"], sp, float(s.get("rot", 0.0)))):
 			return true
 	return false
+
+
+## Homes never touch a factory zone, and once any town zone is marked their middle must be in one.
+static func zone_ok(pos: Vector3, zones: Dictionary) -> bool:
+	if zones.is_empty():
+		return true
+	var any_town := false
+	for k in zones:
+		if zones[k]["kind"] == "town":
+			any_town = true
+			break
+	if any_town:
+		var mid = zones.get(WorldState.zone_key(pos.x, pos.z))
+		if mid == null or mid["kind"] != "town":
+			return false
+	var r := plot_rect(pos)
+	var s := WorldState.ZONE_SIZE
+	for i in range(floori(r.position.x / s), floori(r.end.x / s) + 1):
+		for j in range(floori(r.position.y / s), floori(r.end.y / s) + 1):
+			var z = zones.get("%d:%d" % [i, j])
+			if z != null and z["kind"] == "factory":
+				return false
+	return true
 
 
 static func homes(state: WorldState) -> Array:

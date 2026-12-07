@@ -11,6 +11,11 @@ var clock := 0.0
 var depleted := {}          # "cx:cz:id" -> clock time it regrows
 var structures: Array = []  # {type, pos: [x,y,z], rot, crop, planted}
 var slain := {}             # "cx:cz:creature id" -> clock time it comes back
+## Planned buildings waiting for materials: {type, pos, rot, need: {item: count}}. Not real structures yet.
+var ghosts: Array = []
+## Marked 4 m squares: "i:j" -> {kind: "town" or "factory", y}.
+var zones := {}
+const ZONE_SIZE := 4.0
 
 
 static func key(c: Vector2i, id: int) -> String:
@@ -64,6 +69,37 @@ func remove_structure(s: Dictionary) -> void:
 	structures.erase(s)
 
 
+func add_ghost(type: String, pos: Vector3, rot: float, need: Dictionary) -> Dictionary:
+	var g := {"type": type, "pos": [pos.x, pos.y, pos.z], "rot": rot, "need": need.duplicate()}
+	ghosts.append(g)
+	return g
+
+
+static func zone_key(x: float, z: float) -> String:
+	return "%d:%d" % [floori(x / ZONE_SIZE), floori(z / ZONE_SIZE)]
+
+
+## The middle of a zone square, on the ground it was marked at.
+func zone_center(key: String) -> Vector3:
+	var parts := key.split(":")
+	return Vector3((int(parts[0]) + 0.5) * ZONE_SIZE, float(zones[key].get("y", 0.0)), (int(parts[1]) + 0.5) * ZONE_SIZE)
+
+
+func zone_at(x: float, z: float) -> String:
+	var k := zone_key(x, z)
+	return str(zones[k]["kind"]) if zones.has(k) else ""
+
+
+## Marks the square under (x, z) as kind; marking it with the same kind again clears it. Returns the new kind.
+func toggle_zone(x: float, z: float, kind: String, y: float) -> String:
+	var k := zone_key(x, z)
+	if zones.has(k) and zones[k]["kind"] == kind:
+		zones.erase(k)
+		return ""
+	zones[k] = {"kind": kind, "y": y}
+	return kind
+
+
 func structure_position(s: Dictionary) -> Vector3:
 	var p: Array = s["pos"]
 	return Vector3(p[0], p[1], p[2])
@@ -82,7 +118,8 @@ func crop_progress(s: Dictionary) -> float:
 
 
 func to_data() -> Dictionary:
-	return {"clock": clock, "depleted": depleted.duplicate(), "structures": structures.duplicate(true), "slain": slain.duplicate()}
+	return {"clock": clock, "depleted": depleted.duplicate(), "structures": structures.duplicate(true), "slain": slain.duplicate(),
+		"ghosts": ghosts.duplicate(true), "zones": zones.duplicate(true)}
 
 
 func from_data(d: Dictionary) -> void:
@@ -97,6 +134,26 @@ func from_data(d: Dictionary) -> void:
 	if sl is Dictionary:
 		for k in sl:
 			slain[str(k)] = float(sl[k])
+	ghosts.clear()
+	var gh = d.get("ghosts", [])
+	if gh is Array:
+		for g in gh:
+			if g is Dictionary and BuildPieces.is_piece(str(g.get("type", ""))) and g.get("pos") is Array and g["pos"].size() == 3:
+				var need := {}
+				var raw = g.get("need", {})
+				if raw is Dictionary:
+					for k in raw:
+						if int(raw[k]) > 0:
+							need[str(k)] = int(raw[k])
+				ghosts.append({"type": str(g["type"]), "pos": [float(g["pos"][0]), float(g["pos"][1]), float(g["pos"][2])],
+					"rot": float(g.get("rot", 0.0)), "need": need})
+	zones.clear()
+	var zn = d.get("zones", {})
+	if zn is Dictionary:
+		for k in zn:
+			var z = zn[k]
+			if z is Dictionary and str(z.get("kind", "")) in ["town", "factory"]:
+				zones[str(k)] = {"kind": str(z["kind"]), "y": float(z.get("y", 0.0))}
 	structures.clear()
 	var st = d.get("structures", [])
 	if st is Array:
