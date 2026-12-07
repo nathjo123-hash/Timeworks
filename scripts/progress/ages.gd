@@ -46,6 +46,11 @@ const PARTS := {
 		{"name": "Pistons", "needs": {"piston": 6, "steel_bar": 10, "coal": 20}, "text": "Pistons fitted, and coal piled high to raise steam."},
 		{"name": "Firing and feast", "needs": {"coal": 30, "bread": 20, "cooked_meat": 20}, "text": "The boiler is fired for the first time, and the whole city feasts."},
 	]},
+	"dynamo_coil": {"name": "Dynamo Coil", "steps": [
+		{"name": "Winding", "needs": {"copper_wire": 60, "steel_plate": 15}, "text": "Miles of copper wire wound tight around a steel core."},
+		{"name": "Rune magnets", "needs": {"magnet": 8, "rune_shard": 15, "ember_shard": 10}, "text": "Magnets set with rune shards, so the coil sings across time."},
+		{"name": "Switch-on and feast", "needs": {"coal": 40, "bread": 25, "cooked_meat": 25}, "text": "The coil hums into life, the lamps come on, and the whole city feasts."},
+	]},
 }
 
 
