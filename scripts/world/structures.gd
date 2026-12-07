@@ -724,8 +724,8 @@ static func _box(size: Vector3) -> BoxMesh:
 
 static func _cone(r: float, h: float) -> CylinderMesh:
 	var m := CylinderMesh.new()
-	m.top_radius = r
-	m.bottom_radius = r * 0.0 + r if false else r
+	m.top_radius = 0.0
+	m.bottom_radius = r
 	m.height = h
 	m.radial_segments = 5
 	m.rings = 1
