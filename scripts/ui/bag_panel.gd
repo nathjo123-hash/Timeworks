@@ -13,6 +13,9 @@ var research: Research
 var near_campfire: Callable
 
 var _tab := "bag"
+## Move mode: tap a stack, then the slot it should go to (the first six are the hotbar).
+var _moving := false
+var _picked := -1
 var _content: VBoxContainer
 var _tab_buttons := {}
 
@@ -75,7 +78,22 @@ func refresh() -> void:
 
 
 func _fill_bag() -> void:
-	_content.add_child(_label("Tap food to eat it, or a campfire or farm plot to place it.", 24, Color(0.8, 0.8, 0.8)))
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 16)
+	var hint := "Tap a stack, then the slot to move it to. The top six are your hotbar." if _moving \
+		else "Tap food to eat it, or a campfire or farm plot to place it."
+	if _moving and _picked >= 0:
+		hint = "Now tap where the %s should go." % ItemDB.item_name(inventory.slots[_picked]["id"]).to_lower() if inventory.slots[_picked] != null else hint
+	var l := _label(hint, 24, Color(1.0, 0.85, 0.4) if _moving else Color(0.8, 0.8, 0.8))
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(l)
+	var mv := _button("Done" if _moving else "Move", Vector2(170, 70))
+	mv.pressed.connect(func() -> void:
+		_moving = not _moving
+		_picked = -1
+		refresh())
+	top.add_child(mv)
+	_content.add_child(top)
 	var grid := GridContainer.new()
 	grid.columns = 6
 	grid.add_theme_constant_override("h_separation", 10)
@@ -87,14 +105,35 @@ func _fill_bag() -> void:
 		b.add_theme_font_size_override("font_size", 22)
 		if s != null:
 			var sb := StyleBoxFlat.new()
-			sb.bg_color = ItemIcons.SLOT_BG
+			sb.bg_color = ItemIcons.SLOT_BG if i != _picked else Color(0.55, 0.45, 0.15)
 			sb.set_corner_radius_all(10)
+			if i < Inventory.HOTBAR:
+				sb.border_color = Color(1, 1, 1, 0.35)
+				sb.set_border_width_all(2)
 			b.add_theme_stylebox_override("normal", sb)
 			ItemIcons.fill_slot(b, s["id"], s["count"], 18)
-			b.pressed.connect(func() -> void: use_slot.emit(i))
-		else:
+		elif not _moving:
 			b.disabled = true
+		b.pressed.connect(_tap_slot.bind(i))
 		grid.add_child(b)
+
+
+func _tap_slot(i: int) -> void:
+	if not _moving:
+		if inventory.slots[i] != null:
+			use_slot.emit(i)
+		return
+	if _picked < 0:
+		if inventory.slots[i] != null:
+			_picked = i
+			refresh()
+		return
+	var from := _picked
+	_picked = -1
+	if from == i:
+		refresh()
+		return
+	inventory.move(from, i)   # refreshes through inventory.changed
 
 
 func _fill_craft() -> void:
