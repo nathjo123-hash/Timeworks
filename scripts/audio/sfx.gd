@@ -6,7 +6,7 @@ extends RefCounted
 const RATE := 22050
 const AMBIENT_RATE := 11025
 const NAMES := ["footstep", "chop", "mine", "pick", "splash", "swing", "hit", "thud", "hurt", "coin", "place", "remove",
-		"eat", "machine_start", "machine_done", "chime", "level_up", "age_up", "click"]
+		"eat", "machine_start", "machine_done", "chime", "level_up", "age_up", "click", "bow", "shot"]
 const AMBIENCE := ["wind", "birds", "crickets", "water"]
 
 static var _cache := {}
@@ -101,6 +101,23 @@ static func _make(name: String) -> AudioStreamWAV:
 				var t := float(i) / RATE
 				lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.12
 				out[i] = sin(TAU * 62.0 * t) * exp(-t * 11.0) + lp * exp(-t * 30.0) * 1.5
+		"bow":   # the string's twang, falling in pitch, with a soft whoosh
+			out = _buf(0.3)
+			var phase := 0.0
+			var lp := 0.0
+			for i in out.size():
+				var t := float(i) / RATE
+				phase += TAU * lerpf(220.0, 140.0, minf(t / 0.12, 1.0)) / RATE
+				lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.2
+				out[i] = sin(phase) * exp(-t * 14.0) * 0.9 + lp * sin(PI * minf(t / 0.3, 1.0)) * 0.5
+		"shot":   # a sharp crack, then a low boom
+			out = _buf(0.45)
+			var lp := 0.0
+			for i in out.size():
+				var t := float(i) / RATE
+				var n := rng.randf_range(-1.0, 1.0)
+				lp += (n - lp) * lerpf(0.9, 0.08, minf(t / 0.08, 1.0))
+				out[i] = n * exp(-t * 90.0) * 0.9 + lp * exp(-t * 9.0) * 1.6 + sin(TAU * 55.0 * t) * exp(-t * 12.0) * 0.6
 		"hurt":
 			out = _buf(0.32)
 			var phase := 0.0
