@@ -39,6 +39,8 @@ const SHAPES := {
 	"copper_bar": "ingot", "tin_bar": "ingot", "bronze_bar": "ingot", "iron_bar": "ingot", "steel_bar": "ingot",
 	"coin": "coin", "clockwork_gear": "gear", "steel_plate": "plate", "piston": "piston",
 	"copper_wire": "wire", "magnet": "magnet", "glass": "glass", "circuit_board": "circuit",
+	"bow": "bow", "arrow": "arrow", "gunpowder": "sack", "musket_ball": "balls", "cartridge": "cartridge",
+	"musket": "gun", "rifle": "gun", "repeater": "gun", "assault_rifle": "gun",
 }
 
 ## Flecks shown in ore rocks.
@@ -238,6 +240,25 @@ static func draw(ci: CanvasItem, id: String, r: Rect2) -> void:
 			p.rect(Rect2(0.4, 0.38, 0.22, 0.22), Color(0.12, 0.12, 0.14), false)
 			for q in [[Vector2(0.2, 0.3), Vector2(0.4, 0.3), Vector2(0.4, 0.4)], [Vector2(0.62, 0.5), Vector2(0.8, 0.5)], [Vector2(0.3, 0.7), Vector2(0.3, 0.5), Vector2(0.4, 0.5)], [Vector2(0.62, 0.42), Vector2(0.72, 0.32), Vector2(0.8, 0.32)]]:
 				p.line(q, 0.025, Color(0.95, 0.8, 0.35), false)
+		"bow":
+			p.arc(Vector2(0.62, 0.5), 0.36, PI * 0.62, PI * 1.38, c, 0.07)
+			p.line([Vector2(0.39, 0.22), Vector2(0.39, 0.78)], 0.015, Color(0.9, 0.86, 0.7), false)
+			p.rect(Rect2(0.22, 0.44, 0.06, 0.12), HANDLE.darkened(0.3), false)
+		"arrow":
+			p.line([Vector2(0.2, 0.8), Vector2(0.74, 0.26)], 0.04, c)
+			p.poly([Vector2(0.7, 0.22), Vector2(0.86, 0.14), Vector2(0.78, 0.3)], Color(0.3, 0.32, 0.36))
+			p.poly([Vector2(0.18, 0.72), Vector2(0.22, 0.62), Vector2(0.3, 0.7), Vector2(0.26, 0.8)], Color(0.9, 0.9, 0.88))
+		"balls":
+			for q in [Vector2(0.36, 0.6), Vector2(0.62, 0.6), Vector2(0.49, 0.38)]:
+				p.circle(q, 0.13, c)
+				p.circle(q + Vector2(-0.04, -0.04), 0.035, c.lightened(0.5), false)
+		"cartridge":
+			for k in 3:
+				var x := 0.28 + k * 0.22
+				p.rect(Rect2(x - 0.07, 0.42, 0.14, 0.42), c)
+				p.poly([Vector2(x - 0.07, 0.42), Vector2(x - 0.05, 0.26), Vector2(x, 0.16), Vector2(x + 0.05, 0.26), Vector2(x + 0.07, 0.42)], Color(0.78, 0.45, 0.25))
+		"gun":
+			_gun(p, id)
 		_:
 			p.poly([Vector2(0.5, 0.16), Vector2(0.8, 0.5), Vector2(0.5, 0.84), Vector2(0.2, 0.5)], c)
 			p.poly([Vector2(0.5, 0.16), Vector2(0.6, 0.5), Vector2(0.5, 0.84), Vector2(0.2, 0.5)], c.lightened(0.25), false)
@@ -246,6 +267,23 @@ static func draw(ci: CanvasItem, id: String, r: Rect2) -> void:
 ## The cross-guard of a sword: bronze on grey blades, a darker shade on coloured ones.
 static func _guard(m: Color) -> Color:
 	return Color(0.82, 0.58, 0.26) if m.s < 0.3 else m.darkened(0.3)
+
+
+## Long guns lie diagonally, barrel to the top right: wooden stocks for the old ones, black metal for the assault rifle.
+static func _gun(p: _Pen, id: String) -> void:
+	var metal := Color(0.24, 0.25, 0.28)
+	if id == "assault_rifle":
+		p.poly([Vector2(0.12, 0.74), Vector2(0.22, 0.86), Vector2(0.34, 0.74), Vector2(0.26, 0.64)], metal)        # stock
+		p.poly([Vector2(0.26, 0.64), Vector2(0.62, 0.3), Vector2(0.72, 0.4), Vector2(0.36, 0.74)], metal)          # body
+		p.line([Vector2(0.66, 0.34), Vector2(0.88, 0.12)], 0.04, metal.darkened(0.3))                              # barrel
+		p.poly([Vector2(0.44, 0.6), Vector2(0.52, 0.52), Vector2(0.66, 0.68), Vector2(0.58, 0.76)], metal.darkened(0.25))   # magazine
+		return
+	var wood: Color = ItemDB.colour(id)
+	p.line([Vector2(0.34, 0.66), Vector2(0.9, 0.1)], 0.035, metal)                                                 # barrel
+	p.poly([Vector2(0.1, 0.8), Vector2(0.2, 0.92), Vector2(0.4, 0.72), Vector2(0.66, 0.42), Vector2(0.6, 0.36), Vector2(0.34, 0.6)], wood)   # stock
+	p.rect(Rect2(0.36, 0.56, 0.08, 0.08), Color(0.85, 0.66, 0.3) if id == "musket" else metal, false)              # lock
+	if id == "repeater":
+		p.line([Vector2(0.4, 0.66), Vector2(0.46, 0.76), Vector2(0.54, 0.7)], 0.025, Color(0.85, 0.66, 0.3), false)   # lever
 
 
 static func _rock(p: _Pen, c: Color) -> void:
