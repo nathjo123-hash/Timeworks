@@ -24,6 +24,29 @@ static func weapon(inv: Inventory) -> Dictionary:
 	return best
 
 
+## The best bow or gun in the bag that has ammo for it, by damage per second; {} when there is none.
+## {id, name, damage, range, cooldown, ammo}
+static func ranged(inv: Inventory) -> Dictionary:
+	var best := {}
+	var best_dps := 0.0
+	for s in inv.slots:
+		if s == null:
+			continue
+		var r: Dictionary = ItemDB.get_item(s["id"]).get("ranged", {})
+		if r.is_empty() or inv.count(r["ammo"]) <= 0:
+			continue
+		var dps := float(r["damage"]) / float(r["cooldown"])
+		if dps > best_dps:
+			best_dps = dps
+			best = {"id": s["id"], "name": ItemDB.item_name(s["id"]), "damage": float(r["damage"]),
+				"range": float(r["range"]), "cooldown": float(r["cooldown"]), "ammo": str(r["ammo"])}
+	return best
+
+
+static func is_gun(id: String) -> bool:
+	return ItemDB.get_item(id).get("ranged", {}).get("ammo", "") in ["musket_ball", "cartridge"]
+
+
 ## Total armour from the best piece carried for each slot.
 static func armour(inv: Inventory) -> int:
 	var by_slot := {}

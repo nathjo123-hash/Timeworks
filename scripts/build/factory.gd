@@ -31,10 +31,12 @@ const RECIPES := {
 	"m_steel_plate": {"machine": "constructor", "in": {"steel_bar": 2}, "out": {"steel_plate": 3}, "time": 8.0},
 	"m_cement": {"machine": "constructor", "in": {"stone": 3}, "out": {"cement": 1}, "time": 6.0},
 	"m_charcoal": {"machine": "constructor", "in": {"log": 2}, "out": {"charcoal": 1}, "time": 4.0},
+	"m_gunpowder": {"machine": "constructor", "in": {"charcoal": 2}, "out": {"gunpowder": 1}, "time": 4.0},
 	"m_steel_bar": {"machine": "assembler", "in": {"iron_bar": 1, "coal": 1}, "out": {"steel_bar": 1}, "time": 8.0},
 	"m_bronze_bar": {"machine": "assembler", "in": {"copper_bar": 2, "tin_bar": 1}, "out": {"bronze_bar": 3}, "time": 8.0},
 	"m_clockwork_gear": {"machine": "assembler", "in": {"steel_bar": 1, "bronze_bar": 1}, "out": {"clockwork_gear": 2}, "time": 10.0},
 	"m_piston": {"machine": "assembler", "in": {"steel_plate": 2, "clockwork_gear": 2}, "out": {"piston": 1}, "time": 20.0},
+	"m_cartridge": {"machine": "assembler", "in": {"copper_bar": 1, "gunpowder": 2}, "out": {"cartridge": 6}, "time": 6.0},
 	"m_circuit_board": {"machine": "assembler", "in": {"copper_wire": 3, "steel_plate": 1}, "out": {"circuit_board": 1}, "time": 20.0},
 }
 

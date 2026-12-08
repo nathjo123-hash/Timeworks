@@ -54,3 +54,20 @@ func test_unknown_items_ignored_on_load() -> void:
 	inv.from_data([{"id": "laser_sword", "count": 1}, {"id": "stick", "count": 3}])
 	assert_eq(inv.count("stick"), 3)
 	assert_eq(inv.count("laser_sword"), 0)
+
+
+func test_move_into_empty_swap_and_merge() -> void:
+	var inv := Inventory.new()
+	inv.add("log", 10)
+	inv.add("stone", 5)
+	assert_eq(inv.slots[0]["id"], "log")
+	inv.move(0, 7)
+	assert_true(inv.slots[0] == null and inv.slots[7]["id"] == "log", "moved to an empty slot")
+	inv.move(1, 7)
+	assert_true(inv.slots[1]["id"] == "log" and inv.slots[7]["id"] == "stone", "two items swap places")
+	inv.slots[2] = {"id": "log", "count": 45}
+	inv.move(1, 2)
+	assert_eq(inv.slots[2]["count"], 50, "merged up to a full stack")
+	assert_eq(inv.slots[1]["count"], 5, "the rest stays behind")
+	inv.move(1, 1)
+	assert_eq(inv.count("log"), 55, "nothing lost")
