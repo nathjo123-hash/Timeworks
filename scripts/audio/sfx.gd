@@ -6,7 +6,7 @@ extends RefCounted
 const RATE := 22050
 const AMBIENT_RATE := 11025
 const NAMES := ["footstep", "chop", "mine", "pick", "splash", "swing", "hit", "thud", "hurt", "coin", "place", "remove",
-		"eat", "machine_start", "machine_done", "chime", "level_up", "age_up", "click", "bow", "shot"]
+		"eat", "machine_start", "machine_done", "chime", "level_up", "age_up", "click", "bow", "shot", "launch"]
 const AMBIENCE := ["wind", "birds", "crickets", "water"]
 
 static var _cache := {}
@@ -118,6 +118,16 @@ static func _make(name: String) -> AudioStreamWAV:
 				var n := rng.randf_range(-1.0, 1.0)
 				lp += (n - lp) * lerpf(0.9, 0.08, minf(t / 0.08, 1.0))
 				out[i] = n * exp(-t * 90.0) * 0.9 + lp * exp(-t * 9.0) * 1.6 + sin(TAU * 55.0 * t) * exp(-t * 12.0) * 0.6
+		"launch":   # a deep, growing roar that fades as the rocket climbs
+			out = _buf(2.9)
+			var lp := 0.0
+			var lp2 := 0.0
+			for i in out.size():
+				var t := float(i) / RATE
+				lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.08
+				lp2 += (lp - lp2) * 0.15
+				var env := minf(t / 0.6, 1.0) * exp(-maxf(t - 1.2, 0.0) * 1.1)
+				out[i] = (lp2 * 4.0 + sin(TAU * 38.0 * t) * 0.3) * env
 		"hurt":
 			out = _buf(0.32)
 			var phase := 0.0

@@ -161,7 +161,7 @@ func _fill_craft() -> void:
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(info)
 		if r.get("station", "") == "campfire":
-			row.add_child(_label("Cook at a\ncampfire", 22, Color(1, 0.7, 0.4)))
+			row.add_child(_label("Cook at a\ncampfire", 22, Color(1, 0.7, 0.4), false))
 		else:
 			var b := _button("Craft", Vector2(170, 80))
 			b.disabled = not Recipes.can_craft(r, inventory, by_fire, skills, research)
@@ -176,12 +176,12 @@ func _fill_skills() -> void:
 		var xp := skills.xp(n)
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 16)
-		var name := _label("%s  %d" % [n.capitalize(), lvl], 30, Color.WHITE)
+		var name := _label("%s  %d" % [n.capitalize(), lvl], 30, Color.WHITE, false)
 		name.custom_minimum_size = Vector2(340, 0)
 		name.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		row.add_child(name)
 		var bar := ProgressBar.new()
-		bar.custom_minimum_size = Vector2(460, 34)
+		bar.custom_minimum_size = Vector2(300, 34)
 		bar.show_percentage = false
 		var lo := Skills.xp_for_level(lvl)
 		var hi := Skills.xp_for_level(lvl + 1)
@@ -189,17 +189,33 @@ func _fill_skills() -> void:
 		bar.max_value = maxi(hi, lo + 1)
 		bar.value = xp
 		row.add_child(bar)
+		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var track := StyleBoxFlat.new()
+		track.bg_color = Color(0.25, 0.23, 0.2)
+		track.set_corner_radius_all(8)
+		var fill := StyleBoxFlat.new()
+		fill.bg_color = Color(1.0, 0.8, 0.3) if lvl >= Skills.MAX_LEVEL else Color(0.35, 0.75, 0.4)
+		fill.set_corner_radius_all(8)
+		bar.add_theme_stylebox_override("background", track)
+		bar.add_theme_stylebox_override("fill", fill)
 		var txt := "Max level" if lvl >= Skills.MAX_LEVEL else "%d / %d XP" % [xp, hi]
-		row.add_child(_label(txt, 22, Color(0.8, 0.8, 0.8)))
+		var xl := _label(txt, 22, Color(0.8, 0.8, 0.8), false)
+		xl.custom_minimum_size = Vector2(240, 0)
+		xl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		row.add_child(xl)
 		_content.add_child(row)
 
 
-func _label(text: String, fs: int, c: Color) -> Label:
+## Only labels that stretch to fill their row should wrap: a wrapping label with no width
+## of its own breaks after every letter.
+func _label(text: String, fs: int, c: Color, wrap := true) -> Label:
 	var l := Label.new()
 	l.text = text
 	l.add_theme_font_size_override("font_size", fs)
 	l.add_theme_color_override("font_color", c)
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if wrap:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return l
 
 

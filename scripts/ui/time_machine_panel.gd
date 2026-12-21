@@ -5,6 +5,7 @@ extends PanelContainer
 signal closed
 signal give_step
 signal age_up
+signal go_home
 
 var research: Research
 var inventory: Inventory
@@ -12,6 +13,7 @@ var state: WorldState
 var villagers := Callable()      # () -> int
 var age := 1
 var machine: Dictionary
+var been_home := false
 
 var _header: Label
 var _content: VBoxContainer
@@ -40,6 +42,9 @@ func refresh() -> void:
 	var done := Ages.part_step(machine, part)
 	for i in steps.size():
 		_content.add_child(_step_row(part, i, done))
+	if Ages.is_last(age):
+		_content.add_child(_home_row())
+		return
 	var info := Ages.info(age)
 	var people: int = villagers.call() if villagers.is_valid() else 0
 	var box := PanelContainer.new()
@@ -88,3 +93,26 @@ func _step_row(part: String, i: int, done: int) -> Control:
 		give.pressed.connect(func() -> void: give_step.emit())
 		row.add_child(give)
 	return panel
+
+
+## The last age has no next age: once its part is built, the machine can carry you home.
+func _home_row() -> Control:
+	var ready := Ages.can_go_home(machine, age)
+	var box := PanelContainer.new()
+	box.add_theme_stylebox_override("panel", UiKit.row_style(ready))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	box.add_child(row)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(col)
+	col.add_child(UiKit.label("Home", 28, Color.WHITE))
+	var text := "The machine is whole again. You can visit home and come back any time." if been_home \
+		else ("The machine is whole again. It's time to go home." if ready
+		else "Build the %s and the machine can carry you home." % Ages.part_name(Ages.part_for(age)))
+	col.add_child(UiKit.label(text, 22, Color(0.85, 0.85, 0.85)))
+	var go := UiKit.button("Go home", Vector2(190, 80))
+	go.disabled = not ready
+	go.pressed.connect(func() -> void: go_home.emit())
+	row.add_child(go)
+	return box

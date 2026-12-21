@@ -25,7 +25,7 @@ const GOALS := [
 ## Stage 5 saves stored goal numbers in this order.
 const LEGACY := ["axe", "logs", "campfire", "totem", "first_villager", "fire_circle", "researched",
 	"ember_lore", "ember_shards", "ember_core_research", "core_built", "village_30", "bronze"]
-const DONE_HINT := "Welcome to the Bronze Age! Copper, tin and furnaces are coming in a future update. Keep growing your tribe."
+const DONE_HINT := "Keep going! Study at the library, build the next part at the time machine, and grow your tribe. Villagers at the totem have jobs for you too."
 const INTRO := "Bzzt... you're alive! I'm the power core from your time machine. It's wrecked, but together we can rebuild it."
 const PRAISE := ["Nice work!", "Brilliant!", "That's the way!", "Good, good!", "You're a natural!"]
 
