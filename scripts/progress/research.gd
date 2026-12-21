@@ -105,6 +105,16 @@ const NODES := {
 	"navigation_computer": {"name": "The Navigation Computer", "age": 8, "tier": 4, "needs": ["roads", "glassworks", "electronics"], "building": "library",
 		"cost": {"circuit_board": 4, "rune_shard": 12}, "time": 720.0,
 		"parts": ["navigation_computer"], "text": "How to build the brain of a time machine. Lets you build the Navigation Computer."},
+	# ---- Space Age.
+	"computing": {"name": "Computing", "age": 9, "tier": 1, "needs": ["electronics"], "building": "library", "cost": {"circuit_board": 6, "glass": 10}, "time": 600.0,
+		"text": "Machines that think in billions of steps. The foundry can now melt sand and coal into silicon, and the factory turns it into processors."},
+	"aerospace": {"name": "Aerospace", "age": 9, "tier": 2, "needs": ["computing"], "building": "library", "cost": {"processor": 4, "steel_plate": 10}, "time": 660.0,
+		"text": "Strong things that weigh almost nothing. The foundry makes light alloy, and the factory brews rocket fuel."},
+	"rocketry": {"name": "Rocketry", "age": 9, "tier": 3, "needs": ["aerospace"], "building": "library", "cost": {"light_alloy": 6, "rocket_fuel": 10}, "time": 720.0,
+		"pieces": ["rocket"], "text": "Fire, pointed at the sky. Unlocks the rocket on its launch pad: the biggest build of all."},
+	"quantum_drive": {"name": "The Quantum Drive", "age": 9, "tier": 4, "needs": ["computing", "aerospace", "rocketry"], "building": "library",
+		"cost": {"processor": 6, "rune_shard": 14}, "time": 780.0,
+		"parts": ["quantum_drive"], "text": "How to build the last part of the time machine. With it, the machine can carry you home."},
 }
 const ORDER := ["storytelling", "stone_tools", "weaving", "stone_building", "ember_lore", "ember_core",
 	"writing", "pottery", "prospecting", "wheel_and_cart", "smelting", "bronze_working", "bronze_casing",
@@ -113,7 +123,8 @@ const ORDER := ["storytelling", "stone_tools", "weaving", "stone_building", "emb
 	"clockwork", "railways", "banking", "clockwork_regulator",
 	"coal_mining", "steam_power", "steelworks", "conveyors", "automation", "mass_production", "pressure_drive",
 	"electricity", "generators", "power_lines", "street_lighting", "dynamo_coil",
-	"concrete", "roads", "glassworks", "electronics", "navigation_computer"]
+	"concrete", "roads", "glassworks", "electronics", "navigation_computer",
+	"computing", "aerospace", "rocketry", "quantum_drive"]
 
 var done: Array = []
 var current := ""

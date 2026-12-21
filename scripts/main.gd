@@ -39,6 +39,10 @@ var creatures: CreatureManager
 var look_panel: LookPanel
 var audio: AudioManager
 var kills := 0
+var been_home := false
+var quests := Quests.new()
+var kill_types := {}   # creature type -> how many you've killed (for hunting quests)
+var rockets := 0
 var rng := RandomNumberGenerator.new()
 
 var _autosave := 0.0
@@ -46,6 +50,10 @@ var _target_timer := 0.0
 var _target := {}
 var _progress := 0.0
 var _attack_cooldown := 0.0
+## After a shot the bow or gun stays in your hand for a moment.
+var _ranged_held := ""
+var _ranged_until := 0
+const RANGED_SHOW_MS := 1500
 
 
 func _ready() -> void:
@@ -62,6 +70,13 @@ func _ready() -> void:
 	age = clampi(int(data.get("age", 1)), 1, Ages.AGES.size())
 	guide.from_data(data.get("guide", []))
 	kills = int(data.get("stats", {}).get("kills", 0))
+	been_home = bool(data.get("stats", {}).get("home", false))
+	rockets = int(data.get("stats", {}).get("rockets", 0))
+	var kt = data.get("stats", {}).get("kill_types", {})
+	if kt is Dictionary:
+		for k in kt:
+			kill_types[str(k)] = int(kt[k])
+	quests.from_data(data.get("quests", {}))
 	_add_environment()
 	day_night.time = float(data.get("time", 0.3))
 	chunks = ChunkManager.new()
@@ -161,6 +176,12 @@ func _ready() -> void:
 	village_panel.skills = skills
 	village_panel.research = research
 	village_panel.inventory = inventory
+	village_panel.quests = quests
+	village_panel.quest_ctx = quest_ctx
+	village_panel.claim_quest.connect(_claim_quest)
+	village_panel.skip_quest.connect(func(id: int) -> void:
+		quests.skip(id, quest_ctx(), rng)
+		village_panel.refresh())
 	village_panel.visible = false
 	hud.add_child(village_panel)
 	village_panel.closed.connect(hud.close_panel)
@@ -205,6 +226,7 @@ func _ready() -> void:
 	machine_panel.closed.connect(hud.close_panel)
 	machine_panel.give_step.connect(_give_step)
 	machine_panel.age_up.connect(_age_up)
+	machine_panel.go_home.connect(_go_home)
 	hud.guide_pressed.connect(func() -> void: hud.guide.toggle(guide.hint()))
 	tribe.tier_changed.connect(func(_t: String) -> void: _check_guide())
 	hud.menu.view_changed.connect(_on_view_changed)
@@ -388,9 +410,17 @@ func _use_structure(s: Dictionary) -> void:
 			factory_panel.machine = s
 			factory_panel.refresh()
 			hud.open_panel(factory_panel)
+		"rocket":
+			if structures.launch(s):
+				rockets += 1
+				audio.play("launch", 1.0, 0.0)
+				hud.toasts.show_text("3... 2... 1... Lift-off!", Color(1.0, 0.85, 0.4))
+			else:
+				hud.toasts.show_text("The next rocket is being built on the pad")
 		"time_machine":
 			machine_panel.machine = s
 			machine_panel.age = age
+			machine_panel.been_home = been_home
 			machine_panel.refresh()
 			hud.open_panel(machine_panel)
 		"grave":
@@ -442,6 +472,8 @@ func _held_item() -> String:
 		return ""
 	if build.active:
 		return ""
+	if Time.get_ticks_msec() < _ranged_until and inventory.count(_ranged_held) > 0:
+		return _ranged_held
 	return Combat.weapon(inventory)["id"]
 
 
@@ -519,12 +551,20 @@ func craft(recipe_id: String) -> void:
 		hud.toasts.show_text("Your bag is full")
 
 
-## Swings your best weapon at the nearest creature in front of you.
+## Swings your best weapon at the nearest creature in front of you. When nothing is close enough to hit
+## but a creature is in range of your bow or gun (and you have ammo), you shoot it instead.
 func attack() -> void:
 	if hud.blocked or build.active or player.blocking or _attack_cooldown > 0.0:
 		return
 	gatherer.stop()
 	var w := Combat.weapon(inventory)
+	if creatures.target_for(player.global_position, player.facing(), float(w["reach"])) == null:
+		var r := Combat.ranged(inventory)
+		if not r.is_empty():
+			var far := creatures.target_for(player.global_position, player.facing(), float(r["range"]))
+			if far != null:
+				_shoot(r, far)
+				return
 	_attack_cooldown = float(w["cooldown"])
 	player.hold(w["id"])
 	player.swing()
@@ -545,10 +585,41 @@ func attack() -> void:
 		_on_kill(target)
 
 
+## Fires one arrow or bullet at the target: same hit chance and Combat XP as a swing.
+func _shoot(r: Dictionary, target: Creature) -> void:
+	_attack_cooldown = float(r["cooldown"])
+	inventory.remove(r["ammo"], 1)
+	_ranged_held = r["id"]
+	_ranged_until = Time.get_ticks_msec() + RANGED_SHOW_MS
+	player.hold(r["id"])
+	player.face_point(target.position)
+	player.swing()
+	var gun := Combat.is_gun(r["id"])
+	audio.play("shot" if gun else "bow", 0.9)
+	var hit := rng.randf() <= Combat.hit_chance(skills.level("combat"), int(target.info["level"]))
+	var from := player.global_position + Vector3(0, 1.3, 0) + player.facing() * 0.6
+	var aim := target.position + Vector3(0, 0.6, 0)
+	if not hit:
+		aim += Vector3(rng.randf_range(-1.2, 1.2), rng.randf_range(0.3, 1.0), rng.randf_range(-1.2, 1.2))
+	var p := Projectile.new()
+	add_child(p)
+	p.setup(from, aim, gun)
+	if inventory.count(r["ammo"]) == 0:
+		hud.toasts.show_text("That was your last %s" % ItemDB.item_name(r["ammo"]).to_lower())
+	if not hit:
+		target.miss()
+		return
+	var dmg := Combat.damage_dealt(float(r["damage"]), skills.level("combat")) * rng.randf_range(0.9, 1.1)
+	skills.add_xp("combat", int(round(dmg * Combat.XP_PER_DAMAGE)))
+	if target.hurt(dmg, player.global_position):
+		_on_kill(target)
+
+
 func _on_kill(c: Creature) -> void:
 	audio.play("thud", 0.9)
 	creatures.on_killed(c)
 	kills += 1
+	kill_types[c.type] = int(kill_types.get(c.type, 0)) + 1
 	var got := []
 	var lost := false
 	for id in c.info["drops"]:
@@ -619,7 +690,8 @@ func save_game() -> void:
 		"age": age,
 		"research": research.to_data(),
 		"guide": guide.to_data(),
-		"stats": {"kills": kills},
+		"stats": {"kills": kills, "home": been_home, "rockets": rockets, "kill_types": kill_types},
+		"quests": quests.to_data(),
 		"look": player.look,
 	})
 
@@ -627,6 +699,7 @@ func save_game() -> void:
 ## Research moves on, and the power core checks your progress.
 func _tick_progress(dt: float) -> void:
 	_check_trader()
+	_check_quests()
 	var needed := Research.building_for(research.current) if research.current != "" else ""
 	var has_building := _has_structure(needed) if needed != "" else (_has_structure("fire_circle") or _has_structure("library"))
 	var finished := research.tick(dt, tribe.scholars(), has_building)
@@ -679,6 +752,38 @@ func _count_items(ids: Array) -> int:
 	for id in ids:
 		n += Cost.count(id, inventory, state)
 	return n
+
+
+## Everything the quest board needs to know.
+func quest_ctx() -> Dictionary:
+	var names := tribe.village.villagers.map(func(v): return v["name"])
+	return Quests.context(inventory, state, skills, research, age, kill_types, _count_structures, names)
+
+
+## New jobs each morning, and a nudge when one is ready to hand in.
+func _check_quests() -> void:
+	var ctx := quest_ctx()
+	if quests.fill(_day(), ctx, rng) > 0 and village_panel.visible:
+		village_panel.refresh()
+	for q in quests.list:
+		if not q["told"] and Quests.is_done(q, ctx):
+			q["told"] = true
+			audio.play("chime", 0.6, 0.0)
+			hud.toasts.show_text("Job done: see %s at the totem" % q["giver"], Color(1.0, 0.9, 0.5))
+
+
+func _claim_quest(id: int) -> void:
+	var coins := quests.claim(id, quest_ctx())
+	if coins <= 0:
+		hud.toasts.show_text("Not done yet")
+		return
+	var left := inventory.add("coin", coins)
+	audio.play("coin", 0.9)
+	hud.toasts.show_text("+%d coins. Thank you!" % (coins - left), Color(1.0, 0.85, 0.3))
+	if left > 0:
+		hud.toasts.show_text("Your bag is full, some coins were left behind")
+	village_panel.refresh()
+	save_game()
 
 
 func _count_structures(type: String) -> int:
@@ -838,6 +943,23 @@ func _age_up() -> void:
 	hud.age_overlay.play(Ages.age_name(age), "Your tribe has learned more than any people before them. The machine hums with new power.")
 	_check_guide()
 	hud.guide.say(guide.hint())
+	save_game()
+
+
+## The end of the story: the traveller goes home, sees it again, and comes back to keep building.
+func _go_home() -> void:
+	if not Ages.can_go_home(time_machine(), age):
+		hud.toasts.show_text("The machine isn't ready yet")
+		return
+	var first := not been_home
+	been_home = true
+	audio.play("age_up", 1.0, 0.0)
+	hud.close_panel()
+	if first:
+		hud.age_overlay.play("Home at last", "The machine roars, and you're home. Everyone you left is there. But your tribe is waiting across time, so you come back. The world is yours to keep building.")
+		hud.guide.say("You did it! Every part, every age. Build whatever you like now: the machine will take you home whenever you want.")
+	else:
+		hud.age_overlay.play("A visit home", "A quick hello to home, and back to your tribe.")
 	save_game()
 
 
