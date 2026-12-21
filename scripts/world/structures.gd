@@ -38,6 +38,8 @@ const PATH_DIRT := Color(0.5, 0.38, 0.24)
 const BELT := Color(0.13, 0.13, 0.14)
 
 var state: WorldState
+## How long until a new rocket stands on the pad after a launch.
+const REBUILD_SECONDS := 45.0
 var _nodes := {}        # structure dict (by instance id) -> Node3D
 var _refresh := 0.0
 var _wheels: Array = []   # spinning waterwheel nodes
@@ -636,6 +638,8 @@ func _make(s: Dictionary) -> Node3D:
 						w.rotation.y = a
 						w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 						root.add_child(w)
+		"rocket":
+			_rocket(root)
 		"radio_mast":
 			_block(root, Vector3(1.0, 0.3, 1.0), Vector3(0, 0.15, 0), CONCRETE, true)
 			for k in 4:   # a tapering lattice, in four sections
@@ -1259,6 +1263,108 @@ func _wreck(root: Node3D, s: Dictionary) -> void:
 	light.position.y = 2.5
 	root.add_child(light)
 	_collider(root, Vector3(2.8, 2.6, 2.8), Vector3(0, 1.3, 0))
+
+
+## A launch pad, a service tower, and the rocket itself (a child node, so it can fly off).
+func _rocket(root: Node3D) -> void:
+	_block(root, Vector3(7.6, 0.4, 7.6), Vector3(0, 0.2, 0), CONCRETE, true)
+	_block(root, Vector3(3.0, 0.1, 3.0), Vector3(0, 0.45, 0), SCORCH, false)
+	for k in 4:   # the service tower, red and white
+		_block(root, Vector3(0.9, 3.5, 0.9), Vector3(2.9, 2.15 + k * 3.5, -2.9), PAINT_RED if k % 2 == 0 else PAINT_WHITE, false)
+	_block(root, Vector3(2.4, 0.2, 0.3), Vector3(1.9, 11.0, -1.9), METAL_DARK, false)   # arm
+	_collider(root, Vector3(1.0, 14.0, 1.0), Vector3(2.9, 7.0, -2.9))
+	var rocket := Node3D.new()
+	rocket.name = "Rocket"
+	rocket.position.y = 0.4
+	root.add_child(rocket)
+	var body := MeshInstance3D.new()
+	body.mesh = _cylinder(0.9, 10.0)
+	(body.mesh as CylinderMesh).radial_segments = 14
+	body.material_override = Player._flat(PAINT_WHITE)
+	body.position.y = 6.0
+	rocket.add_child(body)
+	for y in [3.0, 9.0]:
+		var band := MeshInstance3D.new()
+		band.mesh = _cylinder(0.92, 0.5)
+		(band.mesh as CylinderMesh).radial_segments = 14
+		band.material_override = Player._flat(PAINT_RED)
+		band.position.y = y
+		rocket.add_child(band)
+	var nose := MeshInstance3D.new()
+	var nm := CylinderMesh.new()
+	nm.top_radius = 0.0
+	nm.bottom_radius = 0.9
+	nm.height = 2.6
+	nm.radial_segments = 14
+	nose.mesh = nm
+	nose.material_override = Player._flat(PAINT_RED)
+	nose.position.y = 12.3
+	rocket.add_child(nose)
+	var window := MeshInstance3D.new()
+	window.mesh = _sphere(0.3)
+	window.material_override = _glow(BEAM_BLUE, 1.0)
+	window.position = Vector3(0, 9.8, 0.82)
+	rocket.add_child(window)
+	for k in 4:
+		var fin := MeshInstance3D.new()
+		fin.mesh = _box(Vector3(0.12, 2.2, 1.1))
+		fin.material_override = Player._flat(METAL_DARK)
+		var a := k * TAU / 4.0 + PI / 4.0
+		fin.position = Vector3(cos(a) * 1.25, 1.9, sin(a) * 1.25)
+		fin.rotation.y = -a
+		rocket.add_child(fin)
+	var flame := MeshInstance3D.new()
+	var fm := CylinderMesh.new()
+	fm.top_radius = 0.7
+	fm.bottom_radius = 0.05
+	fm.height = 4.0
+	flame.mesh = fm
+	flame.material_override = _glow(Color(1.0, 0.6, 0.15), 4.0)
+	flame.position.y = -1.6
+	flame.visible = false
+	flame.name = "Flame"
+	rocket.add_child(flame)
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.6, 0.2)
+	light.light_energy = 4.0
+	light.omni_range = 18.0
+	light.position.y = -1.0
+	light.visible = false
+	light.name = "FlameLight"
+	rocket.add_child(light)
+	_collider(root, Vector3(1.8, 12.0, 1.8), Vector3(0, 6.4, 0))
+
+
+## Sends a rocket up into the sky. A new one stands on the pad a while later. False while one is flying.
+func launch(s: Dictionary) -> bool:
+	var root: Node3D = _nodes.get(_id(s))
+	if root == null or not root.has_node("Rocket"):
+		return false
+	var rocket: Node3D = root.get_node("Rocket")
+	if rocket.has_meta("flying"):
+		return false
+	rocket.set_meta("flying", true)
+	rocket.get_node("Flame").visible = true
+	rocket.get_node("FlameLight").visible = true
+	var smoke := Effects.make("smoke")
+	smoke.position.y = 0.6
+	smoke.scale = Vector3.ONE * 2.5
+	smoke.emitting = true
+	root.add_child(smoke)
+	get_tree().create_timer(10.0).timeout.connect(smoke.queue_free)
+	var tw := create_tween()
+	tw.tween_property(rocket, "position:y", 1.2, 1.5).set_trans(Tween.TRANS_SINE)   # shaking free of the pad
+	tw.tween_property(rocket, "position:y", 260.0, 9.0).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func() -> void:
+		rocket.visible = false
+		rocket.get_node("Flame").visible = false
+		rocket.get_node("FlameLight").visible = false
+		rocket.position.y = 0.4)
+	tw.tween_interval(REBUILD_SECONDS)
+	tw.tween_callback(func() -> void:
+		rocket.visible = true
+		rocket.remove_meta("flying"))
+	return true
 
 
 ## See-through, slightly blue and shiny, for windows.

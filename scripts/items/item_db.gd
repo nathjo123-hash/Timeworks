@@ -78,6 +78,21 @@ const ITEMS := {
 	"asphalt": {"name": "Asphalt", "colour": Color(0.16, 0.16, 0.18)},
 	"glass": {"name": "Glass", "colour": Color(0.7, 0.88, 0.95)},
 	"circuit_board": {"name": "Circuit board", "colour": Color(0.2, 0.55, 0.3)},
+	# Ranged weapons fire their ammo at the nearest creature in range (see Combat.ranged).
+	"bow": {"name": "Bow", "colour": Color(0.6, 0.4, 0.2), "stack": 1, "ranged": {"damage": 9, "range": 16.0, "cooldown": 1.0, "ammo": "arrow"}},
+	"arrow": {"name": "Arrow", "colour": Color(0.7, 0.55, 0.35), "stack": 100},
+	"gunpowder": {"name": "Gunpowder", "colour": Color(0.22, 0.21, 0.22)},
+	"musket": {"name": "Musket", "colour": Color(0.5, 0.33, 0.2), "stack": 1, "ranged": {"damage": 40, "range": 22.0, "cooldown": 2.6, "ammo": "musket_ball"}},
+	"musket_ball": {"name": "Musket ball", "colour": Color(0.45, 0.46, 0.5), "stack": 100},
+	"rifle": {"name": "Rifle", "colour": Color(0.42, 0.28, 0.18), "stack": 1, "ranged": {"damage": 48, "range": 28.0, "cooldown": 1.5, "ammo": "cartridge"}},
+	"cartridge": {"name": "Cartridge", "colour": Color(0.85, 0.65, 0.3), "stack": 200},
+	"repeater": {"name": "Repeating rifle", "colour": Color(0.38, 0.3, 0.24), "stack": 1, "ranged": {"damage": 36, "range": 28.0, "cooldown": 0.6, "ammo": "cartridge"}},
+	"assault_rifle": {"name": "Assault rifle", "colour": Color(0.2, 0.21, 0.23), "stack": 1, "ranged": {"damage": 24, "range": 30.0, "cooldown": 0.25, "ammo": "cartridge"}},
+	# Space Age.
+	"silicon": {"name": "Silicon", "colour": Color(0.45, 0.5, 0.62)},
+	"processor": {"name": "Processor", "colour": Color(0.15, 0.17, 0.2)},
+	"light_alloy": {"name": "Light alloy", "colour": Color(0.86, 0.88, 0.92)},
+	"rocket_fuel": {"name": "Rocket fuel", "colour": Color(0.95, 0.45, 0.15)},
 }
 
 const DEFAULT_STACK := 50

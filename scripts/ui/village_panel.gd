@@ -3,11 +3,15 @@ extends PanelContainer
 ## The tribe screen: who lives here, their jobs, food, happiness and what they ask of you.
 
 signal closed
+signal claim_quest(id: int)
+signal skip_quest(id: int)
 
 var manager: VillageManager
 var skills: Skills
 var research: Research
 var inventory: Inventory
+var quests: Quests
+var quest_ctx := Callable()   # () -> Dictionary, see Quests.context
 
 var _content: VBoxContainer
 var _header: Label
@@ -54,6 +58,7 @@ func refresh() -> void:
 			"Nobody has joined yet. Someone new arrives in the morning when there is a free bed and at least 10 food in chests within 40 m of the totem.",
 			24, Color(0.85, 0.85, 0.85)))
 		return
+	_add_quests()
 	_content.add_child(_label(
 		"New people arrive in the morning when there are free beds and 10 food per newcomer in the chests; the bigger the tribe, the more come at once. Jobs open up once you reach level 5 in that skill yourself (Scholar comes from Storytelling).",
 		22, Color(0.75, 0.75, 0.75)))
@@ -135,3 +140,44 @@ func _button(text: String, min_size: Vector2) -> Button:
 	b.custom_minimum_size = min_size
 	b.add_theme_font_size_override("font_size", 26)
 	return b
+
+
+## Jobs for you: up to three at a time, new ones each morning.
+func _add_quests() -> void:
+	if quests == null or not quest_ctx.is_valid():
+		return
+	var ctx: Dictionary = quest_ctx.call()
+	_content.add_child(_label("Jobs for you", 28, Color(1.0, 0.85, 0.4)))
+	if quests.list.is_empty():
+		_content.add_child(_label("No jobs right now. New ones come each morning.", 22, Color(0.75, 0.75, 0.75)))
+	for q in quests.list:
+		_content.add_child(_quest_row(q, ctx))
+
+
+func _quest_row(q: Dictionary, ctx: Dictionary) -> Control:
+	var done := Quests.is_done(q, ctx)
+	var panel := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.3, 0.45, 0.2, 0.35) if done else Color(0.45, 0.35, 0.1, 0.25)
+	sb.set_corner_radius_all(10)
+	sb.set_content_margin_all(12)
+	panel.add_theme_stylebox_override("panel", sb)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	panel.add_child(row)
+	var info := VBoxContainer.new()
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(info)
+	info.add_child(_label("%s: \"%s %s.\"" % [q["giver"], q["intro"], Quests.describe(q)], 24, Color.WHITE))
+	var have := clampi(Quests.progress(q, ctx), 0, int(q["amount"]))
+	var shown := "%d / %d" % [have, int(q["amount"])] if q["kind"] != "skill" else "Level %d / %d" % [Quests.progress(q, ctx), int(q["amount"])]
+	info.add_child(_label("%s   ·   Reward: %d coins%s" % [shown, int(q["reward"]), "   ·   Ready!" if done else ""], 22,
+		Color(0.6, 1.0, 0.6) if done else Color(0.85, 0.85, 0.85)))
+	var claim := _button("Give" if q["kind"] == "fetch" else "Claim", Vector2(140, 76))
+	claim.disabled = not done
+	claim.pressed.connect(func() -> void: claim_quest.emit(int(q["id"])))
+	row.add_child(claim)
+	var skip := _button("Skip", Vector2(120, 76))
+	skip.pressed.connect(func() -> void: skip_quest.emit(int(q["id"])))
+	row.add_child(skip)
+	return panel

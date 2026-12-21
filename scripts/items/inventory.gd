@@ -77,6 +77,30 @@ func remove_at(slot: int, n: int) -> void:
 	changed.emit()
 
 
+## Moves the stack in slot a onto slot b: into an empty slot, onto the same item (up to a full stack),
+## or swapping places with a different item.
+func move(a: int, b: int) -> void:
+	if a == b or a < 0 or b < 0 or a >= SIZE or b >= SIZE or slots[a] == null:
+		return
+	var from: Dictionary = slots[a]
+	var to = slots[b]
+	if to != null and to["id"] == from["id"]:
+		var room := ItemDB.stack(from["id"]) - int(to["count"])
+		var k := mini(room, int(from["count"]))
+		if k <= 0:
+			slots[a] = to
+			slots[b] = from
+		else:
+			to["count"] = int(to["count"]) + k
+			from["count"] = int(from["count"]) - k
+			if int(from["count"]) <= 0:
+				slots[a] = null
+	else:
+		slots[a] = to
+		slots[b] = from
+	changed.emit()
+
+
 func has_tool(tool: String) -> bool:
 	for s in slots:
 		if s != null and ItemDB.get_item(s["id"]).get("tool", "") == tool:

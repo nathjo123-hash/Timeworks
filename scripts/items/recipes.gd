@@ -12,6 +12,8 @@ const ALL := [
 	{"id": "stone_axe", "out": "stone_axe", "count": 1, "needs": {"stick": 1, "stone": 3, "flint": 1, "fiber": 2}},
 	{"id": "stone_pick", "out": "stone_pick", "count": 1, "needs": {"stick": 1, "stone": 4, "fiber": 2}},
 	{"id": "fishing_net", "out": "fishing_net", "count": 1, "needs": {"fiber": 12, "stick": 2}},
+	{"id": "bow", "out": "bow", "count": 1, "needs": {"stick": 3, "fiber": 6}},
+	{"id": "arrow", "out": "arrow", "count": 5, "needs": {"stick": 1, "flint": 1, "fiber": 1}},
 	{"id": "wooden_club", "out": "wooden_club", "count": 1, "needs": {"log": 2}},
 	{"id": "flint_spear", "out": "flint_spear", "count": 1, "needs": {"stick": 2, "flint": 3, "fiber": 2}},
 	{"id": "stone_club", "out": "stone_club", "count": 1, "needs": {"log": 1, "stone": 4, "fiber": 2}},
