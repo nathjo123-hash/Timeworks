@@ -56,6 +56,11 @@ const PARTS := {
 		{"name": "Rune memory", "needs": {"circuit_board": 10, "rune_shard": 20, "ember_shard": 12}, "text": "Rune shards wired in as memory, so the machine remembers every age it has seen."},
 		{"name": "Boot-up and feast", "needs": {"cement": 40, "bread": 30, "cooked_meat": 30}, "text": "A concrete plinth, the screen flickers on, and the whole city feasts."},
 	]},
+	"quantum_drive": {"name": "Quantum Drive", "steps": [
+		{"name": "Alloy shell", "needs": {"light_alloy": 20, "processor": 10}, "text": "A light alloy shell, packed with processors, to steer through time."},
+		{"name": "Rune heart", "needs": {"processor": 10, "rune_shard": 25, "ember_shard": 15}, "text": "Every kind of shard you have ever found, set in one glowing heart."},
+		{"name": "Fuelling and farewell feast", "needs": {"rocket_fuel": 30, "bread": 30, "cooked_meat": 30}, "text": "The tanks are filled, and the whole city gathers for one last feast together."},
+	]},
 }
 
 
@@ -117,6 +122,15 @@ static func hand_in(tm: Dictionary, part: String, inv: Inventory, state: WorldSt
 		tm["parts"] = {}
 	tm["parts"][part] = part_step(tm, part) + 1
 	return true
+
+
+## The last age: once its part is built, the machine can carry the traveller home.
+static func is_last(age: int) -> bool:
+	return age >= AGES.size()
+
+
+static func can_go_home(tm: Dictionary, age: int) -> bool:
+	return is_last(age) and part_complete(tm, part_for(age))
 
 
 static func can_age_up(tm: Dictionary, villagers: int, age: int) -> bool:

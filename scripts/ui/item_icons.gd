@@ -4,6 +4,7 @@ extends RefCounted
 ## Call draw() from any _draw(), or use an ItemIcon control. Shapes are laid out on a 1 x 1 square.
 
 const OUTLINE := Color(0.06, 0.05, 0.04, 0.85)
+const OUTLINE_PX := Color(0.08, 0.06, 0.05)
 ## Background for filled bag and chest slots: light enough that dark items (coal, flint) still show.
 const SLOT_BG := Color(0.3, 0.28, 0.25)
 const HANDLE := Color(0.52, 0.34, 0.18)
@@ -41,6 +42,7 @@ const SHAPES := {
 	"copper_wire": "wire", "magnet": "magnet", "glass": "glass", "circuit_board": "circuit",
 	"bow": "bow", "arrow": "arrow", "gunpowder": "sack", "musket_ball": "balls", "cartridge": "cartridge",
 	"musket": "gun", "rifle": "gun", "repeater": "gun", "assault_rifle": "gun",
+	"silicon": "wafer", "processor": "chip", "light_alloy": "plate", "rocket_fuel": "canister",
 }
 
 ## Flecks shown in ore rocks.
@@ -56,11 +58,45 @@ static func material_colour(id: String) -> Color:
 	return MATERIALS.get(first, ItemDB.colour(id))
 
 
-## Draws item id into the square that fits inside r.
+## Pixel pictures: each item is painted once onto a PIXELS x PIXELS grid, outlined and shaded,
+## then blown up SCALE times with hard edges so it stays crisp in any slot.
+const PIXELS := 20
+const SCALE := 5
+static var _cache := {}
+
+
+## Draws item id as pixel art into the square that fits inside r.
 static func draw(ci: CanvasItem, id: String, r: Rect2) -> void:
 	var side := minf(r.size.x, r.size.y)
 	var box := Rect2(r.position + (r.size - Vector2(side, side)) * 0.5, Vector2(side, side))
-	var p := _Pen.new(ci, box)
+	ci.draw_texture_rect(texture(id), box, false)
+
+
+## Draws item id with smooth shapes instead of pixels (kept for very large pictures).
+static func draw_smooth(ci: CanvasItem, id: String, r: Rect2) -> void:
+	var side := minf(r.size.x, r.size.y)
+	var box := Rect2(r.position + (r.size - Vector2(side, side)) * 0.5, Vector2(side, side))
+	_paint(_Pen.new(ci, box), id)
+
+
+## The pixel picture of an item (made once, then kept).
+static func texture(id: String) -> ImageTexture:
+	if not _cache.has(id):
+		var img := pixel_image(id)
+		img.resize(PIXELS * SCALE, PIXELS * SCALE, Image.INTERPOLATE_NEAREST)
+		_cache[id] = ImageTexture.create_from_image(img)
+	return _cache[id]
+
+
+## The picture at its true size, PIXELS x PIXELS.
+static func pixel_image(id: String) -> Image:
+	var r := _Raster.new(PIXELS)
+	_paint(r, id)
+	r.finish()
+	return r.img
+
+
+static func _paint(p, id: String) -> void:
 	var c := ItemDB.colour(id)
 	var m := material_colour(id)
 	match shape_of(id):
@@ -259,6 +295,22 @@ static func draw(ci: CanvasItem, id: String, r: Rect2) -> void:
 				p.poly([Vector2(x - 0.07, 0.42), Vector2(x - 0.05, 0.26), Vector2(x, 0.16), Vector2(x + 0.05, 0.26), Vector2(x + 0.07, 0.42)], Color(0.78, 0.45, 0.25))
 		"gun":
 			_gun(p, id)
+		"wafer":
+			p.circle(Vector2(0.5, 0.5), 0.36, c)
+			for k in 3:
+				p.line([Vector2(0.24, 0.32 + k * 0.18), Vector2(0.76, 0.32 + k * 0.18)], 0.02, c.lightened(0.35), false)
+			p.rect(Rect2(0.42, 0.12, 0.16, 0.06), c.darkened(0.3), false)
+		"chip":
+			for k in 4:
+				var o := 0.27 + k * 0.15
+				p.line([Vector2(o, 0.1), Vector2(o, 0.9)], 0.04, Color(0.85, 0.75, 0.4))
+				p.line([Vector2(0.1, o), Vector2(0.9, o)], 0.04, Color(0.85, 0.75, 0.4))
+			p.rect(Rect2(0.2, 0.2, 0.6, 0.6), c)
+			p.rect(Rect2(0.34, 0.34, 0.32, 0.32), Color(0.4, 0.42, 0.46), false)
+		"canister":
+			p.rect(Rect2(0.26, 0.26, 0.48, 0.62), c)
+			p.rect(Rect2(0.26, 0.5, 0.48, 0.1), Color(0.95, 0.95, 0.9), false)
+			p.rect(Rect2(0.42, 0.12, 0.16, 0.14), Color(0.3, 0.3, 0.32))
 		_:
 			p.poly([Vector2(0.5, 0.16), Vector2(0.8, 0.5), Vector2(0.5, 0.84), Vector2(0.2, 0.5)], c)
 			p.poly([Vector2(0.5, 0.16), Vector2(0.6, 0.5), Vector2(0.5, 0.84), Vector2(0.2, 0.5)], c.lightened(0.25), false)
@@ -270,7 +322,7 @@ static func _guard(m: Color) -> Color:
 
 
 ## Long guns lie diagonally, barrel to the top right: wooden stocks for the old ones, black metal for the assault rifle.
-static func _gun(p: _Pen, id: String) -> void:
+static func _gun(p, id: String) -> void:
 	var metal := Color(0.24, 0.25, 0.28)
 	if id == "assault_rifle":
 		p.poly([Vector2(0.12, 0.74), Vector2(0.22, 0.86), Vector2(0.34, 0.74), Vector2(0.26, 0.64)], metal)        # stock
@@ -286,7 +338,7 @@ static func _gun(p: _Pen, id: String) -> void:
 		p.line([Vector2(0.4, 0.66), Vector2(0.46, 0.76), Vector2(0.54, 0.7)], 0.025, Color(0.85, 0.66, 0.3), false)   # lever
 
 
-static func _rock(p: _Pen, c: Color) -> void:
+static func _rock(p, c: Color) -> void:
 	p.poly([Vector2(0.14, 0.72), Vector2(0.2, 0.44), Vector2(0.42, 0.26), Vector2(0.66, 0.28), Vector2(0.84, 0.48), Vector2(0.82, 0.74), Vector2(0.5, 0.82)], c)
 	p.poly([Vector2(0.3, 0.42), Vector2(0.44, 0.32), Vector2(0.6, 0.34), Vector2(0.46, 0.46)], c.lightened(0.25), false)
 
@@ -384,3 +436,94 @@ class _Pen:
 			var a := k * TAU / 16.0
 			pts.append(q + Vector2(cos(a) * radii.x, sin(a) * radii.y))
 		poly(pts, col, outline)
+
+
+## Paints the same shapes as _Pen, but onto whole pixels with no smoothing. finish() then adds a dark
+## outline round everything and a light top-left / dark bottom-right edge, like hand-made pixel art.
+class _Raster:
+	var n: int
+	var img: Image
+	## Unit square -> pixels, leaving one pixel each side for the outline.
+	var k: float
+
+	func _init(size: int) -> void:
+		n = size
+		k = float(size - 2)
+		img = Image.create(size, size, false, Image.FORMAT_RGBA8)
+		img.fill(Color(0, 0, 0, 0))
+
+	## Centre of pixel (x, y) in unit-square coordinates.
+	func _u(x: int, y: int) -> Vector2:
+		return Vector2((x + 0.5 - 1.0) / k, (y + 0.5 - 1.0) / k)
+
+	func _put(x: int, y: int, col: Color) -> void:
+		if x < 0 or y < 0 or x >= n or y >= n:
+			return
+		if col.a < 0.99:
+			col = img.get_pixel(x, y).blend(col) if img.get_pixel(x, y).a > 0.0 else col
+		img.set_pixel(x, y, Color(col.r, col.g, col.b, 1.0 if col.a > 0.4 else 0.0))
+
+	func _cover(test: Callable, col: Color) -> void:
+		for y in n:
+			for x in n:
+				if test.call(_u(x, y)):
+					_put(x, y, col)
+
+	## Half a pixel, in unit coordinates: the least a line or dot is drawn at.
+	func _half() -> float:
+		return 0.5 / k
+
+	func poly(points: Array, col: Color, _outline := true) -> void:
+		var pts := PackedVector2Array()
+		for q in points:
+			pts.append(q)
+		_cover(func(u: Vector2) -> bool: return Geometry2D.is_point_in_polygon(u, pts), col)
+
+	func line(points: Array, thick: float, col: Color, _outline := true) -> void:
+		var r := maxf(thick * 0.5, _half())
+		_cover(func(u: Vector2) -> bool:
+			for i in points.size() - 1:
+				if u.distance_to(Geometry2D.get_closest_point_to_segment(u, points[i], points[i + 1])) <= r:
+					return true
+			return false, col)
+
+	func rect(rr: Rect2, col: Color, _outline := true) -> void:
+		_cover(func(u: Vector2) -> bool: return rr.grow(0.001).has_point(u), col)
+
+	func circle(q: Vector2, rad: float, col: Color, _outline := true) -> void:
+		var r := maxf(rad, _half())
+		_cover(func(u: Vector2) -> bool: return u.distance_to(q) <= r, col)
+
+	func ring(q: Vector2, rad: float, col: Color, thick: float) -> void:
+		var h := maxf(thick * 0.5, _half())
+		_cover(func(u: Vector2) -> bool: return absf(u.distance_to(q) - rad) <= h, col)
+
+	func arc(q: Vector2, rad: float, from: float, to: float, col: Color, thick: float) -> void:
+		var h := maxf(thick * 0.5, _half())
+		_cover(func(u: Vector2) -> bool:
+			if absf(u.distance_to(q) - rad) > h:
+				return false
+			var a := fposmod((u - q).angle() - from, TAU)
+			return a <= fposmod(to - from, TAU) + 0.05 or is_equal_approx(fposmod(to - from, TAU), 0.0), col)
+
+	func ellipse(q: Vector2, radii: Vector2, col: Color, _outline := true) -> void:
+		var rx := maxf(radii.x, _half())
+		var ry := maxf(radii.y, _half())
+		_cover(func(u: Vector2) -> bool:
+			var d := (u - q) / Vector2(rx, ry)
+			return d.length_squared() <= 1.0, col)
+
+	func finish() -> void:
+		var src := img.duplicate()
+		var solid := func(x: int, y: int) -> bool:
+			return x >= 0 and y >= 0 and x < n and y < n and src.get_pixel(x, y).a > 0.0
+		for y in n:
+			for x in n:
+				if solid.call(x, y):
+					var c: Color = src.get_pixel(x, y)
+					if not solid.call(x - 1, y) or not solid.call(x, y - 1):
+						img.set_pixel(x, y, c.lightened(0.22))
+					elif not solid.call(x + 1, y) or not solid.call(x, y + 1):
+						img.set_pixel(x, y, c.darkened(0.25))
+				elif solid.call(x - 1, y) or solid.call(x + 1, y) or solid.call(x, y - 1) or solid.call(x, y + 1):
+					img.set_pixel(x, y, OUTLINE_PX)

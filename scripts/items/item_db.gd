@@ -88,6 +88,11 @@ const ITEMS := {
 	"cartridge": {"name": "Cartridge", "colour": Color(0.85, 0.65, 0.3), "stack": 200},
 	"repeater": {"name": "Repeating rifle", "colour": Color(0.38, 0.3, 0.24), "stack": 1, "ranged": {"damage": 36, "range": 28.0, "cooldown": 0.6, "ammo": "cartridge"}},
 	"assault_rifle": {"name": "Assault rifle", "colour": Color(0.2, 0.21, 0.23), "stack": 1, "ranged": {"damage": 24, "range": 30.0, "cooldown": 0.25, "ammo": "cartridge"}},
+	# Space Age.
+	"silicon": {"name": "Silicon", "colour": Color(0.45, 0.5, 0.62)},
+	"processor": {"name": "Processor", "colour": Color(0.15, 0.17, 0.2)},
+	"light_alloy": {"name": "Light alloy", "colour": Color(0.86, 0.88, 0.92)},
+	"rocket_fuel": {"name": "Rocket fuel", "colour": Color(0.95, 0.45, 0.15)},
 }
 
 const DEFAULT_STACK := 50
