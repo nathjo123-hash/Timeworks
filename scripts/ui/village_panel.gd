@@ -13,6 +13,8 @@ var inventory: Inventory
 var quests: Quests
 var quest_ctx := Callable()   # () -> Dictionary, see Quests.context
 
+const MAX_ROWS := 40
+
 var _content: VBoxContainer
 var _header: Label
 
@@ -46,20 +48,72 @@ func refresh() -> void:
 		c.queue_free()
 	var v := manager.village
 	var st := manager.state
-	var beds := Village.structures_of(st, "bed").size()
-	_header.text = "%s  ·  %d people  ·  %d beds  ·  %d food in chests" % [
-		Village.tier_name(v.villagers.size()), v.villagers.size(), beds, Village.food_in_store(st)]
+	_header.text = "%s  ·  %d people  ·  room for %d  ·  %d food in chests" % [
+		Village.tier_name(v.villagers.size()), v.villagers.size(), Village.room(st, manager.age), Village.food_in_store(st)]
 	if v.villagers.is_empty():
 		_content.add_child(_label(
 			"Nobody has joined yet. Someone new arrives in the morning when there is a free bed and at least 10 food in chests within 40 m of the totem.",
 			24, Color(0.85, 0.85, 0.85)))
 		return
 	_add_quests()
+	_add_job_board()
 	_content.add_child(_label(
-		"New people arrive in the morning when there are free beds and 10 food per newcomer in the chests; the bigger the tribe, the more come at once. Jobs open up once you reach level 5 in that skill yourself (Scholar comes from Storytelling).",
+		"New people arrive in the morning when there is room and 10 food per newcomer in the chests. Make beds in the Stone Age; from the Bronze Age the homes your tribe builds count too. The bigger the tribe, the more come at once. Jobs open up once you reach level 5 in that skill yourself (Scholar comes from Storytelling).",
 		22, Color(0.75, 0.75, 0.75)))
-	for vil in v.villagers:
+	# Whoever wants something from you comes first; a big town's list is kept short.
+	var waiting := v.villagers.filter(func(x): return not Village.can_work(x))
+	var rest := v.villagers.filter(func(x): return Village.can_work(x))
+	var shown := (waiting + rest).slice(0, MAX_ROWS)
+	for vil in shown:
 		_content.add_child(_row(vil))
+	if shown.size() < v.villagers.size():
+		_content.add_child(_label("...and %d more, all getting on with it." % (v.villagers.size() - shown.size()), 22, Color(0.75, 0.75, 0.75)))
+
+
+## Every job with how many do it, and buttons to move people in and out without hunting through the list.
+func _add_job_board() -> void:
+	var counts := manager.village.job_counts()
+	var idle: int = counts[""]
+	_content.add_child(_label("Who does what   ·   %d without a job" % idle, 28, Color(1.0, 0.85, 0.4)))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 26)
+	grid.add_theme_constant_override("v_separation", 10)
+	_content.add_child(grid)
+	for job in Village.JOB_ORDER:
+		if job == "" or not Village.job_unlocked(job, skills, research):
+			continue
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var l := _label(job.capitalize(), 26, Color.WHITE)
+		l.custom_minimum_size.x = 190
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(l)
+		var less := _button("−", Vector2(84, 72))
+		less.disabled = int(counts[job]) == 0
+		less.pressed.connect(_move_worker.bind(job, ""))
+		row.add_child(less)
+		var n := _label(str(counts[job]), 28, Color.WHITE)
+		n.custom_minimum_size.x = 60
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		n.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(n)
+		var more := _button("+", Vector2(84, 72))
+		more.disabled = idle == 0
+		more.pressed.connect(_move_worker.bind("", job))
+		row.add_child(more)
+		grid.add_child(row)
+
+
+func _move_worker(from: String, to: String) -> void:
+	var moved := manager.village.move_worker(from, to)
+	if not moved.is_empty():
+		var node := manager.node_for(moved["name"])
+		if node:
+			node.update_label()
+	refresh()
 
 
 func _row(vil: Dictionary) -> Control:
@@ -91,7 +145,7 @@ func _row(vil: Dictionary) -> Control:
 		info.add_child(_label("%s: bring %s" % [step, ", ".join(parts)], 22, Color(1.0, 0.9, 0.55)))
 		var give := _button("Give", Vector2(150, 80))
 		give.pressed.connect(func() -> void:
-			if manager.village.hand_in(vil, inventory):
+			if manager.village.hand_in(vil, inventory, manager.state):
 				manager.message.emit("%s thanks you" % vil["name"])
 			else:
 				manager.message.emit("You don't have everything yet")

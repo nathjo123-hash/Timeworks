@@ -30,7 +30,8 @@ static func is_man(n: String) -> bool:
 	return MEN.has(n)
 
 
-static func pick(taken: Array) -> String:
+## taken is an Array or (faster for a big town) a Dictionary of names in use.
+static func pick(taken) -> String:
 	for n in NAMES:
 		if not taken.has(n):
 			return n

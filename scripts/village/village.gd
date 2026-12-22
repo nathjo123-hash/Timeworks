@@ -14,6 +14,10 @@ const JOBS := {"gatherer": "", "woodcutter": "woodcutting", "fisher": "fishing",
 const JOB_ORDER := ["", "gatherer", "woodcutter", "fisher", "farmer", "cook", "scholar", "smith", "builder"]
 ## Newcomers per morning: 1, plus 1 for every ARRIVAL_STEP people already here.
 const ARRIVAL_STEP := 10
+## From this age the tribe's own homes give newcomers somewhere to live, so you needn't make every bed.
+const HOMES_COUNT_AGE := 2
+## The first people each ask you for something before they settle in. After this many, newcomers just start work.
+const WELCOMED_BY_HAND := 30
 const UNLOCK_LEVEL := 5
 
 ## Questlines: each step asks for items; finishing the last step lets the villager work.
@@ -64,9 +68,14 @@ static func in_village(state: WorldState, p: Vector3) -> bool:
 ## Structures of a type inside the village. "chest" means every kind of storage.
 static func structures_of(state: WorldState, type: String) -> Array:
 	var out := []
+	var t := totem(state)
+	if t.is_empty():
+		return out
+	var middle := state.structure_position(t)
 	for s in state.structures:
-		var match_type: bool = s["type"] == type or (type == "chest" and BuildPieces.is_storage(s["type"]))
-		if match_type and in_village(state, state.structure_position(s)):
+		if s["type"] != type and not (type == "chest" and BuildPieces.is_storage(s["type"])):
+			continue
+		if Gatherer._flat_dist(middle, state.structure_position(s)) <= RADIUS:
 			out.append(s)
 	return out
 
@@ -80,10 +89,9 @@ static func chest_inventory(s: Dictionary) -> Inventory:
 static func food_in_store(state: WorldState) -> int:
 	var n := 0
 	for c in structures_of(state, "chest"):
-		var inv := chest_inventory(c)
-		for slot in inv.slots:
-			if slot != null and ItemDB.get_item(slot["id"]).has("food"):
-				n += slot["count"]
+		for slot in c.get("items", []):
+			if slot is Dictionary and ItemDB.get_item(str(slot.get("id", ""))).has("food"):
+				n += int(slot.get("count", 0))
 	return n
 
 
@@ -131,11 +139,19 @@ func can_arrive(state: WorldState, day: int) -> bool:
 	return arrivals_today(state, day) > 0
 
 
-## How many people can arrive this morning: grows with the tribe, limited by free beds and food.
-func arrivals_today(state: WorldState, day: int) -> int:
+## How many people there is room for: beds you made, plus the homes the tribe built (from HOMES_COUNT_AGE on).
+static func room(state: WorldState, age := 1) -> int:
+	var n := structures_of(state, "bed").size()
+	if age >= HOMES_COUNT_AGE:
+		n = maxi(n, Housing.total_capacity(Housing.homes(state)))
+	return n
+
+
+## How many people can arrive this morning: grows with the tribe, limited by free room and food.
+func arrivals_today(state: WorldState, day: int, age := 1) -> int:
 	if totem(state).is_empty() or day == last_arrival_day:
 		return 0
-	var free_beds := structures_of(state, "bed").size() - villagers.size()
+	var free_beds := room(state, age) - villagers.size()
 	var fed := food_in_store(state) / MIN_FOOD_FOR_ARRIVAL
 	return maxi(0, mini(1 + villagers.size() / ARRIVAL_STEP, mini(free_beds, fed)))
 
@@ -157,6 +173,29 @@ static func retrain(v: Dictionary, job: String) -> void:
 		return
 	v["job"] = job
 	v["job_xp"] = int(v.get("job_xp", 0)) / 2
+
+
+## How many people do each job ("" = no job). People still waiting for something from you aren't counted.
+func job_counts() -> Dictionary:
+	var out := {}
+	for j in JOB_ORDER:
+		out[j] = 0
+	for v in villagers:
+		if can_work(v):
+			out[v["job"]] = int(out.get(v["job"], 0)) + 1
+	return out
+
+
+## Moves one person from job `from` to job `to`: the least experienced, so nobody good is lost. Returns them, or {}.
+func move_worker(from: String, to: String) -> Dictionary:
+	var best := {}
+	for v in villagers:
+		if v["job"] == from and can_work(v) and (best.is_empty() or int(v["job_xp"]) < int(best["job_xp"])):
+			best = v
+	if not best.is_empty():
+		retrain(best, to)
+		release(best["name"])
+	return best
 
 
 static func job_level(v: Dictionary) -> int:
@@ -189,7 +228,8 @@ func add_villager(name: String, pos: Vector3) -> Dictionary:
 
 
 ## Hands in the current quest step's items if the bag has them all.
-func hand_in(v: Dictionary, inv: Inventory) -> bool:
+## What the reward leaves no room for goes in the village chests.
+func hand_in(v: Dictionary, inv: Inventory, state: WorldState = null) -> bool:
 	var needs := quest_needs(v)
 	if needs.is_empty():
 		return false
@@ -203,7 +243,9 @@ func hand_in(v: Dictionary, inv: Inventory) -> bool:
 	if can_work(v):
 		var reward: Dictionary = QUESTS[v["quest"]]["reward"]
 		for id in reward:
-			inv.add(id, reward[id])
+			var left := inv.add(id, reward[id])
+			if left > 0 and state != null:
+				deliver(state, id, left)
 	return true
 
 
