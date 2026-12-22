@@ -36,6 +36,12 @@ var trade_panel: TradePanel
 var _trader_day := -1
 var machine_panel: TimeMachinePanel
 var creatures: CreatureManager
+var marker: TargetMarker
+var world_map := WorldMap.new()
+var map_panel: MapPanel
+var _step_key := ""       # the last thing the power core told you to do
+var _hungry_told := false
+var _step_wait := 0
 var look_panel: LookPanel
 var audio: AudioManager
 var kills := 0
@@ -57,6 +63,8 @@ const RANGED_SHOW_MS := 1500
 
 
 func _ready() -> void:
+	get_tree().quit_on_go_back = false   # the back button closes screens instead (see _notification)
+	Engine.max_fps = Settings.max_fps()
 	var data := SaveGame.load(save_path)
 	var world_seed: int = int(data.get("seed", 0))
 	if world_seed == 0:
@@ -112,6 +120,13 @@ func _ready() -> void:
 	gatherer.structures = structures
 	gatherer.research = research
 	add_child(gatherer)
+	marker = TargetMarker.new()
+	add_child(marker)
+	world_map.gen = gen
+	if state.seen.is_empty():   # a new world, or a save from before the map: uncover home and every building
+		for s in state.structures:
+			state.explore(state.structure_position(s))
+	state.explore(player.global_position)
 	build = BuildMode.new()
 	build.player = player
 	build.rig = rig
@@ -228,7 +243,27 @@ func _ready() -> void:
 	machine_panel.give_step.connect(_give_step)
 	machine_panel.age_up.connect(_age_up)
 	machine_panel.go_home.connect(_go_home)
-	hud.guide_pressed.connect(func() -> void: hud.guide.toggle(guide.hint()))
+	map_panel = MapPanel.new()
+	map_panel.map = world_map
+	map_panel.state = state
+	map_panel.research = research
+	map_panel.visible = false
+	hud.add_child(map_panel)
+	map_panel.closed.connect(hud.close_panel)
+	map_panel.pinned.connect(func(p: Vector3) -> void: state.pin = [p.x, p.z])
+	map_panel.unpinned.connect(func() -> void: state.pin = null)
+	hud.map_pressed.connect(func() -> void:
+		map_panel.open(player.global_position, rig.yaw, places())
+		hud.open_panel(map_panel))
+	hud.process_mode = Node.PROCESS_MODE_ALWAYS
+	audio.process_mode = Node.PROCESS_MODE_ALWAYS
+	hud.paused.connect(func(on: bool) -> void: get_tree().paused = on)
+	hud.menu.choice_changed.connect(func(id: String, value: String) -> void:
+		Settings.set_choice(id, value)
+		Engine.max_fps = Settings.max_fps()
+		if id == "vibrate":
+			Settings.buzz(40))
+	hud.guide_pressed.connect(func() -> void: hud.guide.toggle(hint()))
 	tribe.tier_changed.connect(func(_t: String) -> void: _check_guide())
 	hud.menu.view_changed.connect(_on_view_changed)
 	hud.menu.volume_changed.connect(_on_volume_changed)
@@ -262,7 +297,9 @@ func _ready() -> void:
 	var first_time := not data.has("guide")
 	guide.update(_guide_facts())
 	if first_time:
-		hud.guide.say(Guide.INTRO + " " + guide.hint())
+		hud.guide.say(Guide.INTRO + " " + hint())
+	else:
+		_step_key = next_step().get("key", "")
 	if first_time and not data.has("look"):
 		open_look.call_deferred()
 	save_game()
@@ -300,6 +337,8 @@ func _process(delta: float) -> void:
 	if _progress >= PROGRESS_EVERY:
 		_tick_progress(_progress)
 		_progress = 0.0
+	creatures.calm = hud.blocked
+	tribe.eye = player.global_position
 	_target_timer += delta
 	if _target_timer >= TARGET_REFRESH:
 		_target_timer = 0.0
@@ -309,17 +348,47 @@ func _process(delta: float) -> void:
 func _refresh_target() -> void:
 	player.hold(_held_item())
 	player.ground_speed = BuildPieces.path_speed_at(state.structures, player.global_position)
+	hud.compass.show_from(player.global_position, rig.yaw, places())
 	if build.active:
+		marker.hide_it()
 		hud.set_action("Remove" if build.removing else "Place", true)
 		return
 	if gatherer.busy:
+		marker.hide_it()
 		hud.set_action("Stop", true)
 		return
 	_target = gatherer.find_target(player.global_position)
+	if _target.is_empty() or hud.blocked:
+		marker.hide_it()
+	else:
+		marker.point_at(_target["pos"], _marker_size(_target), Gatherer.name_of(_target), gatherer.problem_for(_target))
 	if _target.is_empty():
 		hud.set_action("Use", false)
 	else:
 		hud.set_action(_target["label"], _target["label"] != "Growing")
+
+
+static func _marker_size(t: Dictionary) -> float:
+	if t["kind"] == "prop":
+		return 0.55 if Harvest.is_instant(t["rule"]) else 0.95
+	var size: Vector3 = BuildPieces.get_piece(t["type"]).get("size", Vector3.ONE)
+	return clampf(maxf(size.x, size.z) * 0.62, 0.7, 4.8)
+
+
+## What the compass and map show: your bed, the tribe, the time machine, anything you dropped, the trader and your pin.
+func places() -> Array:
+	var out := []
+	var totem := Village.totem(state)
+	if not totem.is_empty():
+		out.append({"kind": "totem", "pos": state.structure_position(totem)})
+	for s in state.structures:
+		if s["type"] in ["time_machine", "grave", "trader"]:
+			out.append({"kind": s["type"], "pos": state.structure_position(s)})
+		elif s["type"] == "bed" and state.structure_position(s).distance_to(player.spawn_point) < 1.0:
+			out.append({"kind": "home", "pos": player.spawn_point})
+	if state.pin != null:
+		out.append({"kind": "pin", "pos": Vector3(state.pin[0], 0.0, state.pin[1])})
+	return out
 
 
 func _physics_process(delta: float) -> void:
@@ -393,8 +462,7 @@ func _use_structure(s: Dictionary) -> void:
 		"bed":
 			player.spawn_point = state.structure_position(s) + Vector3(0, 0.6, 0)
 			if DayNight.daylight(day_night.time) < 0.3:
-				day_night.time = 0.27
-				vitals.food = maxf(0.0, vitals.food - 10.0)
+				_sleep()
 				hud.toasts.show_text("You sleep until morning")
 			else:
 				hud.toasts.show_text("You can only sleep at night. You'll wake here if you faint")
@@ -444,6 +512,22 @@ func _use_structure(s: Dictionary) -> void:
 					hud.close_panel()
 					hud.toasts.show_text("You got everything back"))
 			hud.open_chest(inventory, loot)
+
+
+## Skips to morning, and the world goes on without you: crops grow, trees come back, research and
+## furnaces carry on, and the tribe eats its supper.
+func _sleep() -> void:
+	var hours := fposmod(0.27 - day_night.time, 1.0) * DayNight.DAY_LENGTH
+	day_night.time = 0.27
+	state.clock += hours
+	for i in 10:
+		tribe.feed_all(hours / 10.0)
+	_tick_progress(hours)
+	vitals.food = maxf(0.0, vitals.food - 10.0)
+	for s in state.structures:
+		if s["type"] == "farm_plot":
+			structures.update_crop(s)
+	save_game()
 
 
 ## Tapping a planned building puts in whatever it still needs from your bag.
@@ -557,15 +641,24 @@ func _place(slot: int, type: String) -> void:
 	hud.toasts.show_text("Placed %s" % ItemDB.item_name(type).to_lower())
 
 
-func craft(recipe_id: String) -> void:
+func craft(recipe_id: String, times := 1) -> void:
 	var r := Recipes.find(recipe_id)
 	if not Recipes.can_craft(r, inventory, near_campfire(), skills, research):
 		hud.toasts.show_text("Missing something")
 		return
-	if Recipes.craft(r, inventory):
-		hud.toasts.show_text("Made %s" % ItemDB.item_name(r["out"]).to_lower())
-	else:
-		hud.toasts.show_text("Your bag is full")
+	var made := 0
+	while made < times and Recipes.craft(r, inventory):
+		made += 1
+	if made == 0:
+		hud.toasts.show_text("There's no room in your bag for that")
+		return
+	audio.play("place", 0.6)
+	var n: int = made * int(r["count"])
+	hud.toasts.show_text("Made %s%s" % ["%d " % n if n > 1 else "", ItemDB.item_name(r["out"]).to_lower()])
+	var xp := Recipes.craft_xp(r) * made
+	if xp > 0:
+		skills.add_xp("crafting", xp)
+		hud.toasts.show_text("+%d Crafting XP" % xp, Color(0.6, 0.9, 1.0))
 
 
 ## Swings your best weapon at the nearest creature in front of you. When nothing is close enough to hit
@@ -727,6 +820,12 @@ func save_game() -> void:
 
 ## Research moves on, and the power core checks your progress.
 func _tick_progress(dt: float) -> void:
+	state.explore(player.global_position)
+	if vitals.food < 25.0 and not _hungry_told:
+		_hungry_told = true
+		hud.toasts.show_text("You're getting hungry. Tap some food to eat it", Color(1.0, 0.75, 0.4))
+	elif vitals.food > 40.0:
+		_hungry_told = false
 	_check_trader()
 	_check_quests()
 	var needed := Research.building_for(research.current) if research.current != "" else ""
@@ -752,34 +851,59 @@ func _tick_progress(dt: float) -> void:
 
 func _check_guide() -> void:
 	if guide.update(_guide_facts()) > 0:
-		hud.guide.say("%s %s" % [guide.praise(), guide.hint()])
+		_step_key = next_step().get("key", "")
+		hud.guide.say("%s %s" % [guide.praise(), hint()])
+		return
+	# After the Stone Age the power core works out what's next, and speaks up when that changes.
+	_step_wait -= 1
+	if _step_wait > 0:
+		return
+	_step_wait = 4
+	var step := next_step()
+	if not step.is_empty() and step["key"] != _step_key:
+		_step_key = step["key"]
+		hud.guide.say(step["text"])
+
+
+## The next thing to do in this age, or {} while the Stone Age goals are still going.
+func next_step() -> Dictionary:
+	if guide.index < Guide.GOALS.size():
+		return {}
+	return NextStep.plan(age, research, time_machine(), inventory, state, tribe.village.villagers.size(),
+		Village.room(state, age), _has_structure, been_home)
+
+
+func hint() -> String:
+	var step := next_step()
+	return guide.hint() if step.is_empty() else step["text"]
 
 
 func _guide_facts() -> Dictionary:
 	var tm := time_machine()
+	var stock := Cost.stock(inventory, state)
 	return {
-		"axe": Cost.count("flint_axe", inventory, state) + Cost.count("stone_axe", inventory, state),
-		"log": Cost.count("log", inventory, state),
+		"axe": _total(stock, ["flint_axe", "stone_axe"]),
+		"log": int(stock.get("log", 0)),
 		"campfire": _count_structures("campfire"),
 		"totem": _count_structures("totem"),
 		"villagers": tribe.village.villagers.size(),
 		"fire_circle": _count_structures("fire_circle"),
 		"researched": research.done.size() + (1 if research.current != "" else 0),
-		"weapon": _count_items(["wooden_club", "flint_spear", "stone_club"]),
+		"weapon": _total(stock, ["wooden_club", "flint_spear", "stone_club"]),
 		"kills": kills,
-		"armour": _count_items(["hide_hood", "hide_vest", "hide_leggings"]),
+		"armour": _total(stock, ["hide_hood", "hide_vest", "hide_leggings"]),
 		"ember_lore": 1 if research.is_done("ember_lore") else 0,
-		"ember_shards": Cost.count("ember_shard", inventory, state) + (3 if research.is_done("ember_core") or research.current == "ember_core" else 0),
+		"ember_shards": int(stock.get("ember_shard", 0)) + (3 if research.is_done("ember_core") or research.current == "ember_core" else 0),
 		"ember_core_research": 1 if research.is_done("ember_core") else 0,
 		"core_step": Ages.part_step(tm, "ember_core"),
 		"age": age,
 	}
 
 
-func _count_items(ids: Array) -> int:
+static func _total(stock: Dictionary, ids: Array) -> int:
 	var n := 0
 	for id in ids:
-		n += Cost.count(id, inventory, state)
+		n += int(stock.get(id, 0))
 	return n
 
 
@@ -811,7 +935,8 @@ func _claim_quest(id: int) -> void:
 	PixelFx.play(self, "party", player.global_position + Vector3(0, 2.6, 0), 4.0)
 	hud.toasts.show_text("+%d coins. Thank you!" % (coins - left), Color(1.0, 0.85, 0.3))
 	if left > 0:
-		hud.toasts.show_text("Your bag is full, some coins were left behind")
+		_hand_back({"coin": left})
+		hud.toasts.show_text("Your bag is full, so the rest went in the village chests")
 	village_panel.refresh()
 	save_game()
 
@@ -974,7 +1099,8 @@ func _age_up() -> void:
 		PixelFx.play(self, "party", player.global_position + Vector3(rng.randf_range(-8, 8), rng.randf_range(5, 10), rng.randf_range(-8, 8)), 7.0, k * 0.45)
 	hud.age_overlay.play(Ages.age_name(age), "Your tribe has learned more than any people before them. The machine hums with new power.")
 	_check_guide()
-	hud.guide.say(guide.hint())
+	_step_key = next_step().get("key", "")
+	hud.guide.say(hint())
 	save_game()
 
 
@@ -1105,10 +1231,20 @@ func _apply_quality() -> void:
 
 func _new_world() -> void:
 	SaveGame.delete(save_path)
+	get_tree().paused = false
 	get_tree().reload_current_scene()
 
 
+func _exit_tree() -> void:
+	world_map.finish()
+
+
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and hud:
+		if build.active:
+			_toggle_build()
+		elif not hud.go_back():
+			hud.open_menu()
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
 		if player and gen:
 			save_game()

@@ -37,3 +37,49 @@ static func set_audio_level(q: String) -> void:
 	cfg.load(PATH)
 	cfg.set_value("audio", "volume", q)
 	cfg.save(PATH)
+
+
+## Everything else is one of a few choices, and anything unknown falls back to the default.
+const CHOICES := {
+	"fps": {"section": "graphics", "options": ["30", "60", "max"], "default": "60"},
+	"look_speed": {"section": "controls", "options": ["slow", "normal", "fast"], "default": "normal"},
+	"vibrate": {"section": "controls", "options": ["off", "on"], "default": "on"},
+	"show_fps": {"section": "graphics", "options": ["off", "on"], "default": "on"},
+}
+const LOOK_SPEEDS := {"slow": 0.6, "normal": 1.0, "fast": 1.6}
+static var _cache := {}
+
+
+static func choice(id: String) -> String:
+	if not _cache.has(id):
+		var c: Dictionary = CHOICES[id]
+		var cfg := ConfigFile.new()
+		cfg.load(PATH)
+		var v := str(cfg.get_value(c["section"], id, c["default"]))
+		_cache[id] = v if (c["options"] as Array).has(v) else c["default"]
+	return _cache[id]
+
+
+static func set_choice(id: String, value: String) -> void:
+	var c: Dictionary = CHOICES[id]
+	if not (c["options"] as Array).has(value):
+		return
+	_cache[id] = value
+	var cfg := ConfigFile.new()
+	cfg.load(PATH)
+	cfg.set_value(c["section"], id, value)
+	cfg.save(PATH)
+
+
+static func max_fps() -> int:
+	return 0 if choice("fps") == "max" else int(choice("fps"))
+
+
+static func look_speed() -> float:
+	return LOOK_SPEEDS[choice("look_speed")]
+
+
+## A short buzz, if the phone can and you haven't turned it off.
+static func buzz(ms: int) -> void:
+	if choice("vibrate") == "on" and OS.has_feature("mobile"):
+		Input.vibrate_handheld(ms)
