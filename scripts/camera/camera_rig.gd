@@ -51,8 +51,9 @@ func _ready() -> void:
 
 
 func look(delta: Vector2) -> void:
-	yaw -= delta.x * SENSITIVITY
-	pitch = clamp_pitch(mode, pitch - delta.y * SENSITIVITY)
+	var k := SENSITIVITY * Settings.look_speed()
+	yaw -= delta.x * k
+	pitch = clamp_pitch(mode, pitch - delta.y * k)
 
 
 func cycle_mode() -> void:
