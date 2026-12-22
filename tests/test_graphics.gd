@@ -125,5 +125,28 @@ func test_pixel_effects() -> void:
 
 
 func test_shaders_load() -> void:
-	for id in ["ground", "water", "grass", "surface", "sky"]:
+	for id in ["ground", "water", "grass", "surface", "sky", "foliage", "rain", "birds", "butterflies"]:
 		assert_true(Shaders.material(id).shader.get_shader_uniform_list().size() >= 0, id)
+
+
+func test_weather_starts_fine_and_rains_now_and_then() -> void:
+	assert_eq(Weather.at(0.0), Vector2.ZERO, "a new world starts sunny")
+	var wet := 0
+	var cloudy := 0
+	for i in 5000:
+		var w := Weather.at(i * 20.0)
+		assert_true(w.x >= 0.0 and w.x <= 1.0 and w.y <= w.x + 0.001, "it only rains from clouds")
+		wet += 1 if w.y > 0.3 else 0
+		cloudy += 1 if w.x > 0.5 else 0
+	assert_true(wet > 150 and wet < 1000, "wet %d of 5000" % wet)
+	assert_true(cloudy > wet, "cloudy %d" % cloudy)
+
+
+func test_trees_have_leaves_in_one_draw() -> void:
+	for id in PropMeshes.LEAVES:
+		var m := PropMeshes.get_mesh(id) as ArrayMesh
+		var plain := MeshPack.unpack(ModelsPlants.MODELS[id])
+		var v: PackedVector3Array = m.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		assert_eq(v.size(), (plain[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() + int(PropMeshes.LEAVES[id][0]) * 3, id)
+		var box := m.get_aabb()
+		assert_true(box.position.y > -0.3 and box.size.y < 7.0, "%s keeps its size %s" % [id, box])

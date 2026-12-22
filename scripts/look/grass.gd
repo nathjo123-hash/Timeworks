@@ -4,7 +4,8 @@ extends RefCounted
 ## each chunk near you draws them all in one go. They are only for show.
 
 const PER_CHUNK := {"low": 0, "medium": 900, "high": 1600}
-const FLOWERS := 0.03
+const FLOWERS := 0.015
+const FLOWER_PATCH := 0.3   # in a flower meadow
 const FLOATS := 16      # 3 x 4 transform and a colour for each tuft
 
 static var density := 900
@@ -21,6 +22,8 @@ static func build(c: Vector2i, size: float, n: int, step: float, heights: Packed
 	rng.seed = hash(c)
 	out.resize(density * FLOATS)
 	var k := 0
+	var ox := c.x * size
+	var oz := c.y * size
 	for t in density:
 		# Tufts come in loose clumps of three.
 		var x := rng.randf() * size
@@ -39,6 +42,13 @@ static func build(c: Vector2i, size: float, n: int, step: float, heights: Packed
 		var h := lerpf(lerpf(heights[a], heights[a + 1], fx), lerpf(heights[a + n], heights[a + n + 1], fx), fz)
 		if h < WorldGen.SEA_LEVEL + 0.7:
 			continue
+		# Long grass gathers in drifts, and flowers grow in patches.
+		var drift := sin((x + ox) * 0.21 + sin((z + oz) * 0.13) * 2.1) * sin((z + oz) * 0.17 + 1.3)
+		tall *= 1.0 + 0.45 * drift
+		if drift < -0.45 and t % 2 == 0:
+			continue
+		var patch := sin((x + ox) * 0.071 + 2.0) * sin((z + oz) * 0.083 + sin((x + ox) * 0.05) * 1.7)
+		var flowers := FLOWER_PATCH * smoothstep(0.55, 0.85, patch) + FLOWERS
 		var cs := cos(turn) * tall
 		var sn := sin(turn) * tall
 		var o := k * FLOATS
@@ -53,7 +63,7 @@ static func build(c: Vector2i, size: float, n: int, step: float, heights: Packed
 		out[o + 12] = col.r
 		out[o + 13] = col.g
 		out[o + 14] = col.b
-		out[o + 15] = 1.0 if bloom > FLOWERS else (0.2 if bloom < FLOWERS * 0.4 else (0.5 if bloom < FLOWERS * 0.75 else 0.8))
+		out[o + 15] = 1.0 if bloom > flowers else (0.2 if bloom < flowers * 0.4 else (0.5 if bloom < flowers * 0.7 else 0.8))
 		k += 1
 	out.resize(k * FLOATS)
 	return out
@@ -99,15 +109,15 @@ static func mesh() -> ArrayMesh:
 		for b in 6:
 			var a := b * 2.4
 			var dir := Vector3(cos(a), 0, sin(a))
-			var side := Vector3(-dir.z, 0, dir.x) * 0.045
+			var side := Vector3(-dir.z, 0, dir.x) * 0.055
 			var foot := dir * (0.03 + 0.035 * b)
-			var h: float = [0.5, 0.38, 0.45, 0.3, 0.4, 0.34][b]
+			var h: float = [0.58, 0.42, 0.5, 0.32, 0.45, 0.36][b]
 			v.append_array([foot - side, foot + side, foot + dir * 0.12 + Vector3(0, h, 0)])
 			uv.append_array([Vector2(0, 0), Vector2(0, 0), Vector2(0, 1)])
 		for q in 2:
-			var s := Vector3(0.034, 0, 0) if q == 0 else Vector3(0, 0, 0.034)
-			var c := Vector3(0.02, 0.52, 0.02)
-			v.append_array([c - s, c + Vector3(0, 0.034, 0), c + s, c - s, c + s, c - Vector3(0, 0.034, 0)])
+			var s := Vector3(0.055, 0, 0) if q == 0 else Vector3(0, 0, 0.055)
+			var c := Vector3(0.02, 0.6, 0.02)
+			v.append_array([c - s, c + Vector3(0, 0.055, 0), c + s, c - s, c + s, c - Vector3(0, 0.055, 0)])
 			for i in 6:
 				uv.append(Vector2(1, 1))
 		var arr := []

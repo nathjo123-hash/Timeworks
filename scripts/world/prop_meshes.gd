@@ -19,37 +19,10 @@ static var _cache := {}
 static var _material: StandardMaterial3D
 static var _glow: StandardMaterial3D
 static var _rift: StandardMaterial3D
-static var _foliage: ShaderMaterial
 
 ## Plants that sway in the wind; everything else stays still.
 const SWAYS := ["pine", "oak", "palm", "dead_tree", "bush", "berry_bush"]
 
-## Bends a plant more the higher up it goes, each one out of step with its
-## neighbours, and gives each one a slightly different shade of green.
-const FOLIAGE_SHADER := """
-shader_type spatial;
-uniform float sway = 0.012;
-varying vec3 col;
-
-void vertex() {
-	vec3 origin = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-	float h = max(VERTEX.y, 0.0);
-	float t = TIME * 1.4 + origin.x * 0.31 + origin.z * 0.23;
-	float bend = sway * h * (h + 1.5);
-	VERTEX.x += sin(t) * bend;
-	VERTEX.z += sin(t * 0.73 + 1.7) * bend * 0.6;
-	col = pow(COLOR.rgb, vec3(2.2));
-	if (COLOR.g > COLOR.r + 0.05) {
-		float n = fract(sin(dot(origin.xz, vec2(12.9898, 78.233))) * 43758.5453);
-		col *= mix(vec3(0.85, 0.95, 0.9), vec3(1.25, 1.12, 0.75), n);
-	}
-}
-
-void fragment() {
-	ALBEDO = col;
-	ROUGHNESS = 0.92;
-}
-"""
 const RIFT := Color(0.7, 0.35, 1.0)
 
 
@@ -74,14 +47,67 @@ static func glow_material() -> StandardMaterial3D:
 	return _glow
 
 
-## Vertex-coloured and swaying in the wind, for trees and bushes.
+## Swaying, leafy greens, for trees and bushes.
 static func foliage_material() -> ShaderMaterial:
-	if _foliage == null:
-		var sh := Shader.new()
-		sh.code = FOLIAGE_SHADER
-		_foliage = ShaderMaterial.new()
-		_foliage.shader = sh
-	return _foliage
+	return Shaders.material("foliage")
+
+
+## Loose leaves standing out from the crown, so trees near you have a leafy edge instead of a smooth one:
+## [how many, how big].
+const LEAVES := {"oak": [520, 0.27], "bush": [130, 0.17], "berry_bush": [150, 0.17], "pine": [170, 0.22]}
+
+
+static func _leaves(entry: Array, n: int, size: float) -> Array:
+	var src := MeshPack.unpack(entry)
+	var v: PackedVector3Array = src[Mesh.ARRAY_VERTEX]
+	var nn: PackedVector3Array = src[Mesh.ARRAY_NORMAL]
+	var cc: PackedColorArray = src[Mesh.ARRAY_COLOR]
+	var idx: PackedInt32Array = src[Mesh.ARRAY_INDEX] if src[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(v.size()))
+	# Green faces only, picked by area so leaves spread evenly.
+	var faces := PackedInt32Array()
+	var sums := PackedFloat32Array()
+	var total := 0.0
+	for t in idx.size() / 3:
+		var a := idx[t * 3]
+		if cc[a].g < cc[a].r + 0.05:
+			continue
+		total += (v[idx[t * 3 + 1]] - v[a]).cross(v[idx[t * 3 + 2]] - v[a]).length()
+		faces.append(t)
+		sums.append(total)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	var ov := PackedVector3Array()
+	var on := PackedVector3Array()
+	var oc := PackedColorArray()
+	for i in n:
+		var t := faces[mini(sums.bsearch(rng.randf() * total), faces.size() - 1)]
+		var a := idx[t * 3]
+		var b := idx[t * 3 + 1]
+		var c := idx[t * 3 + 2]
+		var u := rng.randf()
+		var w := rng.randf()
+		if u + w > 1.0:
+			u = 1.0 - u
+			w = 1.0 - w
+		var p := v[a] + (v[b] - v[a]) * u + (v[c] - v[a]) * w
+		var out := (nn[a] + nn[b] + nn[c]).normalized()
+		var along := out.cross(Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1))).normalized()
+		var s := size * rng.randf_range(0.7, 1.3)
+		var tip := p + (out * 0.62 + along * 0.55 + Vector3(0, -0.12, 0)) * s
+		var half := out.cross(along) * s * 0.34
+		var root := p - out * s * 0.12
+		var tone := rng.randf_range(-0.12, 0.22)
+		var col := _tone(cc[a], tone)
+		for q in [root - half, tip, root + half]:
+			ov.append(q)
+			on.append((out + along * 0.25).normalized())
+			oc.append(col)
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = ov
+	arr[Mesh.ARRAY_NORMAL] = on
+	arr[Mesh.ARRAY_COLOR] = oc
+	return arr
 
 
 ## Glowing purple, for time rifts.
@@ -119,7 +145,12 @@ static func _build(type: String) -> Mesh:
 	var made = ModelsPlants.MODELS.get(type, ModelsRocks.MODELS.get(type))
 	if made != null:
 		var m := ArrayMesh.new()
-		MeshPack.into(m, made, foliage_material() if SWAYS.has(type) else material())
+		if LEAVES.has(type):
+			# One surface, so a chunk's trees are still one draw call.
+			m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _joined(MeshPack.unpack(made), _leaves(made, LEAVES[type][0], LEAVES[type][1])))
+			m.surface_set_material(0, foliage_material())
+		else:
+			MeshPack.into(m, made, foliage_material() if SWAYS.has(type) else material())
 		if ModelsGlow.MODELS.has(type):
 			MeshPack.into(m, ModelsGlow.MODELS[type], glow_material())
 		return m
@@ -169,6 +200,20 @@ static func _build(type: String) -> Mesh:
 		b.commit_into(swaying, foliage_material())
 		return swaying
 	return b.commit()
+
+
+## Two sets of mesh arrays as one. The second has no indices.
+static func _joined(a: Array, b: Array) -> Array:
+	var n: int = a[Mesh.ARRAY_VERTEX].size()
+	var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(n))
+	for i in b[Mesh.ARRAY_VERTEX].size():
+		idx.append(n + i)
+	for k in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_COLOR]:
+		var both = a[k]
+		both.append_array(b[k])
+		a[k] = both
+	a[Mesh.ARRAY_INDEX] = idx
+	return a
 
 
 ## A colour made a little lighter (k > 0) or darker (k < 0).
