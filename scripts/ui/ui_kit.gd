@@ -3,10 +3,39 @@ extends RefCounted
 ## Shared look for the big touch panels.
 
 
+## The look every button, bar and scroll bar shares unless a panel says otherwise.
+static func theme() -> Theme:
+	var t := Theme.new()
+	for st in [["normal", Color(0.27, 0.22, 0.17), Color(0.5, 0.41, 0.29)], ["hover", Color(0.31, 0.26, 0.2), Color(0.6, 0.49, 0.34)],
+			["pressed", Color(0.62, 0.43, 0.16), Color(0.95, 0.74, 0.36)], ["disabled", Color(0.16, 0.14, 0.12, 0.8), Color(0.26, 0.23, 0.2, 0.8)]]:
+		var b := StyleBoxFlat.new()
+		b.bg_color = st[1]
+		b.border_color = st[2]
+		b.set_border_width_all(2)
+		b.border_width_bottom = 4 if st[0] != "pressed" else 2
+		b.set_corner_radius_all(12)
+		b.set_content_margin_all(10)
+		t.set_stylebox(st[0], "Button", b)
+	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
+	t.set_color("font_color", "Button", Color(0.97, 0.93, 0.85))
+	t.set_color("font_pressed_color", "Button", Color.WHITE)
+	t.set_color("font_disabled_color", "Button", Color(0.6, 0.56, 0.5))
+	for part in [["background", Color(0.25, 0.23, 0.2)], ["fill", Color(0.35, 0.75, 0.4)]]:
+		var p := StyleBoxFlat.new()
+		p.bg_color = part[1]
+		p.set_corner_radius_all(8)
+		t.set_stylebox(part[0], "ProgressBar", p)
+	return t
+
+
 static func panel_style() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.08, 0.07, 0.06, 0.94)
+	style.bg_color = Color(0.11, 0.09, 0.075, 0.95)
+	style.border_color = Color(0.46, 0.37, 0.25)
+	style.set_border_width_all(3)
 	style.set_corner_radius_all(18)
+	style.shadow_color = Color(0, 0, 0, 0.35)
+	style.shadow_size = 14
 	style.set_content_margin_all(22)
 	return style
 

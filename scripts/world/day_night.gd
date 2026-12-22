@@ -3,17 +3,22 @@ extends Node
 ## 20-minute days. time 0.0 = midnight, 0.5 = noon.
 
 const DAY_LENGTH := 1200.0
-const DAY_SKY := Color(0.33, 0.55, 0.86)
-const DAY_HORIZON := Color(0.72, 0.8, 0.88)
-const DUSK_HORIZON := Color(0.95, 0.6, 0.38)
-const NIGHT_SKY := Color(0.03, 0.05, 0.12)
-const NIGHT_HORIZON := Color(0.08, 0.1, 0.18)
+const DAY_SKY := Color(0.16, 0.42, 0.82)
+const DAY_HORIZON := Color(0.68, 0.82, 0.93)
+const DUSK_SKY := Color(0.24, 0.26, 0.52)
+const DUSK_HORIZON := Color(1.0, 0.58, 0.32)
+const NIGHT_SKY := Color(0.015, 0.03, 0.09)
+const NIGHT_HORIZON := Color(0.07, 0.11, 0.22)
+const SUN_NOON := Color(1.0, 0.96, 0.87)
+const SUN_LOW := Color(1.0, 0.62, 0.32)
+const MOON := Color(0.55, 0.68, 1.0)
+const FILL := Color(0.55, 0.72, 1.0)
 
 var time := 0.3
 var sun: DirectionalLight3D
 var moon: DirectionalLight3D
 var environment: Environment
-var sky_material: ProceduralSkyMaterial
+var sky_material: ShaderMaterial
 
 
 static func sun_elevation(t: float) -> float:
@@ -32,21 +37,31 @@ func _process(delta: float) -> void:
 func apply() -> void:
 	var e := sun_elevation(time)
 	var light := daylight(time)
+	# 1 while the sun is low in the sky, 0 by late morning and at night.
+	var low := clampf(1.0 - absf(sin(TAU * (time - 0.25))) * 2.4, 0.0, 1.0)
+	var dusk := low * smoothstep(0.0, 0.25, light)
 	if sun:
-		sun.rotation = Vector3(-absf(e), TAU * time, 0.0)
-		sun.light_energy = 1.3 * light
+		sun.rotation = Vector3(-maxf(absf(e) * 0.86, 0.1), TAU * time + 0.5, 0.0)
+		sun.light_energy = 1.55 * light
+		sun.light_color = SUN_NOON.lerp(SUN_LOW, low)
 		sun.shadow_enabled = light > 0.05
 	if moon:
-		moon.rotation = Vector3(-0.9, TAU * time + PI, 0.0)
-		moon.light_energy = 0.35 * (1.0 - light)
-	var dusk := clampf(1.0 - absf(sin(TAU * (time - 0.25))) * 4.0, 0.0, 1.0) * light
+		# By day the second light is a faint blue one from the other side, so shadows are never dead grey.
+		moon.rotation = Vector3(-0.9, TAU * time + PI, 0.0) if light < 0.5 else Vector3(-0.6, sun.rotation.y + PI, 0.0)
+		moon.light_color = MOON.lerp(FILL, light)
+		moon.light_energy = lerpf(0.38, 0.0, clampf(light * 2.0, 0.0, 1.0)) + 0.22 * clampf(light * 2.0 - 1.0, 0.0, 1.0)
+	var top := NIGHT_SKY.lerp(DAY_SKY, light).lerp(DUSK_SKY, dusk * 0.75)
+	var horizon := NIGHT_HORIZON.lerp(DAY_HORIZON, light).lerp(DUSK_HORIZON, dusk * 0.8)
 	if sky_material:
-		sky_material.sky_top_color = NIGHT_SKY.lerp(DAY_SKY, light)
-		var horizon := NIGHT_HORIZON.lerp(DAY_HORIZON, light).lerp(DUSK_HORIZON, dusk * 0.7)
-		sky_material.sky_horizon_color = horizon
-		sky_material.ground_horizon_color = horizon
-		sky_material.ground_bottom_color = horizon
+		sky_material.set_shader_parameter("top", top)
+		sky_material.set_shader_parameter("horizon", horizon)
+		sky_material.set_shader_parameter("day", light)
+		sky_material.set_shader_parameter("sun_col", SUN_NOON.lerp(SUN_LOW, low))
+		if sun:
+			sky_material.set_shader_parameter("sun_dir", sun.basis.z if light > 0.02 else Vector3.DOWN)
+			sky_material.set_shader_parameter("moon_dir", moon.basis.z if light < 0.5 else Vector3.DOWN)
 	if environment:
-		environment.ambient_light_color = Color(0.32, 0.38, 0.6).lerp(Color(0.85, 0.85, 0.82), light)
-		environment.ambient_light_energy = 0.45 + 0.15 * light
-		environment.fog_light_color = NIGHT_HORIZON.lerp(DAY_HORIZON, light).lerp(DUSK_HORIZON, dusk * 0.5)
+		environment.ambient_light_color = Color(0.3, 0.36, 0.6).lerp(Color(0.62, 0.74, 0.92), light).lerp(Color(0.8, 0.62, 0.62), dusk * 0.6)
+		environment.ambient_light_energy = lerpf(0.42, 0.55, light)
+		environment.fog_light_color = horizon.lerp(top, 0.15)
+	Shaders.material("water").set_shader_parameter("light", 0.12 + 0.88 * light)

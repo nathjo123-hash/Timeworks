@@ -92,6 +92,9 @@ func dodge() -> bool:
 	return true
 
 
+var _was_swimming := false
+
+
 func is_dodging() -> bool:
 	return _dodge_time > 0.0
 
@@ -133,6 +136,10 @@ func _physics_process(delta: float) -> void:
 		velocity = Vector3.ZERO
 		return
 	var swimming := is_swimming()
+	if swimming != _was_swimming:
+		_was_swimming = swimming
+		if swimming and is_inside_tree():
+			PixelFx.play(get_parent(), "splash", Vector3(global_position.x, WorldGen.SEA_LEVEL, global_position.z), 1.6)
 	if swimming:
 		velocity.y = move_toward(velocity.y, 1.5, 12.0 * delta)
 	elif not is_on_floor():
