@@ -12,6 +12,9 @@ signal hotbar_pressed(slot: int)
 signal build_pressed
 signal build_bar_pressed(action: String)
 signal guide_pressed
+signal map_pressed
+## The menu opened or closed (the world stops while it is open).
+signal paused(on: bool)
 signal attack_pressed
 signal dodge_pressed
 
@@ -48,8 +51,13 @@ var _editable := {}         # name -> Control
 var _edit_button: TouchButton
 var _menu_button: TouchButton
 var _bag_button: TouchButton
+var _map_button: TouchButton
+var compass: Compass
+var _dim: ColorRect
+var _danger: ColorRect
 var _build_button: TouchButton
 var _open_panel: Control
+var _on_left := false
 var _vitals_bar: VitalsBar
 var _fps: Label
 var _held := {}             # touch index -> TouchButton
@@ -82,6 +90,8 @@ func _ready() -> void:
 	_add_button("attack", "Attack", func() -> void: attack_pressed.emit())
 	_add_button("dodge", "Dodge", func() -> void: dodge_pressed.emit())
 	_add_button("block", "Block", func() -> void: pass)
+	compass = Compass.new()
+	_root.add_child(compass)
 	hotbar = Hotbar.new()
 	hotbar.inventory = inventory
 	_root.add_child(hotbar)
@@ -90,6 +100,7 @@ func _ready() -> void:
 	_vitals_bar.position = Vector2(24, 24)
 	_root.add_child(_vitals_bar)
 	toasts = Toasts.new()
+	toasts.z_index = 20   # messages show over open screens too
 	_root.add_child(toasts)
 	_bag_button = TouchButton.new()
 	_bag_button.label = "Bag"
@@ -105,17 +116,37 @@ func _ready() -> void:
 	build_bar.visible = false
 	_root.add_child(build_bar)
 	_edit_button = TouchButton.new()
-	_edit_button.label = "Edit"
+	_edit_button.label = "Done"
+	_edit_button.visible = false
 	_edit_button.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_edit_button)
+	_map_button = TouchButton.new()
+	_map_button.label = "Map"
+	_map_button.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_map_button)
 	_menu_button = TouchButton.new()
 	_menu_button.label = "Menu"
 	_menu_button.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_menu_button)
+	_danger = ColorRect.new()
+	_danger.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_danger.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_danger.material = _edge_glow()
+	_danger.visible = false
+	_root.add_child(_danger)
+	_dim = ColorRect.new()
+	_dim.color = Color(0.03, 0.02, 0.01, 0.55)
+	_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_dim.visible = false
+	add_child(_dim)
 	menu = MenuPanel.new()
 	menu.visible = false
 	add_child(menu)
 	menu.closed.connect(close_menu)
+	menu.edit_requested.connect(func() -> void:
+		close_menu()
+		_set_editing(true))
 	bag = BagPanel.new()
 	bag.inventory = inventory
 	bag.skills = skills
@@ -182,7 +213,9 @@ func _layout() -> void:
 	for name in _editable:
 		_place(_editable[name], TouchLayout.clamp_rect(rects[name], screen))
 	_place(look_pad, Rect2(screen.x * 0.5, 0, screen.x * 0.5, screen.y))
-	_place(_edit_button, Rect2(screen.x - MARGIN - 96, 24, 96, 96))
+	_place(_edit_button, Rect2(screen.x * 0.5 - 75, screen.y * 0.4 - 75, 150, 150))
+	_place(_map_button, Rect2(screen.x - MARGIN - 96, 24, 96, 96))
+	compass.position = Vector2((screen.x - compass.size.x) * 0.5, 20)
 	_place(_menu_button, Rect2(screen.x - MARGIN - 216, 24, 96, 96))
 	_place(_bag_button, Rect2(screen.x - MARGIN - 336, 24, 96, 96))
 	_place(_build_button, Rect2(screen.x - MARGIN - 456, 24, 96, 96))
@@ -205,7 +238,49 @@ func _place(c: Control, r: Rect2) -> void:
 func _process(_delta: float) -> void:
 	if screen_size() != _last_screen:
 		_layout()
-	_fps.text = "%d fps" % Engine.get_frames_per_second()
+	_fps.visible = Settings.choice("show_fps") == "on"
+	if _fps.visible:
+		_fps.text = "%d fps" % Engine.get_frames_per_second()
+	_danger.visible = vitals != null and vitals.health < Vitals.MAX * 0.3
+	if _danger.visible:
+		var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.006)
+		(_danger.material as ShaderMaterial).set_shader_parameter("strength", (1.0 - vitals.health / (Vitals.MAX * 0.3)) * 0.35 + 0.2 + 0.15 * beat)
+	var covered := blocked and not _on_left
+	if _dim.visible != covered:
+		_dim.visible = covered
+
+
+## Red round the edges of the screen when your health is low.
+static func _edge_glow() -> ShaderMaterial:
+	var sh := Shader.new()
+	sh.code = """shader_type canvas_item;
+uniform float strength = 0.5;
+void fragment() {
+	vec2 d = abs(UV - 0.5) * 2.0;
+	float edge = smoothstep(0.55, 1.25, length(d * d));
+	COLOR = vec4(0.75, 0.05, 0.02, edge * strength);
+}"""
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	return m
+
+
+## The phone's back button: closes whatever is open. Returns false when nothing was.
+func go_back() -> bool:
+	if editing:
+		_set_editing(false)
+	elif menu.visible:
+		close_menu()
+	elif bag.visible:
+		close_bag()
+	elif _open_panel != null:
+		if _open_panel.has_signal("closed"):
+			_open_panel.emit_signal("closed")
+		else:
+			close_panel()
+	else:
+		return false
+	return true
 
 
 func _input(event: InputEvent) -> void:
@@ -226,11 +301,13 @@ func open_menu() -> void:
 	menu.visible = true
 	menu.reset_size()
 	menu.position = (screen_size() - menu.size) * 0.5
+	paused.emit(true)
 
 
 func close_menu() -> void:
 	menu.visible = false
 	blocked = false
+	paused.emit(false)
 
 
 func open_bag() -> void:
@@ -259,6 +336,7 @@ func open_panel(p: Control, on_left := false) -> void:
 	stick.release_all()
 	look_pad.release_all()
 	_open_panel = p
+	_on_left = on_left
 	p.visible = true
 	_center(p, on_left)
 	get_tree().process_frame.connect(_center.bind(p, on_left), CONNECT_ONE_SHOT)
@@ -276,6 +354,7 @@ func close_panel() -> void:
 	if _open_panel:
 		_open_panel.visible = false
 	_open_panel = null
+	_on_left = false
 	blocked = false
 
 
@@ -296,6 +375,7 @@ func is_held(name: String) -> bool:
 
 ## Red flash when you get hurt.
 func hurt() -> void:
+	Settings.buzz(60)
 	_hurt.size = screen_size()
 	_hurt.color.a = 0.45
 	var tw := create_tween()
@@ -316,14 +396,17 @@ func _on_press(index: int, pos: Vector2) -> void:
 	if _bag_button.get_global_rect().has_point(pos) and not editing:
 		open_bag()
 		return
+	if _map_button.get_global_rect().has_point(pos) and not editing:
+		map_pressed.emit()
+		return
 	if _build_button.get_global_rect().has_point(pos) and not editing:
 		build_pressed.emit()
 		return
 	if guide.orb_rect().has_point(pos) and not editing:
 		guide_pressed.emit()
 		return
-	if _edit_button.get_global_rect().has_point(pos):
-		_set_editing(not editing)
+	if editing and _edit_button.get_global_rect().has_point(pos):
+		_set_editing(false)
 		return
 	if editing:
 		for name in _editable:
@@ -386,8 +469,10 @@ func _on_release(index: int) -> void:
 
 func _set_editing(v: bool) -> void:
 	editing = v
-	_edit_button.label = "Done" if v else "Edit"
+	_edit_button.visible = v
 	_edit_button.queue_redraw()
+	if v:
+		toasts.show_text("Drag a button to move it, or drag its corner to resize it")
 	stick.release_all()
 	look_pad.release_all()
 	for c in _editable.values():

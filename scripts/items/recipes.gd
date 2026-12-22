@@ -51,12 +51,34 @@ static func can_craft(r: Dictionary, inv: Inventory, near_campfire: bool, skills
 	return true
 
 
-## Takes the materials and gives the result. Checks only materials (callers check the rest).
+## Crafting XP for making one of these by hand (cooking pays its own skill instead).
+static func craft_xp(r: Dictionary) -> int:
+	if r.has("skill"):
+		return 0
+	var n := 0
+	for id in r["needs"]:
+		n += int(r["needs"][id])
+	return n * 3
+
+
+## How many times over the bag's materials would make this.
+static func times(r: Dictionary, inv: Inventory) -> int:
+	var n := 1 << 20
+	for id in r["needs"]:
+		n = mini(n, inv.count(id) / int(r["needs"][id]))
+	return n
+
+
+## Takes the materials and gives the result, or changes nothing at all when something is short or the
+## bag has no room for it. Checks only materials and room (callers check the rest).
 static func craft(r: Dictionary, inv: Inventory, out_id := "") -> bool:
 	for id in r["needs"]:
 		if inv.count(id) < r["needs"][id]:
 			return false
+	var made: String = out_id if out_id != "" else r["out"]
+	if not inv.fits({made: r["count"]}, r["needs"]):
+		return false
 	for id in r["needs"]:
 		inv.remove(id, r["needs"][id])
-	var leftover := inv.add(out_id if out_id != "" else r["out"], r["count"])
-	return leftover == 0
+	inv.add(made, r["count"])
+	return true

@@ -40,6 +40,40 @@ func add(id: String, n: int) -> int:
 	return left
 
 
+## Would the bag have room for all of these ({item: count}), after taking `without` out? Changes nothing.
+func fits(items: Dictionary, without := {}) -> bool:
+	var trial := Inventory.new()
+	trial.from_data(to_data())
+	for id in without:
+		if not trial.remove(id, int(without[id])):
+			return false
+	for id in items:
+		if trial.add(id, int(items[id])) > 0:
+			return false
+	return true
+
+
+## Tidies up: joins part stacks and lines everything up by kind, leaving the hotbar alone.
+func sort() -> void:
+	var order := ItemDB.ITEMS.keys()
+	var totals := {}
+	for i in range(HOTBAR, SIZE):
+		if slots[i] != null:
+			totals[slots[i]["id"]] = int(totals.get(slots[i]["id"], 0)) + int(slots[i]["count"])
+			slots[i] = null
+	var ids := totals.keys()
+	ids.sort_custom(func(a: String, b: String) -> bool: return order.find(a) < order.find(b))
+	var at := HOTBAR
+	for id in ids:
+		var left: int = totals[id]
+		while left > 0 and at < SIZE:
+			var put := mini(left, ItemDB.stack(id))
+			slots[at] = {"id": id, "count": put}
+			left -= put
+			at += 1
+	changed.emit()
+
+
 func count(id: String) -> int:
 	var total := 0
 	for s in slots:
