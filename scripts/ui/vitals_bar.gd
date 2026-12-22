@@ -31,6 +31,8 @@ func _bar(y: float, f: float, c: Color, text: String) -> void:
 	draw_string(font, Vector2(0, y + H - 4), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color.WHITE)
 	var r := Rect2(80, y, W, H)
 	_box.bg_color = Color(0.1, 0.08, 0.07, 0.75)
+	if f < 0.25:   # nearly empty: the frame pulses
+		_box.bg_color = Color(0.1, 0.08, 0.07).lerp(Color(1.0, 0.3, 0.2), 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.007))
 	draw_style_box(_box, r.grow(3))
 	var full := Rect2(r.position, Vector2(W * clampf(f, 0.0, 1.0), H))
 	if full.size.x > 4.0:

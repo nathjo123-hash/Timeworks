@@ -8,8 +8,25 @@ static func count(id: String, inv: Inventory, state: WorldState) -> int:
 	var n := inv.count(id)
 	if state != null:
 		for c in Village.structures_of(state, "chest"):
-			n += Village.chest_inventory(c).count(id)
+			for s in c.get("items", []):
+				if s is Dictionary and str(s.get("id", "")) == id:
+					n += int(s.get("count", 0))
 	return n
+
+
+## Everything in the bag and the village chests, {item: how many}: one look when many items are asked about.
+static func stock(inv: Inventory, state: WorldState) -> Dictionary:
+	var out := {}
+	for s in inv.slots:
+		if s != null:
+			out[s["id"]] = int(out.get(s["id"], 0)) + int(s["count"])
+	if state != null:
+		for c in Village.structures_of(state, "chest"):
+			for s in c.get("items", []):
+				if s is Dictionary:
+					var id := str(s.get("id", ""))
+					out[id] = int(out.get(id, 0)) + int(s.get("count", 0))
+	return out
 
 
 static func have(cost: Dictionary, inv: Inventory, state: WorldState) -> bool:
