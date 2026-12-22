@@ -5,16 +5,18 @@ extends Node
 const DAY_LENGTH := 1200.0
 const DAY_SKY := Color(0.16, 0.42, 0.82)
 const DAY_HORIZON := Color(0.68, 0.82, 0.93)
-const DUSK_SKY := Color(0.24, 0.26, 0.52)
-const DUSK_HORIZON := Color(1.0, 0.58, 0.32)
-const NIGHT_SKY := Color(0.015, 0.03, 0.09)
-const NIGHT_HORIZON := Color(0.07, 0.11, 0.22)
+const DUSK_SKY := Color(0.22, 0.27, 0.56)
+const DUSK_HORIZON := Color(0.98, 0.6, 0.42)
+const NIGHT_SKY := Color(0.03, 0.055, 0.15)
+const NIGHT_HORIZON := Color(0.12, 0.19, 0.34)
 const SUN_NOON := Color(1.0, 0.96, 0.87)
 const SUN_LOW := Color(1.0, 0.62, 0.32)
 const MOON := Color(0.55, 0.68, 1.0)
 const FILL := Color(0.55, 0.72, 1.0)
 
 var time := 0.3
+var cloud := 0.0     # from Weather, 0 to 1
+var rain := 0.0
 var sun: DirectionalLight3D
 var moon: DirectionalLight3D
 var environment: Environment
@@ -42,17 +44,23 @@ func apply() -> void:
 	var dusk := low * smoothstep(0.0, 0.25, light)
 	if sun:
 		sun.rotation = Vector3(-maxf(absf(e) * 0.86, 0.1), TAU * time + 0.5, 0.0)
-		sun.light_energy = 1.55 * light
+		sun.light_energy = lerpf(1.7, 2.1, low) * light * (1.0 - 0.62 * cloud)
+		sun.shadow_opacity = 1.0 - 0.55 * cloud
 		sun.light_color = SUN_NOON.lerp(SUN_LOW, low)
 		sun.shadow_enabled = light > 0.05
 	if moon:
 		# By day the second light is a faint blue one from the other side, so shadows are never dead grey.
 		moon.rotation = Vector3(-0.9, TAU * time + PI, 0.0) if light < 0.5 else Vector3(-0.6, sun.rotation.y + PI, 0.0)
 		moon.light_color = MOON.lerp(FILL, light)
-		moon.light_energy = lerpf(0.38, 0.0, clampf(light * 2.0, 0.0, 1.0)) + 0.22 * clampf(light * 2.0 - 1.0, 0.0, 1.0)
+		moon.light_energy = lerpf(0.75, 0.0, clampf(light * 2.0, 0.0, 1.0)) * (1.0 - 0.5 * cloud) + 0.22 * clampf(light * 2.0 - 1.0, 0.0, 1.0)
 	var top := NIGHT_SKY.lerp(DAY_SKY, light).lerp(DUSK_SKY, dusk * 0.75)
 	var horizon := NIGHT_HORIZON.lerp(DAY_HORIZON, light).lerp(DUSK_HORIZON, dusk * 0.8)
+	var grey := Color(0.5, 0.55, 0.62) * (0.12 + 0.88 * light)
+	top = top.lerp(grey, cloud * 0.75)
+	horizon = horizon.lerp(grey.lightened(0.18), cloud * 0.7)
 	if sky_material:
+		sky_material.set_shader_parameter("cloudy", cloud)
+		sky_material.set_shader_parameter("glow", low * smoothstep(0.0, 0.12, light) * (1.0 - cloud))
 		sky_material.set_shader_parameter("top", top)
 		sky_material.set_shader_parameter("horizon", horizon)
 		sky_material.set_shader_parameter("day", light)
@@ -61,7 +69,8 @@ func apply() -> void:
 			sky_material.set_shader_parameter("sun_dir", sun.basis.z if light > 0.02 else Vector3.DOWN)
 			sky_material.set_shader_parameter("moon_dir", moon.basis.z if light < 0.5 else Vector3.DOWN)
 	if environment:
-		environment.ambient_light_color = Color(0.3, 0.36, 0.6).lerp(Color(0.62, 0.74, 0.92), light).lerp(Color(0.8, 0.62, 0.62), dusk * 0.6)
-		environment.ambient_light_energy = lerpf(0.42, 0.55, light)
+		environment.ambient_light_color = Color(0.34, 0.44, 0.78).lerp(Color(0.62, 0.74, 0.92), light).lerp(Color(0.72, 0.6, 0.74), dusk * 0.7)
+		environment.ambient_light_energy = lerpf(0.62, 0.55, light) + 0.18 * dusk + 0.12 * cloud * light
 		environment.fog_light_color = horizon.lerp(top, 0.15)
+		environment.fog_depth_curve = lerpf(2.2, 1.3, rain)
 	Shaders.material("water").set_shader_parameter("light", 0.12 + 0.88 * light)

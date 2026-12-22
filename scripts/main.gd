@@ -37,6 +37,7 @@ var _trader_day := -1
 var machine_panel: TimeMachinePanel
 var creatures: CreatureManager
 var marker: TargetMarker
+var weather: Weather
 var world_map := WorldMap.new()
 var map_panel: MapPanel
 var _step_key := ""       # the last thing the power core told you to do
@@ -120,6 +121,13 @@ func _ready() -> void:
 	gatherer.structures = structures
 	gatherer.research = research
 	add_child(gatherer)
+	weather = Weather.new()
+	weather.gen = gen
+	weather.chunks = chunks
+	weather.player = player
+	weather.state = state
+	weather.day_night = day_night
+	add_child(weather)
 	marker = TargetMarker.new()
 	add_child(marker)
 	world_map.gen = gen
@@ -348,6 +356,8 @@ func _process(delta: float) -> void:
 func _refresh_target() -> void:
 	player.hold(_held_item())
 	player.ground_speed = BuildPieces.path_speed_at(state.structures, player.global_position)
+	audio.snowing = weather.cold
+	weather.sheltered = tribe._under_roof(player.global_position)
 	hud.compass.show_from(player.global_position, rig.yaw, places())
 	if build.active:
 		marker.hide_it()
@@ -1217,6 +1227,11 @@ func _on_view_changed(q: String) -> void:
 func _apply_quality() -> void:
 	var q := Settings.view_quality()
 	Grass.density = Grass.PER_CHUNK[q]
+	if weather:
+		weather.set_quality(q)
+	# The world is drawn a little smaller than the screen and scaled up (buttons and text stay sharp):
+	# on a phone's fine screen it's hard to see, and it saves the graphics chip a third of its work.
+	get_viewport().scaling_3d_scale = {"low": 0.6, "medium": 0.8, "high": 1.0}[q]
 	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if q == "low" else Viewport.MSAA_2X
 	var env := day_night.environment
 	env.glow_enabled = q != "low"
