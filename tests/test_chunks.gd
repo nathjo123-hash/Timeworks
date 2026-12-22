@@ -32,5 +32,6 @@ func test_chunk_edges_match() -> void:
 func test_chunk_data_has_mesh_arrays() -> void:
 	var d := Chunk.build_data(WorldGen.new(3), Vector2i(2, 2), 32.0)
 	var verts: PackedVector3Array = d["vertices"]
-	assert_eq(verts.size(), 16 * 16 * 6)
+	assert_eq(verts.size(), 17 * 17)
+	assert_eq((d["index"] as PackedInt32Array).size(), 16 * 16 * 6)
 	assert_eq((d["colors"] as PackedColorArray).size(), verts.size())

@@ -6,10 +6,12 @@ const W := 300.0
 const H := 24.0
 
 var vitals: Vitals
+var _box := StyleBoxFlat.new()
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_box.set_corner_radius_all(8)
 	size = Vector2(W + 90, H * 2 + 12)
 
 
@@ -28,6 +30,10 @@ func _bar(y: float, f: float, c: Color, text: String) -> void:
 	var font := get_theme_default_font()
 	draw_string(font, Vector2(0, y + H - 4), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color.WHITE)
 	var r := Rect2(80, y, W, H)
-	draw_rect(r, Color(0, 0, 0, 0.5))
-	draw_rect(Rect2(r.position, Vector2(W * clampf(f, 0.0, 1.0), H)), c)
-	draw_rect(r, Color(1, 1, 1, 0.7), false, 2.0)
+	_box.bg_color = Color(0.1, 0.08, 0.07, 0.75)
+	draw_style_box(_box, r.grow(3))
+	var full := Rect2(r.position, Vector2(W * clampf(f, 0.0, 1.0), H))
+	if full.size.x > 4.0:
+		_box.bg_color = c
+		draw_style_box(_box, full)
+		draw_rect(Rect2(full.position + Vector2(6, 3), Vector2(maxf(full.size.x - 12, 0.0), 5)), Color(1, 1, 1, 0.25))

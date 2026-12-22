@@ -15,6 +15,19 @@ func _ready() -> void:
 		inventory.changed.connect(queue_redraw)
 
 
+static var _style: StyleBoxFlat
+
+
+static func _slot_style() -> StyleBoxFlat:
+	if _style == null:
+		_style = StyleBoxFlat.new()
+		_style.bg_color = Color(0.13, 0.11, 0.09, 0.72)
+		_style.border_color = Color(0.62, 0.51, 0.35, 0.9)
+		_style.set_border_width_all(3)
+		_style.set_corner_radius_all(14)
+	return _style
+
+
 func slot_at(global_pos: Vector2) -> int:
 	if not get_global_rect().has_point(global_pos):
 		return -1
@@ -29,8 +42,7 @@ func _draw() -> void:
 	var font := get_theme_default_font()
 	for i in Inventory.HOTBAR:
 		var r := Rect2(i * (SLOT + GAP), 0, SLOT, SLOT)
-		draw_rect(r, Color(0, 0, 0, 0.45))
-		draw_rect(r, Color(1, 1, 1, 0.6), false, 2.0)
+		draw_style_box(_slot_style(), r)
 		var s = inventory.slots[i] if inventory else null
 		if s == null:
 			continue
