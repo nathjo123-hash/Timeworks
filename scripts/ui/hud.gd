@@ -58,6 +58,11 @@ var _last_screen := Vector2.ZERO
 
 
 func _ready() -> void:
+	# A layer doesn't pass a theme down, so every panel gets it as it is added.
+	var look := UiKit.theme()
+	child_entered_tree.connect(func(c: Node) -> void:
+		if c is Control and c.theme == null:
+			c.theme = look)
 	_root = Control.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE

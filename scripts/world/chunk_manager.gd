@@ -21,6 +21,7 @@ var _chunks := {}       # Vector2i -> Chunk
 var _tasks := {}        # Vector2i -> WorkerThreadPool task id
 var _results := {}      # Vector2i -> data, written by worker threads
 var _mutex := Mutex.new()
+var _bare := {}         # Vector2i -> Array of Rect2: ground under buildings, kept free of grass
 
 
 static func chunk_coord(p: Vector3) -> Vector2i:
@@ -120,10 +121,30 @@ func _add_chunk(data: Dictionary) -> void:
 	var ch := Chunk.new()
 	add_child(ch)
 	ch.apply(data, CHUNK_SIZE)
+	ch.bare = _bare.get(ch.coord, [])
 	_chunks[ch.coord] = ch
 	if on_chunk_built.is_valid():
 		on_chunk_built.call(ch)
 	chunk_loaded.emit(ch.coord)
+
+
+## Keeps grass off an area of ground (world x, z), or lets it grow back.
+func cover(area: Rect2, on := true) -> void:
+	var from := chunk_coord(Vector3(area.position.x, 0, area.position.y))
+	var to := chunk_coord(Vector3(area.end.x, 0, area.end.y))
+	for z in range(from.y, to.y + 1):
+		for x in range(from.x, to.x + 1):
+			var c := Vector2i(x, z)
+			if not _bare.has(c):
+				_bare[c] = []
+			if on:
+				_bare[c].append(area)
+			else:
+				_bare[c].erase(area)
+			var ch: Chunk = _chunks.get(c)
+			if ch:
+				ch.bare = _bare[c]
+				ch.refresh_grass()
 
 
 func _update_near(center: Vector2i) -> void:

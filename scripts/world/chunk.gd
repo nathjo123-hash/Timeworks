@@ -5,9 +5,6 @@ extends Node3D
 
 const STEP := 2.0
 
-static var _water_mesh: PlaneMesh
-static var _ground_material: StandardMaterial3D
-
 var coord := Vector2i.ZERO
 var props: Array = []           # from WorldGen.props_for_chunk; index = prop id
 var hidden := {}                # prop id -> true while depleted (Stage 2)
@@ -17,57 +14,83 @@ var samples := 0
 
 var _prop_root: Node3D
 var _prop_body: StaticBody3D
+var _prop_types := {}           # MultiMeshInstance3D -> prop type
 var _near := false
+var _grass: MultiMeshInstance3D
+var _grass_data := PackedFloat32Array()
+var bare: Array = []            # Rect2s in world x, z with no grass (see ChunkManager.cover)
 
 
 static func build_data(gen: WorldGen, c: Vector2i, size: float) -> Dictionary:
 	var n := int(size / STEP) + 1
 	var ox := c.x * size
 	var oz := c.y * size
-	var hs := PackedFloat32Array()
-	hs.resize(n * n)
-	var cols := PackedColorArray()
-	cols.resize(n * n)
+	# One extra row all round, so slopes and colours match the next chunk along.
+	var m := n + 2
+	var wide := PackedFloat32Array()
+	wide.resize(m * m)
+	var paint := PackedColorArray()
+	paint.resize(m * m)
 	var has_water := false
-	for j in n:
-		for i in n:
-			var x := ox + i * STEP
-			var z := oz + j * STEP
+	for j in m:
+		for i in m:
+			var x := ox + (i - 1) * STEP
+			var z := oz + (j - 1) * STEP
 			var h := gen.height(x, z)
-			hs[j * n + i] = h
-			cols[j * n + i] = gen.ground_colour(gen._biome_at(x, z, h), h)
+			wide[j * m + i] = h
+			paint[j * m + i] = gen.ground_colour(gen._biome_at(x, z, h), h)
 			if h < WorldGen.SEA_LEVEL:
 				has_water = true
+	var hs := PackedFloat32Array()
+	hs.resize(n * n)
 	var verts := PackedVector3Array()
+	verts.resize(n * n)
 	var normals := PackedVector3Array()
+	normals.resize(n * n)
 	var colors := PackedColorArray()
+	colors.resize(n * n)
+	for j in n:
+		for i in n:
+			var w := (j + 1) * m + i + 1
+			var k := j * n + i
+			hs[k] = wide[w]
+			verts[k] = Vector3(i * STEP, wide[w], j * STEP)
+			normals[k] = Vector3(wide[w - 1] - wide[w + 1], 2.0 * STEP, wide[w - m] - wide[w + m]).normalized()
+			colors[k] = paint[w] * 0.4 + (paint[w - 1] + paint[w + 1] + paint[w - m] + paint[w + m]) * 0.15
+	var index := PackedInt32Array()
+	index.resize((n - 1) * (n - 1) * 6)
+	var q := 0
 	for j in n - 1:
 		for i in n - 1:
-			var a := Vector3(i * STEP, hs[j * n + i], j * STEP)
-			var b := Vector3((i + 1) * STEP, hs[j * n + i + 1], j * STEP)
-			var cc := Vector3(i * STEP, hs[(j + 1) * n + i], (j + 1) * STEP)
-			var d := Vector3((i + 1) * STEP, hs[(j + 1) * n + i + 1], (j + 1) * STEP)
-			var ca := cols[j * n + i]
-			var cb := cols[j * n + i + 1]
-			var cc_col := cols[(j + 1) * n + i]
-			var cd := cols[(j + 1) * n + i + 1]
-			_tri(verts, normals, colors, a, b, cc, (ca + cb + cc_col) / 3.0)
-			_tri(verts, normals, colors, b, d, cc, (cb + cd + cc_col) / 3.0)
-	return {
-		"coord": c, "n": n, "heights": hs, "vertices": verts, "normals": normals,
+			var a := j * n + i
+			for v in [a, a + 1, a + n, a + 1, a + n + 1, a + n]:
+				index[q] = v
+				q += 1
+	var data := {
+		"coord": c, "n": n, "heights": hs, "vertices": verts, "normals": normals, "index": index,
 		"colors": colors, "has_water": has_water, "props": gen.props_for_chunk(c.x, c.y, size),
+		"grass": Grass.build(c, size, n, STEP, hs, normals, colors),
 	}
+	if has_water:
+		data.merge(_water_data(hs, n))
+	return data
 
 
-static func _tri(verts: PackedVector3Array, normals: PackedVector3Array, colors: PackedColorArray,
-		a: Vector3, b: Vector3, c: Vector3, col: Color) -> void:
-	var nrm := -(b - a).cross(c - a).normalized()
-	var shade := 0.94 + 0.06 * nrm.y
-	var tint := Color(col.r * shade, col.g * shade, col.b * shade)
-	for v in [a, b, c]:
-		verts.append(v)
-		normals.append(nrm)
-		colors.append(tint)
+## The sea over one chunk: only the squares that are near or under water, each corner knowing its depth.
+static func _water_data(hs: PackedFloat32Array, n: int) -> Dictionary:
+	var v := PackedVector3Array()
+	var col := PackedColorArray()
+	var index := PackedInt32Array()
+	for j in n:
+		for i in n:
+			v.append(Vector3(i * STEP, 0.0, j * STEP))
+			col.append(Color(clampf((WorldGen.SEA_LEVEL - hs[j * n + i]) / 6.0, 0.0, 1.0), 0, 0))
+	for j in n - 1:
+		for i in n - 1:
+			var a := j * n + i
+			if minf(minf(hs[a], hs[a + 1]), minf(hs[a + n], hs[a + n + 1])) < WorldGen.SEA_LEVEL + 0.1:
+				index.append_array([a, a + 1, a + n, a + 1, a + n + 1, a + n])
+	return {"water_vertices": v, "water_colors": col, "water_index": index}
 
 
 func apply(data: Dictionary, size: float) -> void:
@@ -82,11 +105,12 @@ func apply(data: Dictionary, size: float) -> void:
 	arrays[Mesh.ARRAY_VERTEX] = data["vertices"]
 	arrays[Mesh.ARRAY_NORMAL] = data["normals"]
 	arrays[Mesh.ARRAY_COLOR] = data["colors"]
+	arrays[Mesh.ARRAY_INDEX] = data["index"]
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
-	mi.material_override = _ground()
+	mi.material_override = Shaders.material("ground")
 	add_child(mi)
 	var body := StaticBody3D.new()
 	var shape := HeightMapShape3D.new()
@@ -99,11 +123,25 @@ func apply(data: Dictionary, size: float) -> void:
 	col.position = Vector3(size * 0.5, 0.0, size * 0.5)
 	body.add_child(col)
 	add_child(body)
-	if data["has_water"]:
+	if data["has_water"] and not (data["water_index"] as PackedInt32Array).is_empty():
+		var wa := []
+		wa.resize(Mesh.ARRAY_MAX)
+		wa[Mesh.ARRAY_VERTEX] = data["water_vertices"]
+		wa[Mesh.ARRAY_COLOR] = data["water_colors"]
+		wa[Mesh.ARRAY_INDEX] = data["water_index"]
+		var up := PackedVector3Array()
+		up.resize((data["water_vertices"] as PackedVector3Array).size())
+		up.fill(Vector3.UP)
+		wa[Mesh.ARRAY_NORMAL] = up
+		var wm := ArrayMesh.new()
+		wm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, wa)
 		var w := MeshInstance3D.new()
-		w.mesh = _water(size)
-		w.position = Vector3(size * 0.5, WorldGen.SEA_LEVEL, size * 0.5)
+		w.mesh = wm
+		w.material_override = Shaders.material("water")
+		w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		w.position.y = WorldGen.SEA_LEVEL
 		add_child(w)
+	_grass_data = data["grass"]
 	_prop_root = Node3D.new()
 	add_child(_prop_root)
 	rebuild_props()
@@ -127,6 +165,7 @@ func set_hidden(id: int, v: bool) -> void:
 func rebuild_props() -> void:
 	for ch in _prop_root.get_children():
 		ch.queue_free()
+	_prop_types.clear()
 	var by_type := {}
 	for id in props.size():
 		var p: Dictionary = props[id]
@@ -144,7 +183,7 @@ func rebuild_props() -> void:
 		var list: Array = by_type[t]
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = PropMeshes.get_mesh(t)
+		mm.mesh = PropMeshes.get_mesh(t) if _near else PropMeshes.far_mesh(t)
 		mm.instance_count = list.size()
 		for k in list.size():
 			var p: Dictionary = list[k]
@@ -153,6 +192,8 @@ func rebuild_props() -> void:
 			mm.set_instance_transform(k, xf)
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
+		mmi.cast_shadow = _shadows()
+		_prop_types[mmi] = t
 		_prop_root.add_child(mmi)
 	_prop_body = null
 	if _near:
@@ -163,11 +204,20 @@ func set_near(v: bool) -> void:
 	if v == _near:
 		return
 	_near = v
+	refresh_grass()
+	for mmi: MultiMeshInstance3D in _prop_types:
+		var t: String = _prop_types[mmi]
+		mmi.multimesh.mesh = PropMeshes.get_mesh(t) if v else PropMeshes.far_mesh(t)
+		mmi.cast_shadow = _shadows()
 	if v:
 		_add_colliders()
 	elif _prop_body:
 		_prop_body.queue_free()
 		_prop_body = null
+
+
+func _shadows() -> GeometryInstance3D.ShadowCastingSetting:
+	return GeometryInstance3D.SHADOW_CASTING_SETTING_ON if _near else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func _add_colliders() -> void:
@@ -205,23 +255,18 @@ func height_at(x: float, z: float) -> float:
 	return lerpf(lerpf(h00, h10, fx), lerpf(h01, h11, fx), fz)
 
 
-static func _ground() -> StandardMaterial3D:
-	if _ground_material == null:
-		_ground_material = StandardMaterial3D.new()
-		_ground_material.vertex_color_use_as_albedo = true
-		_ground_material.vertex_color_is_srgb = true
-		_ground_material.roughness = 1.0
-	return _ground_material
-
-
-static func _water(size: float) -> PlaneMesh:
-	if _water_mesh == null:
-		_water_mesh = PlaneMesh.new()
-		_water_mesh.size = Vector2(size, size)
-		var m := StandardMaterial3D.new()
-		m.albedo_color = Color(0.14, 0.42, 0.78, 0.75)
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.roughness = 0.15
-		m.metallic_specular = 0.8
-		_water_mesh.material = m
-	return _water_mesh
+## Draws the grass again, leaving bare the places something has been built on (world x, z).
+func refresh_grass() -> void:
+	if _grass:
+		_grass.queue_free()
+		_grass = null
+	if not _near or _grass_data.is_empty():
+		return
+	var areas := []
+	for r in bare:
+		areas.append(Rect2(r.position - Vector2(position.x, position.z), r.size))
+	var buf := Grass.without(_grass_data, areas)
+	if buf.is_empty():
+		return
+	_grass = Grass.node(buf)
+	add_child(_grass)
