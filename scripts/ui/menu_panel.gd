@@ -17,11 +17,7 @@ var _new_button: Button
 
 
 func _ready() -> void:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.08, 0.07, 0.06, 0.92)
-	style.set_corner_radius_all(18)
-	style.set_content_margin_all(28)
-	add_theme_stylebox_override("panel", style)
+	add_theme_stylebox_override("panel", UiKit.panel_style())
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 18)
 	add_child(box)

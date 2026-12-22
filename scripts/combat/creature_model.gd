@@ -52,6 +52,7 @@ func _init(t: String, colour: Color) -> void:
 		_build_raptor(colour)
 	else:
 		_build_quad(SHAPES.get(t, SHAPES["dire_wolf"]), colour)
+	MeshKit.bake(self, 0.4, 0.14, false)
 
 
 ## A quick snap forward when the bite lands.
@@ -106,57 +107,65 @@ func _build_quad(sh: Dictionary, main: Color) -> void:
 	_grazer = type == "deer" or type == "boar"
 	_body_y = leg + h * 0.5
 	_body = _node(self, Vector3(0, _body_y, 0))
-	_box(_body, Vector3(w, h, length), Vector3.ZERO, main)
-	_box(_body, Vector3(w * 0.85, h * 0.3, length * 0.8), Vector3(0, -h * 0.4, 0), belly)
+	var hump := 0.24 if type == "cave_bear" else (0.14 if type == "boar" else (0.08 if hostile else 0.0))
+	var chest := 1.12 if hostile else 1.0
+	# The barrel of the body, rump to chest, with a paler belly.
+	_loft(_body, [[length * 0.55, w * 0.16, h * 0.18, h * 0.12], [length * 0.5, w * 0.36, h * 0.36, h * 0.06], [length * 0.36, w * 0.49, h * 0.5, 0.0],
+		[length * 0.1, w * 0.45, h * 0.46, h * 0.02], [-length * 0.12, w * 0.47 * chest, h * 0.5, h * hump * 0.5], [-length * 0.34, w * 0.5 * chest, h * 0.55 * chest, h * hump],
+		[-length * 0.5, w * 0.38 * chest, h * 0.42, h * (0.06 + hump * 0.5)], [-length * 0.56, w * 0.18, h * 0.2, h * 0.1]], main, 12, belly)
 	match type:
-		"dire_wolf", "sabre_tooth":
-			_box(_body, Vector3(w * 1.12, h * 1.12, length * 0.38), Vector3(0, 0.02, -length * 0.3), main)
-			_box(_body, Vector3(w * 0.9, h * 0.6, length * 0.2), Vector3(0, -h * 0.2, -length * 0.42), belly)
-		"cave_bear":
-			_box(_body, Vector3(w * 0.8, h * 0.35, length * 0.4), Vector3(0, h * 0.55, -length * 0.15), main)
-		"boar":
-			for i in 5:
-				_box(_body, Vector3(0.06, 0.1, 0.12), Vector3(0, h * 0.55, -length * 0.4 + i * 0.16), dark)
+		"dire_wolf":   # a thick ruff
+			_loft(_body, [[-length * 0.2, w * 0.5, h * 0.52, h * 0.08], [-length * 0.38, w * 0.62, h * 0.66, h * 0.06], [-length * 0.54, w * 0.46, h * 0.52, h * 0.08], [-length * 0.6, w * 0.2, h * 0.24, h * 0.1]], main.darkened(0.12), 10, belly)
+		"boar":        # bristles down the back
+			_loft(_body, [[length * 0.35, w * 0.03, h * 0.05, h * 0.5], [length * 0.05, w * 0.08, h * 0.12, h * 0.54], [-length * 0.35, w * 0.11, h * 0.16, h * 0.62], [-length * 0.55, w * 0.04, h * 0.06, h * 0.45]], dark, 8)
 	if type == "sabre_tooth":
-		for i in 4:
-			_box(_body, Vector3(w * 1.02, h * 0.7, 0.06), Vector3(0, 0.06, -length * 0.15 + i * 0.18), dark)
+		for i in 5:
+			var z := length * (0.36 - i * 0.14)
+			_loft(_body, [[z + 0.028, w * 0.44, h * 0.46, h * 0.03], [z, w * 0.505 * (chest if i > 2 else 1.0), h * 0.525, h * 0.05], [z - 0.028, w * 0.44, h * 0.46, h * 0.03]], dark, 12, belly)
 	# Legs: front pair at -z. Diagonal legs move together.
 	var span := (leg + 0.015)
 	var upper := span * 0.48
 	var lower := span - upper
 	var corners := [[-1, -1, 0], [1, -1, 1], [-1, 1, 1], [1, 1, 0]]
 	for cn in corners:
-		var hip := _node(_body, Vector3(cn[0] * (w * 0.5 - thick * 0.5), -h * 0.5 + 0.05, cn[1] * (length * 0.5 - thick)))
-		_box(hip, Vector3(thick * 1.15, upper, thick * 1.25), Vector3(0, -upper * 0.5, 0), main)
+		var back: bool = cn[1] > 0
+		var hip := _node(_body, Vector3(cn[0] * (w * 0.5 - thick * 0.62), -h * 0.5 + 0.05, cn[1] * (length * 0.5 - thick * 1.3)))
+		var big := thick * (1.25 if back else 1.05)
+		_limb(hip, [[-upper - 0.03, thick * 0.4, thick * 0.44], [-upper, thick * 0.46, thick * 0.52], [-upper * 0.5, big * 0.62, big * 0.78, 0.01 if back else 0.0],
+			[0.02, big * 0.72, big * 1.0, 0.02 if back else 0.0], [h * 0.22, big * 0.6, big * 0.9], [h * 0.36, big * 0.25, big * 0.4]], main)
 		var knee := _node(hip, Vector3(0, -upper, 0))
-		_box(knee, Vector3(thick * 0.85, lower, thick * 0.9), Vector3(0, -lower * 0.5, 0), main.darkened(0.08))
-		_box(knee, Vector3(thick * 1.1, 0.07, thick * 1.4), Vector3(0, -lower, -0.02), dark)
+		_limb(knee, [[-lower + 0.02, thick * 0.34, thick * 0.38], [-lower * 0.5, thick * 0.35, thick * 0.4], [-0.02, thick * 0.45, thick * 0.5], [0.04, thick * 0.3, thick * 0.34]], main.darkened(0.12))
+		_limb(knee, [[-lower, thick * 0.5, thick * 0.62, -0.02], [-lower + 0.045, thick * 0.5, thick * 0.6, -0.018], [-lower + 0.085, thick * 0.36, thick * 0.4]], dark)
 		_legs.append({"hip": hip, "knee": knee, "pair": cn[2]})
 	# Neck and head.
 	var tilt: float = sh["tilt"]
 	var neck := _node(_body, Vector3(0, h * 0.2, -length * 0.5 + 0.06))
 	neck.rotation.x = -tilt
 	var neck_len: float = sh["neck"]
-	_box(neck, Vector3(w * 0.5, neck_len + 0.1, w * 0.55), Vector3(0, neck_len * 0.5, 0), main)
+	_limb(neck, [[-0.16, w * 0.36, w * 0.44], [neck_len * 0.3, w * 0.3, w * 0.35], [neck_len * 0.8, w * 0.24, w * 0.27], [neck_len + 0.06, w * 0.18, w * 0.2]], main, 10)
 	_head = _node(neck, Vector3(0, neck_len, 0))
 	_head_rest = tilt
 	_head.rotation.x = tilt
 	var hd: Vector3 = sh["head"]
 	var sn: Vector3 = sh["snout"]
-	_box(_head, hd, Vector3(0, 0, -hd.z * 0.25), main)
 	var front := -hd.z * 0.75
-	_box(_head, sn, Vector3(0, -hd.y * 0.18, front - sn.z * 0.5 + 0.02), main.lightened(0.05) if type != "boar" else main)
-	_box(_head, Vector3(sn.x * 0.7, sn.y * 0.45, 0.04), Vector3(0, -hd.y * 0.1, front - sn.z + 0.01), dark if type != "boar" else Color(0.75, 0.5, 0.48))
+	var tip := front - sn.z
+	# Skull and muzzle in one piece.
+	_loft(_head, [[hd.z * 0.36, hd.x * 0.2, hd.y * 0.22, 0.0], [hd.z * 0.24, hd.x * 0.42, hd.y * 0.42, 0.0], [-hd.z * 0.15, hd.x * 0.52, hd.y * 0.52, 0.0],
+		[-hd.z * 0.5, hd.x * 0.46, hd.y * 0.45, -hd.y * 0.03], [front - 0.01, sn.x * 0.6, sn.y * 0.68, -hd.y * 0.13], [lerpf(front, tip, 0.6), sn.x * 0.5, sn.y * 0.52, -hd.y * 0.18],
+		[tip - 0.005, sn.x * 0.42, sn.y * 0.4, -hd.y * 0.18], [tip - 0.022, sn.x * 0.22, sn.y * 0.2, -hd.y * 0.17]], main, 12, belly)
+	_box(_head, Vector3(sn.x * 0.62, sn.y * 0.42, 0.045), Vector3(0, -hd.y * 0.18 + sn.y * 0.2, tip), dark if type != "boar" else Color(0.75, 0.5, 0.48))
 	var eye_c: Color = HOSTILE_EYES if hostile else Color(0.05, 0.04, 0.03)
 	for x in [-1, 1]:
-		_box(_head, Vector3(0.045, 0.045, 0.03), Vector3(x * hd.x * 0.33, hd.y * 0.15, front + 0.005), eye_c, hostile)
+		_box(_head, Vector3(0.05, 0.05, 0.05), Vector3(x * hd.x * 0.36, hd.y * 0.17, -hd.z * 0.57), eye_c, hostile)
 		match sh["ears"]:
 			"point":
-				_box(_head, Vector3(0.07, 0.12, 0.04), Vector3(x * hd.x * 0.3, hd.y * 0.55, -hd.z * 0.1), main.darkened(0.15))
+				_limb(_head, [[hd.y * 0.3, 0.05, 0.03], [hd.y * 0.5, 0.045, 0.022], [hd.y * 0.5 + 0.12, 0.008, 0.008]], main.darkened(0.2), 6).position = Vector3(x * hd.x * 0.33, 0, -hd.z * 0.06)
 			"round":
-				_box(_head, Vector3(0.09, 0.08, 0.04), Vector3(x * hd.x * 0.36, hd.y * 0.52, -hd.z * 0.05), main.darkened(0.15))
+				_limb(_head, [[hd.y * 0.32, 0.04, 0.02], [hd.y * 0.48, 0.052, 0.026], [hd.y * 0.62, 0.042, 0.022], [hd.y * 0.68, 0.015, 0.012]], main.darkened(0.2), 8).position = Vector3(x * hd.x * 0.38, 0, -hd.z * 0.02)
 			"long":
-				var ear := _box(_head, Vector3(0.06, 0.16, 0.035), Vector3(x * hd.x * 0.55, hd.y * 0.45, -hd.z * 0.05), main)
+				var ear := _limb(_head, [[-0.08, 0.015, 0.012], [-0.03, 0.036, 0.018], [0.03, 0.038, 0.018], [0.1, 0.008, 0.008]], main, 6)
+				ear.position = Vector3(x * hd.x * 0.62, hd.y * 0.42, 0.0)
 				ear.rotation.z = -x * 0.8
 	match type:
 		"deer":
@@ -179,20 +188,15 @@ func _build_quad(sh: Dictionary, main: Color) -> void:
 	_tail = _node(_body, Vector3(0, h * 0.3, length * 0.5))
 	match sh["tail"]:
 		"short":
-			_box(_tail, Vector3(0.1, 0.12, 0.1), Vector3(0, 0, 0.04), belly)
+			_loft(_tail, [[-0.04, 0.03, 0.03, 0.0], [0.03, 0.05, 0.055, -0.01], [0.1, 0.035, 0.05, -0.05], [0.13, 0.01, 0.015, -0.08]], belly, 8)
 		"thin":
-			var tt := _box(_tail, Vector3(0.03, 0.03, 0.25), Vector3(0, -0.08, 0.1), main)
-			tt.rotation.x = 0.6
+			_loft(_tail, [[-0.04, 0.02, 0.02, 0.0], [0.08, 0.015, 0.015, -0.03], [0.2, 0.011, 0.011, -0.14], [0.24, 0.02, 0.025, -0.2]], main, 6)
 		"bushy":
-			var bt := _box(_tail, Vector3(0.12, 0.12, 0.45), Vector3(0, -0.12, 0.2), main)
-			bt.rotation.x = 0.55
-			var tip := _box(_tail, Vector3(0.1, 0.1, 0.12), Vector3(0, -0.28, 0.4), belly)
-			tip.rotation.x = 0.55
+			_loft(_tail, [[-0.05, 0.03, 0.03, 0.02], [0.08, 0.055, 0.06, -0.03], [0.26, 0.08, 0.085, -0.14], [0.42, 0.06, 0.065, -0.25]], main, 8)
+			_loft(_tail, [[0.38, 0.062, 0.066, -0.23], [0.45, 0.05, 0.052, -0.275], [0.54, 0.01, 0.01, -0.33]], belly, 8)
 		"long":
-			var lt := _box(_tail, Vector3(0.07, 0.07, 0.7), Vector3(0, -0.15, 0.32), main)
-			lt.rotation.x = 0.45
-			var lt2 := _box(_tail, Vector3(0.08, 0.08, 0.1), Vector3(0, -0.3, 0.64), dark)
-			lt2.rotation.x = 0.45
+			_loft(_tail, [[-0.05, 0.04, 0.04, 0.02], [0.12, 0.034, 0.034, -0.07], [0.35, 0.028, 0.028, -0.2], [0.55, 0.027, 0.027, -0.24], [0.66, 0.03, 0.03, -0.2]], main, 8)
+			_loft(_tail, [[0.62, 0.034, 0.034, -0.21], [0.7, 0.036, 0.038, -0.17], [0.77, 0.012, 0.012, -0.12]], dark, 8)
 
 
 ## The rift raptor: runs on two legs, long tail for balance, small clawed arms, glowing rift marks.
@@ -202,43 +206,58 @@ func _build_raptor(main: Color) -> void:
 	var belly := main.lightened(0.35)
 	_body_y = 0.95
 	_body = _node(self, Vector3(0, _body_y, 0))
-	_box(_body, Vector3(0.38, 0.42, 0.85), Vector3(0, 0, 0), main)
-	_box(_body, Vector3(0.32, 0.16, 0.7), Vector3(0, -0.17, -0.02), belly)
-	for i in 4:
-		_box(_body, Vector3(0.4, 0.06, 0.08), Vector3(0, 0.12, -0.25 + i * 0.17), dark)
-	_box(_body, Vector3(0.06, 0.04, 0.7), Vector3(0, 0.215, 0), RIFT_GLOW, true)
+	_loft(_body, [[0.46, 0.09, 0.09, 0.05], [0.36, 0.15, 0.16, 0.03], [0.12, 0.19, 0.215, 0.0], [-0.14, 0.185, 0.21, -0.01], [-0.34, 0.15, 0.18, 0.04], [-0.46, 0.08, 0.1, 0.1]], main, 12, belly)
+	for i in 5:
+		var z := 0.3 - i * 0.15
+		_loft(_body, [[z + 0.03, 0.15, 0.17, 0.03], [z, 0.188 - absf(i - 2) * 0.016, 0.215 - absf(i - 2) * 0.012, 0.012], [z - 0.03, 0.15, 0.17, 0.03]], dark, 12, belly)
+	for i in 6:   # glowing plates down the spine
+		_box(_body, Vector3(0.035, 0.09 - absf(i - 2.5) * 0.015, 0.09), Vector3(0, 0.23 - absf(i - 2) * 0.012, 0.3 - i * 0.13), RIFT_GLOW, true).rotation.x = 0.5
 	# Neck and head.
 	var neck := _node(_body, Vector3(0, 0.1, -0.38))
 	neck.rotation.x = -0.6
-	_box(neck, Vector3(0.2, 0.5, 0.22), Vector3(0, 0.22, 0), main)
+	_limb(neck, [[-0.1, 0.13, 0.14], [0.1, 0.105, 0.115], [0.35, 0.085, 0.095], [0.5, 0.07, 0.08]], main, 10)
 	_head = _node(neck, Vector3(0, 0.47, 0))
 	_head_rest = 0.6
 	_head.rotation.x = 0.6
-	_box(_head, Vector3(0.24, 0.22, 0.3), Vector3(0, 0, -0.06), main)
-	_box(_head, Vector3(0.18, 0.1, 0.32), Vector3(0, 0.02, -0.34), main)
-	_box(_head, Vector3(0.16, 0.06, 0.28), Vector3(0, -0.08, -0.3), belly)
-	_box(_head, Vector3(0.17, 0.03, 0.26), Vector3(0, -0.035, -0.33), Color(0.95, 0.93, 0.85))
+	_loft(_head, [[0.12, 0.05, 0.05, 0.0], [0.05, 0.11, 0.1, 0.01], [-0.1, 0.125, 0.115, 0.015], [-0.24, 0.09, 0.075, 0.025], [-0.42, 0.07, 0.05, 0.02], [-0.51, 0.035, 0.03, 0.015]], main, 12)
+	_loft(_head, [[0.0, 0.06, 0.03, -0.09], [-0.16, 0.085, 0.035, -0.095], [-0.38, 0.06, 0.026, -0.085], [-0.46, 0.025, 0.015, -0.08]], belly, 8)
 	for x in [-1, 1]:
-		_box(_head, Vector3(0.03, 0.05, 0.06), Vector3(x * 0.115, 0.05, -0.12), RIFT_GLOW, true)
+		for t in 4:
+			_box(_head, Vector3(0.016, 0.045, 0.02), Vector3(x * (0.068 - t * 0.008), -0.045, -0.24 - t * 0.06), Color(0.95, 0.93, 0.85))
+		_box(_head, Vector3(0.03, 0.045, 0.06), Vector3(x * 0.108, 0.055, -0.15), RIFT_GLOW, true)
 	# Small clawed arms.
 	for x in [-1, 1]:
-		var arm := _node(_body, Vector3(x * 0.17, -0.05, -0.35))
+		var arm := _node(_body, Vector3(x * 0.15, -0.05, -0.35))
 		arm.rotation.x = 0.9
-		_box(arm, Vector3(0.06, 0.24, 0.06), Vector3(0, -0.12, 0), main)
-		_box(arm, Vector3(0.07, 0.05, 0.1), Vector3(0, -0.25, -0.03), Color(0.9, 0.88, 0.8))
-	# Tail in two parts.
+		_limb(arm, [[-0.24, 0.022, 0.024], [-0.12, 0.03, 0.034], [0.0, 0.045, 0.05], [0.05, 0.03, 0.03]], main, 8)
+		_box(arm, Vector3(0.06, 0.045, 0.1), Vector3(0, -0.25, -0.03), Color(0.9, 0.88, 0.8))
+	# A long tail for balance.
 	_tail = _node(_body, Vector3(0, 0.05, 0.4))
-	_box(_tail, Vector3(0.22, 0.22, 0.55), Vector3(0, 0, 0.26), main)
-	_box(_tail, Vector3(0.12, 0.12, 0.6), Vector3(0, 0.03, 0.8), dark)
+	_loft(_tail, [[-0.08, 0.12, 0.13, 0.0], [0.15, 0.1, 0.105, 0.01], [0.5, 0.06, 0.065, 0.02], [0.85, 0.035, 0.035, 0.05], [1.12, 0.008, 0.008, 0.1]], main, 10, belly)
+	for i in 4:
+		var z := 0.12 + i * 0.2
+		var r := 0.112 - i * 0.02
+		_loft(_tail, [[z - 0.03, r * 0.8, r * 0.8, 0.02], [z, r, r, 0.02], [z + 0.03, r * 0.8, r * 0.8, 0.02]], dark, 10)
 	# Legs: thigh, shin, big clawed foot.
 	for x in [-1, 1]:
-		var hip := _node(_body, Vector3(x * 0.2, -0.12, 0.1))
-		_box(hip, Vector3(0.16, 0.45, 0.2), Vector3(0, -0.2, 0), main)
+		var hip := _node(_body, Vector3(x * 0.17, -0.12, 0.1))
+		_limb(hip, [[-0.43, 0.045, 0.05], [-0.36, 0.055, 0.065], [-0.18, 0.085, 0.12], [0.0, 0.095, 0.15], [0.12, 0.06, 0.1]], main, 10)
 		var knee := _node(hip, Vector3(0, -0.4, 0))
-		_box(knee, Vector3(0.09, 0.42, 0.09), Vector3(0, -0.2, 0), dark)
-		_box(knee, Vector3(0.14, 0.06, 0.26), Vector3(0, -0.41, -0.06), dark)
-		_box(knee, Vector3(0.03, 0.08, 0.06), Vector3(0, -0.38, -0.19), Color(0.9, 0.88, 0.8))
+		_limb(knee, [[-0.4, 0.036, 0.04], [-0.2, 0.04, 0.046], [0.0, 0.05, 0.055], [0.05, 0.03, 0.035]], dark, 8)
+		_loft(knee, [[0.07, 0.04, 0.03, -0.405], [0.0, 0.06, 0.036, -0.4], [-0.12, 0.068, 0.028, -0.408], [-0.18, 0.045, 0.018, -0.418]], dark, 8)
+		for t in [-1, 0, 1]:
+			_box(knee, Vector3(0.024, 0.035, 0.08), Vector3(t * 0.042, -0.415, -0.19), Color(0.9, 0.88, 0.8))
 		_legs.append({"hip": hip, "knee": knee, "pair": 0 if x < 0 else 1})
+
+
+## A part that runs nose to tail; rings are [z, half width, half height, lift].
+func _loft(parent: Node3D, rings: Array, c: Color, sides := 10, under = null) -> MeshInstance3D:
+	return MeshKit.add_loft(parent, rings, c, Vector3.ZERO, true, 2.2, sides, under)
+
+
+## A part that runs up and down; rings are [y, half width, half depth, shift].
+func _limb(parent: Node3D, rings: Array, c: Color, sides := 8) -> MeshInstance3D:
+	return MeshKit.add_loft(parent, rings, c, Vector3.ZERO, false, 2.1, sides)
 
 
 func _node(parent: Node3D, pos: Vector3) -> Node3D:
