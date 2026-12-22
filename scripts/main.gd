@@ -87,6 +87,7 @@ func _ready() -> void:
 	structures = Structures.new()
 	structures.state = state
 	structures.age = age
+	structures.chunks = chunks
 	add_child(structures)
 	structures.rebuild()
 	conveyors = ConveyorView.new()
@@ -233,6 +234,12 @@ func _ready() -> void:
 	hud.menu.volume_changed.connect(_on_volume_changed)
 	tribe.arrived.connect(func(_v: Dictionary) -> void: audio.play("chime", 0.8, 0.0))
 	gatherer.xp_gained.connect(_on_xp_sound)
+	gatherer.xp_gained.connect(func(skill: String, _x: int) -> void:
+		var at: Vector3 = gatherer.target.get("pos", player.global_position + player.facing())
+		if skill == "fishing":
+			PixelFx.play(self, "splash", at, 1.2)
+		else:
+			PixelFx.play(self, "hit" if skill in ["mining", "woodcutting"] else "collect", at + Vector3(0, 0.9, 0), 1.1))
 	hud.menu.save_requested.connect(func() -> void:
 		save_game()
 		hud.menu.set_status("Saved"))
@@ -250,6 +257,7 @@ func _ready() -> void:
 		hud.toasts.show_text("+%d %s XP" % [x, s.capitalize()], Color(0.6, 0.9, 1.0)))
 	skills.leveled.connect(func(s: String, l: int) -> void:
 		audio.play("level_up", 0.9, 0.0)
+		PixelFx.play(self, "gold", player.global_position, 3.2)
 		hud.toasts.show_text("%s level %d!" % [s.capitalize(), l], Color(1.0, 0.85, 0.3)))
 	var first_time := not data.has("guide")
 	guide.update(_guide_facts())
@@ -335,6 +343,8 @@ func _on_action() -> void:
 		var removing := build.removing
 		if build.confirm() and state.structures.size() != before:
 			audio.play("remove" if removing else "place", 0.9)
+			if not removing:
+				_dust(state.structures.back())
 		return
 	if gatherer.busy:
 		gatherer.stop()
@@ -459,9 +469,16 @@ func _finish_ghost(g: Dictionary) -> void:
 	if BuildPieces.clears_props(s["type"]):
 		_clear_ground(BuildGrid.footprint(s["type"], state.structure_position(s), float(s.get("rot", 0.0))))
 	structures.add(s)
+	_dust(s)
 	audio.play("place", 1.0)
 	hud.toasts.show_text("The %s is built!" % BuildPieces.PIECES[s["type"]]["name"].to_lower(), Color(0.7, 1.0, 0.7))
 	_check_guide()
+
+
+## A ring of dust as a building lands.
+func _dust(s: Dictionary) -> void:
+	var size: Vector3 = BuildPieces.get_piece(s["type"]).get("size", Vector3.ONE)
+	PixelFx.play(self, "land", state.structure_position(s) + Vector3(0, 0.1, 0), clampf(maxf(size.x, size.z) * 0.45, 0.6, 3.0))
 
 
 ## What the player holds: the tool for the job while gathering, otherwise the best weapon.
@@ -578,6 +595,7 @@ func attack() -> void:
 		target.miss()
 		return
 	audio.play("hit", 0.9)
+	_hit_fx(target, 0.0)
 	var dmg := Combat.damage_dealt(float(w["damage"]), level) * rng.randf_range(0.8, 1.1)
 	var xp := int(round(dmg * Combat.XP_PER_DAMAGE))
 	skills.add_xp("combat", xp)
@@ -604,6 +622,10 @@ func _shoot(r: Dictionary, target: Creature) -> void:
 	var p := Projectile.new()
 	add_child(p)
 	p.setup(from, aim, gun)
+	if gun:
+		PixelFx.play(self, "muzzle", from + player.facing() * 0.5, 0.8)
+	if hit:
+		_hit_fx(target, from.distance_to(aim) / (Projectile.BULLET_SPEED if gun else Projectile.ARROW_SPEED))
 	if inventory.count(r["ammo"]) == 0:
 		hud.toasts.show_text("That was your last %s" % ItemDB.item_name(r["ammo"]).to_lower())
 	if not hit:
@@ -615,7 +637,14 @@ func _shoot(r: Dictionary, target: Creature) -> void:
 		_on_kill(target)
 
 
+## A burst of sparks where a blow or shot lands (after delay seconds, for shots in the air).
+func _hit_fx(target: Creature, delay: float) -> void:
+	var toward := (rig.global_position - target.position).normalized() * 0.5
+	PixelFx.play(self, "crit" if rng.randf() < 0.3 else "hit", target.position + Vector3(0, 0.7, 0) + toward, 1.5, delay)
+
+
 func _on_kill(c: Creature) -> void:
+	PixelFx.play(self, "poof", c.position + Vector3(0, 0.2, 0), 2.2, 0.35)
 	audio.play("thud", 0.9)
 	creatures.on_killed(c)
 	kills += 1
@@ -779,6 +808,7 @@ func _claim_quest(id: int) -> void:
 		return
 	var left := inventory.add("coin", coins)
 	audio.play("coin", 0.9)
+	PixelFx.play(self, "party", player.global_position + Vector3(0, 2.6, 0), 4.0)
 	hud.toasts.show_text("+%d coins. Thank you!" % (coins - left), Color(1.0, 0.85, 0.3))
 	if left > 0:
 		hud.toasts.show_text("Your bag is full, some coins were left behind")
@@ -940,6 +970,8 @@ func _age_up() -> void:
 	hud.close_panel()
 	structures.refresh(tm)
 	_apply_age_looks()
+	for k in 6:
+		PixelFx.play(self, "party", player.global_position + Vector3(rng.randf_range(-8, 8), rng.randf_range(5, 10), rng.randf_range(-8, 8)), 7.0, k * 0.45)
 	hud.age_overlay.play(Ages.age_name(age), "Your tribe has learned more than any people before them. The machine hums with new power.")
 	_check_guide()
 	hud.guide.say(guide.hint())
@@ -1052,6 +1084,23 @@ func _on_volume_changed(level: String) -> void:
 func _on_view_changed(q: String) -> void:
 	Settings.set_view_quality(q)
 	chunks.view_radius = Settings.view_radius()
+	_apply_quality()
+
+
+## Low turns off grass, smooth edges and glow for older phones; high has thicker grass.
+func _apply_quality() -> void:
+	var q := Settings.view_quality()
+	Grass.density = Grass.PER_CHUNK[q]
+	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if q == "low" else Viewport.MSAA_2X
+	var env := day_night.environment
+	env.glow_enabled = q != "low"
+	env.glow_intensity = 0.7
+	env.glow_bloom = 0.04
+	env.glow_hdr_threshold = 1.1
+	# The far edge of the world fades into the sky.
+	var edge := Settings.view_radius() * ChunkManager.CHUNK_SIZE
+	env.fog_depth_begin = edge * 0.25
+	env.fog_depth_end = edge * 1.02
 
 
 func _new_world() -> void:
@@ -1066,31 +1115,42 @@ func _notification(what: int) -> void:
 
 
 func _add_environment() -> void:
-	var sky_mat := ProceduralSkyMaterial.new()
 	var sky := Sky.new()
-	sky.sky_material = sky_mat
+	sky.sky_material = Shaders.material("sky")
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL   # nothing reads the sky's reflections
+	sky.radiance_size = Sky.RADIANCE_SIZE_32
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_white = 4.0
+	env.tonemap_exposure = 1.08
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.06
+	env.adjustment_saturation = 1.12
 	env.fog_enabled = true
-	env.fog_density = 0.0025
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_depth_curve = 2.2
 	env.fog_sky_affect = 0.0
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 50.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 60.0
+	sun.directional_shadow_split_1 = 0.25
+	sun.shadow_blur = 1.4
 	add_child(sun)
 	var moon := DirectionalLight3D.new()
-	moon.light_color = Color(0.6, 0.7, 1.0)
 	add_child(moon)
 	day_night = DayNight.new()
 	day_night.sun = sun
 	day_night.moon = moon
 	day_night.environment = env
-	day_night.sky_material = sky_mat
+	day_night.sky_material = sky.sky_material
+	_apply_quality()
 	add_child(day_night)
 	day_night.apply()
