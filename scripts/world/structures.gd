@@ -38,6 +38,7 @@ const PATH_DIRT := Color(0.5, 0.38, 0.24)
 const BELT := Color(0.13, 0.13, 0.14)
 
 var state: WorldState
+var chunks: ChunkManager   # told where buildings stand, so grass doesn't grow through them
 ## How long until a new rocket stands on the pad after a launch.
 const REBUILD_SECONDS := 45.0
 var _nodes := {}        # structure dict (by instance id) -> Node3D
@@ -114,7 +115,7 @@ func _ghostify(n: Node) -> void:
 		_ghost_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_ghost_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	for c in n.get_children():
-		if c is CollisionObject3D or c is Light3D or c is CPUParticles3D or c is GPUParticles3D:
+		if c is CollisionObject3D or c is Light3D or c is CPUParticles3D or c is GPUParticles3D or c is PixelFx:
 			n.remove_child(c)
 			c.free()
 			continue
@@ -168,6 +169,7 @@ func remove(s: Dictionary) -> void:
 	if _nodes.has(id):
 		_nodes[id].queue_free()
 		_nodes.erase(id)
+		_cover(s, false)
 	if WIRE_TOPS.has(s["type"]):
 		update_power()
 
@@ -228,6 +230,7 @@ func _cable(a: Vector3, b: Vector3) -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var up := Vector3.UP if absf(d.normalized().y) < 0.99 else Vector3.RIGHT
 		mi.transform = Transform3D(Basis.looking_at(d, up), (from + to) * 0.5)
+		mi.set_meta("cable", true)
 		_wires.add_child(mi)
 
 
@@ -258,6 +261,7 @@ func update_crop(s: Dictionary) -> void:
 			stalk.material_override = Player._flat(colour)
 			stalk.position = Vector3(-0.6 + i * 0.6, 0.12 + h * 0.5, -0.6 + j * 0.6)
 			crop.add_child(stalk)
+	MeshKit.bake(crop)
 	n.add_child(crop)
 
 
@@ -289,9 +293,8 @@ func _machine_glow(root: Node3D, at: Vector3) -> void:
 	g.name = "Glow"
 	g.position = at
 	g.visible = false
-	var flame := MeshInstance3D.new()
-	flame.mesh = _cone(0.2, 0.45)
-	flame.material_override = _glow(Color(1.0, 0.55, 0.1), 2.2)
+	var flame := PixelFx.make("fire", 0.75)
+	flame.position.y = -0.2
 	g.add_child(flame)
 	var light := OmniLight3D.new()
 	light.light_color = Color(1.0, 0.55, 0.25)
@@ -367,6 +370,7 @@ func _add(s: Dictionary) -> void:
 	var root := _make(s)
 	add_child(root)
 	_nodes[_id(s)] = root
+	_cover(s, true)
 	if Machine.is_machine(s["type"]):
 		update_machine(s)
 	if Factory.is_factory(s["type"]):
@@ -375,8 +379,20 @@ func _add(s: Dictionary) -> void:
 		update_crop(s)
 
 
+func _cover(s: Dictionary, on: bool) -> void:
+	if chunks == null:
+		return
+	chunks.cover(BuildGrid.footprint(s["type"], state.structure_position(s), float(s.get("rot", 0.0))).grow(0.15), on)
+
+
 ## Builds the model for a structure (not yet added to the scene).
 func _make(s: Dictionary) -> Node3D:
+	var root := _assemble(s)
+	MeshKit.bake(root)
+	return root
+
+
+func _assemble(s: Dictionary) -> Node3D:
 	var root := Node3D.new()
 	root.position = state.structure_position(s)
 	root.rotation.y = s.get("rot", 0.0)
@@ -414,34 +430,20 @@ func _make(s: Dictionary) -> Node3D:
 			_block(root, Vector3(3.4, 0.3, 3.2), Vector3(0, 2.65, 0), THATCH.darkened(0.08), false)
 			_block(root, Vector3(0.5, 0.8, 0.06), Vector3(-1.2, 1.8, 1.74), PAINT_RED, false)
 		"kiln":
-			var dome := MeshInstance3D.new()
-			dome.mesh = _sphere(0.9)
-			dome.material_override = Player._flat(BRICK)
-			dome.position.y = 0.7
-			dome.scale = Vector3(1.0, 0.95, 1.0)
-			root.add_child(dome)
-			_block(root, Vector3(0.5, 1.0, 0.5), Vector3(0.0, 1.7, 0.0), BRICK.darkened(0.1), false)
-			_block(root, Vector3(0.5, 0.5, 0.2), Vector3(0, 0.4, 0.85), Color(0.12, 0.08, 0.07), false)
+			root.add_child(MeshPack.painted("kiln", ModelsWorks.MODELS["kiln"]))
 			_collider(root, Vector3(1.8, 1.4, 1.8), Vector3(0, 0.7, 0))
 			_machine_glow(root, Vector3(0, 0.42, 0.9))
 			_fx(root, "smoke", Vector3(0, 2.3, 0), true)
 			_fx(root, "embers", Vector3(0, 0.5, 0.95), true)
 		"furnace":
-			_block(root, Vector3(1.6, 1.3, 1.6), Vector3(0, 0.65, 0), STONE, true)
-			_block(root, Vector3(1.2, 0.9, 1.2), Vector3(0, 1.75, 0), STONE_DARK, false)
-			_block(root, Vector3(0.7, 0.45, 0.2), Vector3(0, 0.5, 0.85), Color(0.1, 0.07, 0.06), false)
-			_block(root, Vector3(0.9, 0.5, 0.5), Vector3(1.1, 0.5, 0.0), LOG, false)   # bellows
-			_block(root, Vector3(0.4, 1.0, 0.4), Vector3(0, 2.7, 0), STONE_DARK, false)
+			root.add_child(MeshPack.painted("furnace", ModelsWorks.MODELS["furnace"]))
+			_collider(root, Vector3(1.6, 1.8, 1.6), Vector3(0, 0.9, 0))
 			_machine_glow(root, Vector3(0, 0.5, 0.95))
 			_fx(root, "smoke", Vector3(0, 3.3, 0), true)
 			_fx(root, "embers", Vector3(0, 0.5, 1.0), true)
 		"blast_furnace":
-			_block(root, Vector3(2.0, 1.2, 2.0), Vector3(0, 0.6, 0), BRICK.darkened(0.1), true)
-			_block(root, Vector3(1.5, 1.2, 1.5), Vector3(0, 1.8, 0), STONE_DARK, false)
-			_block(root, Vector3(1.0, 1.0, 1.0), Vector3(0, 2.9, 0), BRICK.darkened(0.2), false)
-			_block(root, Vector3(0.7, 0.8, 0.7), Vector3(0, 3.7, 0), STONE_DARK, false)
-			_block(root, Vector3(0.9, 0.5, 0.2), Vector3(0, 0.5, 1.02), Color(0.1, 0.07, 0.06), false)
-			_block(root, Vector3(0.8, 0.5, 0.6), Vector3(1.25, 0.5, 0.0), LOG, false)   # bellows
+			root.add_child(MeshPack.painted("blast_furnace", ModelsWorks.MODELS["blast_furnace"]))
+			_collider(root, Vector3(2.0, 3.0, 2.0), Vector3(0, 1.5, 0))
 			_machine_glow(root, Vector3(0, 0.5, 1.05))
 			_fx(root, "smoke", Vector3(0, 4.2, 0), true, 1.4)
 			_fx(root, "embers", Vector3(0, 0.5, 1.1), true)
@@ -494,27 +496,20 @@ func _make(s: Dictionary) -> Node3D:
 			_machine_glow(root, Vector3(0, 0.75, 1.15))
 			_fx(root, "dust", Vector3(0, 1.1, 1.2), true)
 		"steam_engine":
-			var iron_dark := Color(0.2, 0.21, 0.24)
-			_block(root, Vector3(2.4, 0.5, 2.4), Vector3(0, 0.25, 0), STONE_DARK, true)
-			_block(root, Vector3(1.4, 1.6, 1.4), Vector3(-0.3, 1.3, 0), iron_dark, false)    # boiler
-			_block(root, Vector3(0.5, 1.2, 0.5), Vector3(-0.3, 2.7, 0), iron_dark, false)    # chimney
-			_block(root, Vector3(0.5, 1.4, 0.5), Vector3(0.8, 1.2, 0.3), Color(0.55, 0.42, 0.25), false)   # piston
-			_block(root, Vector3(0.9, 0.12, 0.12), Vector3(0.7, 2.0, 0.3), Color(0.7, 0.7, 0.74), false)  # rod
-			_block(root, Vector3(0.7, 0.5, 0.2), Vector3(-0.3, 0.6, 0.75), Color(0.1, 0.07, 0.06), false)  # firebox
+			root.add_child(MeshPack.painted("steam_engine", ModelsWorks.MODELS["steam_engine"]))
+			_collider(root, Vector3(2.4, 0.5, 2.4), Vector3(0, 0.25, 0))
+			_collider(root, Vector3(2.0, 1.8, 2.0), Vector3(0, 1.2, 0))
 			# The engine never runs a job of its own: it is always fired, so its glow and smoke stay on.
-			_machine_glow(root, Vector3(-0.3, 0.55, 0.85))
+			_machine_glow(root, Vector3(-0.4, 0.95, 0.98))
 			root.get_node("Glow").visible = true
-			_fx(root, "smoke", Vector3(-0.3, 3.4, 0), false, 1.2)
+			_fx(root, "smoke", Vector3(-0.4, 3.3, -0.62), false, 1.2)
 			_fx(root, "dust", Vector3(0.8, 0.3, 0.6), false, 0.8)
 		"foundry":
-			_block(root, Vector3(3.0, 0.5, 2.6), Vector3(0, 0.25, 0), STONE_DARK, true)
-			_block(root, Vector3(2.4, 2.0, 2.0), Vector3(0, 1.5, 0), BRICK.darkened(0.15), true)
-			_block(root, Vector3(1.4, 1.0, 1.4), Vector3(0, 3.0, 0), STONE_DARK, false)
-			_block(root, Vector3(0.8, 0.6, 0.8), Vector3(0, 3.8, 0), BRICK.darkened(0.3), false)
-			_block(root, Vector3(1.0, 0.7, 0.2), Vector3(0, 0.9, 1.02), Color(0.1, 0.07, 0.06), false)    # tap hole
-			_block(root, Vector3(0.7, 0.3, 0.9), Vector3(0, 0.55, 1.5), Color(0.35, 0.36, 0.4), false)    # mould trough
+			root.add_child(MeshPack.painted("foundry", ModelsWorks.MODELS["foundry"]))
+			_collider(root, Vector3(3.0, 0.5, 2.6), Vector3(0, 0.25, 0))
+			_collider(root, Vector3(2.4, 2.0, 2.0), Vector3(0, 1.5, 0))
 			_machine_glow(root, Vector3(0, 0.9, 1.1))
-			_fx(root, "smoke", Vector3(0, 4.3, 0), true, 1.5)
+			_fx(root, "smoke", Vector3(0.75, 4.3, -0.6), true, 1.5)
 			_fx(root, "sparks", Vector3(0, 0.9, 1.3), true)
 			_fx(root, "embers", Vector3(0, 0.9, 1.1), true)
 		"factory":
@@ -531,28 +526,12 @@ func _make(s: Dictionary) -> Node3D:
 			_fx(root, "smoke", Vector3(1.6, 6.0, -0.8), true, 1.6)
 			_fx(root, "sparks", Vector3(0, 1.2, 1.7), true)
 		"generator":
-			_block(root, Vector3(2.6, 0.4, 2.2), Vector3(0, 0.2, 0), STONE_DARK, true)
-			var drum := MeshInstance3D.new()
-			drum.mesh = _cylinder(0.75, 1.8)
-			drum.material_override = Player._flat(METAL)
-			drum.rotation.z = PI / 2.0
-			drum.position = Vector3(-0.2, 1.2, 0)
-			root.add_child(drum)
-			for k in 4:   # copper windings
-				var coil := MeshInstance3D.new()
-				coil.mesh = _cylinder(0.8, 0.14)
-				coil.material_override = Player._flat(Color(0.85, 0.5, 0.25))
-				coil.rotation.z = PI / 2.0
-				coil.position = Vector3(-0.85 + k * 0.42, 1.2, 0)
-				root.add_child(coil)
-			_block(root, Vector3(0.6, 1.4, 0.9), Vector3(1.0, 1.1, 0), METAL_DARK, false)    # switch box
-			_block(root, Vector3(0.3, 0.3, 0.05), Vector3(1.0, 1.4, 0.48), Color(0.3, 0.9, 0.4), false)
-			_block(root, Vector3(0.12, 0.5, 0.12), Vector3(1.0, 2.35, 0), METAL, false)   # terminal for the cables
+			root.add_child(MeshPack.painted("generator", ModelsFactory.MODELS["generator"]))
+			_collider(root, Vector3(2.6, 0.4, 2.2), Vector3(0, 0.2, 0))
 			_collider(root, Vector3(2.4, 2.0, 2.0), Vector3(0, 1.0, 0))
-			var hum := _glow(Color(0.5, 0.8, 1.0), 2.0)
 			var spark := MeshInstance3D.new()
 			spark.mesh = _sphere(0.12)
-			spark.material_override = hum
+			spark.material_override = _glow(Color(0.5, 0.8, 1.0), 2.0)
 			spark.position = Vector3(1.0, 2.65, 0)
 			root.add_child(spark)
 			_fx(root, "sparks", Vector3(1.0, 2.6, 0), false, 0.6)
@@ -819,17 +798,7 @@ func _make(s: Dictionary) -> Node3D:
 				lg.rotation = Vector3(0.0, k * TAU / 3.0, 0.0)
 				lg.position.y = 0.1
 				root.add_child(lg)
-			var flame := MeshInstance3D.new()
-			flame.mesh = _cone(0.22, 0.6)
-			var fm := StandardMaterial3D.new()
-			fm.albedo_color = Color(1.0, 0.55, 0.1)
-			fm.emission_enabled = true
-			fm.emission = Color(1.0, 0.45, 0.05)
-			fm.emission_energy_multiplier = 2.0
-			fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			flame.material_override = fm
-			flame.position.y = 0.4
-			root.add_child(flame)
+			_flames(root, 1.0)
 			var light := OmniLight3D.new()
 			light.light_color = Color(1.0, 0.6, 0.3)
 			light.light_energy = 1.6
@@ -897,54 +866,24 @@ func _make(s: Dictionary) -> Node3D:
 			_block(root, Vector3(0.9, 1.0, 0.06), Vector3(0, 0.7, 0.92), METAL_DARK, false)
 			_block(root, Vector3(0.12, 0.12, 0.06), Vector3(0.3, 0.75, 0.96), COIN, false)
 		"miner":
-			_block(root, Vector3(1.9, 0.3, 1.9), Vector3(0, 0.15, 0), METAL_DARK, false)
-			for c in [Vector2(-0.8, -0.8), Vector2(0.8, -0.8), Vector2(-0.8, 0.8), Vector2(0.8, 0.8)]:
-				_block(root, Vector3(0.18, 2.4, 0.18), Vector3(c.x, 1.3, c.y), METAL_DARK, false)
-			_block(root, Vector3(1.9, 0.2, 1.9), Vector3(0, 2.4, 0), METAL, false)
-			_block(root, Vector3(1.1, 0.6, 1.1), Vector3(0, 2.8, 0), PAINT_RED, false)   # motor
-			_block(root, Vector3(0.35, 2.0, 0.35), Vector3(0, 1.4, 0), METAL, false)    # drill shaft
-			var bit := MeshInstance3D.new()
-			bit.mesh = _cone(0.35, 0.7)
-			bit.material_override = Player._flat(METAL_DARK)
-			bit.rotation.x = PI
-			bit.position.y = 0.45
-			root.add_child(bit)
-			_block(root, Vector3(0.7, 0.4, 0.6), Vector3(0, 0.55, -0.85), METAL, false)   # chute out the front
-			_block(root, Vector3(0.3, 0.06, 0.5), Vector3(0, 3.12, -0.2), LINE_WHITE, false)
+			root.add_child(MeshPack.painted("miner", ModelsFactory.MODELS["miner"]))
 			_collider(root, Vector3(1.9, 3.0, 1.9), Vector3(0, 1.5, 0))
-			_factory_glow(root, Vector3(0, 2.8, -0.6))
+			_factory_glow(root, Vector3(0, 3.2, 0))
 			_fx(root, "dust", Vector3(0, 0.3, 0), true)
 		"smelter":
-			_block(root, Vector3(1.8, 1.6, 1.8), Vector3(0, 0.8, 0), BRICK, true)
-			_block(root, Vector3(1.9, 0.25, 1.9), Vector3(0, 1.7, 0), STONE_DARK, false)
-			_block(root, Vector3(0.5, 1.0, 0.5), Vector3(0.4, 2.3, 0.4), BRICK.darkened(0.2), false)   # chimney
-			_block(root, Vector3(0.8, 0.5, 0.1), Vector3(0, 0.6, -0.92), Color(0.1, 0.07, 0.06), false)   # mouth, front
-			_block(root, Vector3(0.6, 0.3, 0.1), Vector3(0, 1.1, 0.92), METAL_DARK, false)   # hopper, back
-			_block(root, Vector3(0.3, 0.06, 0.5), Vector3(-0.4, 1.86, -0.2), LINE_WHITE, false)
+			root.add_child(MeshPack.painted("smelter", ModelsFactory.MODELS["smelter"]))
+			_collider(root, Vector3(1.8, 1.9, 1.8), Vector3(0, 0.95, 0))
 			_factory_glow(root, Vector3(0, 0.55, -0.95))
 			_fx(root, "smoke", Vector3(0.4, 3.0, 0.4), true)
 			_fx(root, "embers", Vector3(0, 0.6, -1.0), true)
 		"constructor":
-			_block(root, Vector3(1.8, 1.0, 1.8), Vector3(0, 0.5, 0), METAL, true)
-			_block(root, Vector3(1.6, 0.2, 1.6), Vector3(0, 1.1, 0), METAL_DARK, false)
-			for x in [-0.7, 0.7]:   # press frame
-				_block(root, Vector3(0.2, 0.9, 0.2), Vector3(x, 1.6, 0), Color(0.95, 0.75, 0.2), false)
-			_block(root, Vector3(1.6, 0.25, 0.4), Vector3(0, 2.0, 0), Color(0.95, 0.75, 0.2), false)
-			_block(root, Vector3(0.6, 0.35, 0.6), Vector3(0, 1.4, 0), METAL_DARK, false)   # press head
-			_block(root, Vector3(0.8, 0.3, 0.1), Vector3(0, 0.45, -0.92), METAL_DARK, false)   # out slot
-			_block(root, Vector3(0.3, 0.06, 0.5), Vector3(0, 2.15, -0.3), LINE_WHITE, false)
+			root.add_child(MeshPack.painted("constructor", ModelsFactory.MODELS["constructor"]))
+			_collider(root, Vector3(1.8, 2.1, 1.8), Vector3(0, 1.05, 0))
 			_factory_glow(root, Vector3(0, 0.5, -0.95))
 			_fx(root, "sparks", Vector3(0, 1.25, 0), true, 0.7)
 		"assembler":
-			_block(root, Vector3(1.8, 0.5, 1.8), Vector3(0, 0.25, 0), METAL_DARK, true)
-			_block(root, Vector3(1.7, 1.3, 1.7), Vector3(0, 1.15, 0), Color(0.3, 0.45, 0.6), true)
-			_block(root, Vector3(1.8, 0.2, 1.8), Vector3(0, 1.9, 0), METAL_DARK, false)
-			for x in [-0.5, 0.5]:   # robot arms on top
-				_block(root, Vector3(0.18, 0.6, 0.18), Vector3(x, 2.3, 0.2), Color(0.95, 0.75, 0.2), false)
-				_block(root, Vector3(0.18, 0.18, 0.6), Vector3(x, 2.6, -0.05), Color(0.95, 0.75, 0.2), false)
-			_block(root, Vector3(1.0, 0.5, 0.06), Vector3(0, 1.2, -0.88), _glass().albedo_color, false)   # window
-			_block(root, Vector3(0.8, 0.3, 0.1), Vector3(0, 0.45, -0.92), METAL, false)   # out slot
-			_block(root, Vector3(0.3, 0.06, 0.5), Vector3(0, 2.05, -0.5), LINE_WHITE, false)
+			root.add_child(MeshPack.painted("assembler", ModelsFactory.MODELS["assembler"]))
+			_collider(root, Vector3(1.8, 1.9, 1.8), Vector3(0, 0.95, 0))
 			_factory_glow(root, Vector3(0, 1.2, -0.95))
 			_fx(root, "sparks", Vector3(0, 2.4, -0.2), true, 0.6)
 		"home":
@@ -1148,6 +1087,13 @@ func _town_centre(root: Node3D) -> void:
 
 
 ## A small fire with a flame, glow and light, scaled up for the fire circle.
+## Dancing pixel flames, k times campfire size.
+func _flames(root: Node3D, k: float) -> void:
+	var f := PixelFx.make("fire", 1.5 * k)
+	f.position.y = 0.06
+	root.add_child(f)
+
+
 func _fire(root: Node3D, k: float) -> void:
 	for i in 3:
 		var lg := MeshInstance3D.new()
@@ -1156,11 +1102,7 @@ func _fire(root: Node3D, k: float) -> void:
 		lg.rotation = Vector3(0.0, i * TAU / 3.0, 0.0)
 		lg.position.y = 0.1
 		root.add_child(lg)
-	var flame := MeshInstance3D.new()
-	flame.mesh = _cone(0.22 * k, 0.6 * k)
-	flame.material_override = _glow(Color(1.0, 0.55, 0.1), 2.0)
-	flame.position.y = 0.4 * k
-	root.add_child(flame)
+	_flames(root, k)
 	var light := OmniLight3D.new()
 	light.light_color = Color(1.0, 0.6, 0.3)
 	light.light_energy = 1.6
@@ -1190,7 +1132,7 @@ func _wreck(root: Node3D, s: Dictionary) -> void:
 	hm.top_radius = 1.2
 	hm.bottom_radius = 1.45
 	hm.height = 1.7
-	hm.radial_segments = 10
+	hm.radial_segments = 20
 	hm.rings = 1
 	hull.mesh = hm
 	hull.material_override = Player._flat(METAL)
@@ -1200,8 +1142,8 @@ func _wreck(root: Node3D, s: Dictionary) -> void:
 	var dm := SphereMesh.new()
 	dm.radius = 1.2
 	dm.height = 1.4
-	dm.radial_segments = 10
-	dm.rings = 4
+	dm.radial_segments = 20
+	dm.rings = 8
 	dome.mesh = dm
 	dome.material_override = Player._flat(METAL_DARK)
 	dome.position.y = 1.75
@@ -1218,8 +1160,8 @@ func _wreck(root: Node3D, s: Dictionary) -> void:
 	var tm := TorusMesh.new()
 	tm.inner_radius = 0.38
 	tm.outer_radius = 0.55
-	tm.rings = 10
-	tm.ring_segments = 4
+	tm.rings = 20
+	tm.ring_segments = 8
 	ring.mesh = tm
 	ring.material_override = Player._flat(METAL_DARK)
 	ring.rotation.x = PI / 2.0
@@ -1267,52 +1209,14 @@ func _wreck(root: Node3D, s: Dictionary) -> void:
 
 ## A launch pad, a service tower, and the rocket itself (a child node, so it can fly off).
 func _rocket(root: Node3D) -> void:
-	_block(root, Vector3(7.6, 0.4, 7.6), Vector3(0, 0.2, 0), CONCRETE, true)
-	_block(root, Vector3(3.0, 0.1, 3.0), Vector3(0, 0.45, 0), SCORCH, false)
-	for k in 4:   # the service tower, red and white
-		_block(root, Vector3(0.9, 3.5, 0.9), Vector3(2.9, 2.15 + k * 3.5, -2.9), PAINT_RED if k % 2 == 0 else PAINT_WHITE, false)
-	_block(root, Vector3(2.4, 0.2, 0.3), Vector3(1.9, 11.0, -1.9), METAL_DARK, false)   # arm
+	root.add_child(MeshPack.painted("tower", ModelsRocket.MODELS["tower"]))
+	_collider(root, Vector3(7.6, 0.4, 7.6), Vector3(0, 0.2, 0))
 	_collider(root, Vector3(1.0, 14.0, 1.0), Vector3(2.9, 7.0, -2.9))
 	var rocket := Node3D.new()
 	rocket.name = "Rocket"
 	rocket.position.y = 0.4
 	root.add_child(rocket)
-	var body := MeshInstance3D.new()
-	body.mesh = _cylinder(0.9, 10.0)
-	(body.mesh as CylinderMesh).radial_segments = 14
-	body.material_override = Player._flat(PAINT_WHITE)
-	body.position.y = 6.0
-	rocket.add_child(body)
-	for y in [3.0, 9.0]:
-		var band := MeshInstance3D.new()
-		band.mesh = _cylinder(0.92, 0.5)
-		(band.mesh as CylinderMesh).radial_segments = 14
-		band.material_override = Player._flat(PAINT_RED)
-		band.position.y = y
-		rocket.add_child(band)
-	var nose := MeshInstance3D.new()
-	var nm := CylinderMesh.new()
-	nm.top_radius = 0.0
-	nm.bottom_radius = 0.9
-	nm.height = 2.6
-	nm.radial_segments = 14
-	nose.mesh = nm
-	nose.material_override = Player._flat(PAINT_RED)
-	nose.position.y = 12.3
-	rocket.add_child(nose)
-	var window := MeshInstance3D.new()
-	window.mesh = _sphere(0.3)
-	window.material_override = _glow(BEAM_BLUE, 1.0)
-	window.position = Vector3(0, 9.8, 0.82)
-	rocket.add_child(window)
-	for k in 4:
-		var fin := MeshInstance3D.new()
-		fin.mesh = _box(Vector3(0.12, 2.2, 1.1))
-		fin.material_override = Player._flat(METAL_DARK)
-		var a := k * TAU / 4.0 + PI / 4.0
-		fin.position = Vector3(cos(a) * 1.25, 1.9, sin(a) * 1.25)
-		fin.rotation.y = -a
-		rocket.add_child(fin)
+	rocket.add_child(MeshPack.painted("rocket", ModelsRocket.MODELS["rocket"]))
 	var flame := MeshInstance3D.new()
 	var fm := CylinderMesh.new()
 	fm.top_radius = 0.7
@@ -1320,7 +1224,7 @@ func _rocket(root: Node3D) -> void:
 	fm.height = 4.0
 	flame.mesh = fm
 	flame.material_override = _glow(Color(1.0, 0.6, 0.15), 4.0)
-	flame.position.y = -1.6
+	flame.position.y = -1.3
 	flame.visible = false
 	flame.name = "Flame"
 	rocket.add_child(flame)

@@ -9,6 +9,10 @@ const CARRY := 5
 ## A hand cart in the village lets everyone carry this many times as much.
 const CART_FACTOR := 3
 const ARRIVE := 1.5
+## Bodies are drawn within this many metres of you, and names within NAMED.
+const SEEN := 90.0
+const NAMED := 13.0
+const CLOSE := 40.0
 const WORK_TIME := {"gatherer": 2.5, "woodcutter": 6.0, "fisher": 7.0, "farmer": 3.0, "cook": 4.0, "scholar": 6.0, "smith": 5.0}
 const JOB_PROPS := {
 	"gatherer": ["stick", "flint", "fiber", "berry_bush", "wild_wheat"],
@@ -31,6 +35,8 @@ var _bg_timer := 0.0
 var _model: Humanoid
 var _label: Label3D
 var _complained := false
+var _owed := 0.0
+var _skip := 0
 var _rng := RandomNumberGenerator.new()
 var _task := {}    # builder: {ghost, item, count} being fetched
 var _ghost := {}   # builder: the ghost the carried things are for
@@ -53,6 +59,15 @@ func _ready() -> void:
 	update_label()
 
 
+## Before their body goes away, whatever they were carrying is put back in the chests.
+func go_indoors() -> void:
+	for id in _carry:
+		Village.deliver(manager.state, id, int(_carry[id]))
+		if not _ghost.is_empty():
+			manager.unreserve(_ghost, id, int(_carry[id]))
+	_carry.clear()
+
+
 func update_label() -> void:
 	var job: String = data["job"]
 	var line: String = data["name"]
@@ -65,8 +80,22 @@ func update_label() -> void:
 
 
 func _process(delta: float) -> void:
+	# People a way off move in bigger, rarer steps: nobody can tell, and it's a third of the work.
+	_owed += delta
+	if position.distance_squared_to(manager.eye) > CLOSE * CLOSE:
+		_skip = (_skip + 1) % 3
+		if _skip != 0:
+			return
+	delta = _owed
+	_owed = 0.0
 	var before := position
 	_think(delta)
+	# Too far off to see, or behind you: no need to swing arms and legs.
+	var far := position.distance_squared_to(manager.eye) > SEEN * SEEN
+	_model.visible = not far
+	_label.visible = position.distance_squared_to(manager.eye) < NAMED * NAMED
+	if far:
+		return
 	var speed := Vector2(position.x - before.x, position.z - before.z).length() / maxf(delta, 0.0001)
 	_model.working = mode == "working"
 	_model.sitting = mode == "studying"
@@ -126,7 +155,9 @@ func _idle(delta: float) -> void:
 	mode = "idle"
 	var home := manager.totem_position()
 	if _wander == Vector3.ZERO or _walk_to(_wander, delta * 0.5):
-		_wander = home + Vector3(_rng.randf_range(-6, 6), 0, _rng.randf_range(-6, 6))
+		# A bigger tribe spreads out instead of crowding the totem.
+		var spread := 6.0 + sqrt(float(manager.village.villagers.size())) * 1.6
+		_wander = home + Vector3(_rng.randf_range(-spread, spread), 0, _rng.randf_range(-spread, spread))
 
 
 func _work(delta: float, job: String) -> void:

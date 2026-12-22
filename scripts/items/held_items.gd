@@ -91,6 +91,7 @@ static func build(id: String) -> Node3D:
 			_box(root, Vector3(0.06, 0.06, 0.55), Vector3(0, 0, -0.2), WOOD)
 			_box(root, Vector3(0.17, 0.15, 0.17), Vector3(0, 0, -0.52), STONE)
 			_box(root, Vector3(0.08, 0.17, 0.08), Vector3(0, 0, -0.43), BINDING)
+	MeshKit.bake(root, 0.3, 0.03)
 	return root
 
 

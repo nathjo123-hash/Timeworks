@@ -3,7 +3,7 @@ extends PanelContainer
 ## Bag, crafting and skills, in three tabs.
 
 signal use_slot(slot: int)
-signal craft(recipe_id: String)
+signal craft(recipe_id: String, times: int)
 signal closed
 
 var inventory: Inventory
@@ -16,16 +16,13 @@ var _tab := "bag"
 ## Move mode: tap a stack, then the slot it should go to (the first six are the hotbar).
 var _moving := false
 var _picked := -1
+var _sure := false   # "Throw away" needs a second tap
 var _content: VBoxContainer
 var _tab_buttons := {}
 
 
 func _ready() -> void:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.08, 0.07, 0.06, 0.94)
-	style.set_corner_radius_all(18)
-	style.set_content_margin_all(22)
-	add_theme_stylebox_override("panel", style)
+	add_theme_stylebox_override("panel", UiKit.panel_style())
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 14)
 	add_child(box)
@@ -87,10 +84,21 @@ func _fill_bag() -> void:
 	var l := _label(hint, 24, Color(1.0, 0.85, 0.4) if _moving else Color(0.8, 0.8, 0.8))
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(l)
+	if _moving and _picked >= 0:
+		var bin := _button("Tap again to\nthrow it away" if _sure else "Throw away", Vector2(210, 70))
+		bin.add_theme_font_size_override("font_size", 22)
+		bin.add_theme_color_override("font_color", Color(1.0, 0.6, 0.5))
+		bin.pressed.connect(_throw_away)
+		top.add_child(bin)
+	elif not _moving:
+		var tidy := _button("Sort", Vector2(140, 70))
+		tidy.pressed.connect(func() -> void: inventory.sort())
+		top.add_child(tidy)
 	var mv := _button("Done" if _moving else "Move", Vector2(170, 70))
 	mv.pressed.connect(func() -> void:
 		_moving = not _moving
 		_picked = -1
+		_sure = false
 		refresh())
 	top.add_child(mv)
 	_content.add_child(top)
@@ -118,7 +126,21 @@ func _fill_bag() -> void:
 		grid.add_child(b)
 
 
+func _throw_away() -> void:
+	if not _sure:
+		_sure = true
+		refresh()
+		return
+	var at := _picked
+	_sure = false
+	_picked = -1
+	if at >= 0 and inventory.slots[at] != null:
+		inventory.remove_at(at, int(inventory.slots[at]["count"]))
+	refresh()
+
+
 func _tap_slot(i: int) -> void:
+	_sure = false
 	if not _moving:
 		if inventory.slots[i] != null:
 			use_slot.emit(i)
@@ -165,8 +187,15 @@ func _fill_craft() -> void:
 		else:
 			var b := _button("Craft", Vector2(170, 80))
 			b.disabled = not Recipes.can_craft(r, inventory, by_fire, skills, research)
-			b.pressed.connect(func() -> void: craft.emit(r["id"]))
+			b.pressed.connect(func() -> void: craft.emit(r["id"], 1))
 			row.add_child(b)
+			# Things that stack can be made in bulk.
+			var many := mini(Recipes.times(r, inventory), 20)
+			if ItemDB.stack(r["out"]) > 1:
+				var all := _button("× %d" % many if many > 1 else "×", Vector2(120, 80))
+				all.disabled = b.disabled or many < 2
+				all.pressed.connect(func() -> void: craft.emit(r["id"], many))
+				row.add_child(all)
 		_content.add_child(row)
 
 

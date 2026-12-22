@@ -108,6 +108,11 @@ func _think(delta: float) -> void:
 	var from_home := Gatherer._flat_dist(position, home)
 	var speed: float = info["speed"]
 	var fights: bool = info["temper"] == "hostile" or angry
+	if manager.calm and fights and d < Creatures.LEASH:
+		if mode == "windup":
+			mode = "chase"
+		_cooldown = maxf(_cooldown, 0.8)   # and it gives you a moment once you close the screen
+		return
 	if mode == "windup":
 		_timer -= delta
 		_face(p)

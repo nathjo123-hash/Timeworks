@@ -10,11 +10,12 @@ const SHORE_CHECK := 0.5
 const SHORE_RADIUS := 7.0
 const LEVELS := {"off": 0.0, "low": 0.35, "medium": 0.7, "high": 1.0}
 ## How loud each ambience layer is at its best (0 to 1).
-const LAYER_GAIN := {"wind": 0.35, "birds": 0.5, "crickets": 0.4, "water": 0.45}
+const LAYER_GAIN := {"wind": 0.35, "birds": 0.5, "crickets": 0.4, "water": 0.45, "rain": 0.6}
 
 var player: Player
 var chunks: ChunkManager
 var day_night: DayNight
+var snowing := false
 
 var _pool: Array[AudioStreamPlayer] = []
 var _next := 0
@@ -112,9 +113,10 @@ func _ambience(delta: float) -> void:
 	var light := DayNight.daylight(day_night.time)
 	var targets := {
 		"wind": LAYER_GAIN["wind"] * lerpf(0.7, 1.0, 1.0 - light),
-		"birds": LAYER_GAIN["birds"] * smoothstep(0.35, 0.8, light),
+		"birds": LAYER_GAIN["birds"] * smoothstep(0.35, 0.8, light) * (1.0 - day_night.rain),
 		"crickets": LAYER_GAIN["crickets"] * (1.0 - smoothstep(0.1, 0.5, light)),
 		"water": LAYER_GAIN["water"] if _near_water else 0.0,
+		"rain": 0.0 if snowing else LAYER_GAIN["rain"] * day_night.rain,
 	}
 	for name in _layers:
 		var layer: Dictionary = _layers[name]

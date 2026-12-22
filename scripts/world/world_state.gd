@@ -8,6 +8,8 @@ const GROW_TIME := 240.0
 const CLEARED := 1.0e9
 
 var clock := 0.0
+const LOOK_EVERY := 0.5
+var _until_look := 0.0
 var depleted := {}          # "cx:cz:id" -> clock time it regrows
 var structures: Array = []  # {type, pos: [x,y,z], rot, crop, planted}
 var slain := {}             # "cx:cz:creature id" -> clock time it comes back
@@ -16,6 +18,22 @@ var ghosts: Array = []
 ## Marked 4 m squares: "i:j" -> {kind: "town" or "factory", y}.
 var zones := {}
 const ZONE_SIZE := 4.0
+## Map squares you've been near (WorldMap.CELL metres each): Vector2i -> true.
+var seen := {}
+## Your pin on the map: [x, z], or null.
+var pin = null
+
+
+## Uncovers the map around p. Returns true when there was something new.
+func explore(p: Vector3) -> bool:
+	var c := WorldMap.cell_of(p)
+	var fresh := false
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			if not seen.has(c + Vector2i(dx, dz)):
+				seen[c + Vector2i(dx, dz)] = true
+				fresh = true
+	return fresh
 
 
 static func key(c: Vector2i, id: int) -> String:
@@ -47,6 +65,11 @@ func is_slain(c: Vector2i, creature_id: int) -> bool:
 ## Advances the clock. Returns the keys of props that just regrew.
 func tick(delta: float) -> Array:
 	clock += delta
+	# Nothing comes back for a while most of the time, and big bases clear thousands of trees for good.
+	_until_look -= delta
+	if _until_look > 0.0:
+		return []
+	_until_look = LOOK_EVERY
 	for k in slain.keys():
 		if slain[k] <= clock:
 			slain.erase(k)
@@ -119,7 +142,16 @@ func crop_progress(s: Dictionary) -> float:
 
 func to_data() -> Dictionary:
 	return {"clock": clock, "depleted": depleted.duplicate(), "structures": structures.duplicate(true), "slain": slain.duplicate(),
-		"ghosts": ghosts.duplicate(true), "zones": zones.duplicate(true)}
+		"ghosts": ghosts.duplicate(true), "zones": zones.duplicate(true), "seen": _seen_list(), "pin": pin}
+
+
+## As plain numbers, x then z, which JSON keeps small.
+func _seen_list() -> Array:
+	var out := []
+	for c in seen:
+		out.append(c.x)
+		out.append(c.y)
+	return out
 
 
 func from_data(d: Dictionary) -> void:
@@ -157,6 +189,15 @@ func from_data(d: Dictionary) -> void:
 			var z = zn[k]
 			if z is Dictionary and str(z.get("kind", "")) in ["town", "factory"]:
 				zones[str(k)] = {"kind": str(z["kind"]), "y": float(z.get("y", 0.0))}
+	seen.clear()
+	var sn = d.get("seen", [])
+	if sn is Array:
+		for i in range(0, sn.size() - 1, 2):
+			seen[Vector2i(int(sn[i]), int(sn[i + 1]))] = true
+	pin = null
+	var pn = d.get("pin")
+	if pn is Array and pn.size() == 2:
+		pin = [float(pn[0]), float(pn[1])]
 	structures.clear()
 	var st = d.get("structures", [])
 	if st is Array:

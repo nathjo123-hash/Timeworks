@@ -15,6 +15,9 @@ var chunks: ChunkManager
 var state: WorldState
 var player: Node3D
 
+## True while you have a screen open: nothing attacks you when you can't see it coming.
+var calm := false
+
 var _by_chunk := {}             # Vector2i -> Array[Creature]
 var _sync := 0.0
 

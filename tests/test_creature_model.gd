@@ -70,7 +70,7 @@ func test_held_items() -> void:
 	for id in HeldItems.KINDS:
 		assert_true(ItemDB.exists(id), "%s is a real item" % id)
 		var n := HeldItems.build(id)
-		assert_true(n.get_child_count() >= 2, "%s has a model" % id)
+		assert_true(n.get_child_count() >= 1, "%s has a model" % id)
 		n.free()
 	h.free()
 	var inv := Inventory.new()

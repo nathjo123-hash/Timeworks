@@ -21,6 +21,11 @@ var _chunks := {}       # Vector2i -> Chunk
 var _tasks := {}        # Vector2i -> WorkerThreadPool task id
 var _results := {}      # Vector2i -> data, written by worker threads
 var _mutex := Mutex.new()
+var _wanted: Array[Vector2i] = []
+var _wanted_at := Vector2i(1 << 30, 0)
+var _wanted_radius := -1
+var _moved := false
+var _bare := {}         # Vector2i -> Array of Rect2: ground under buildings, kept free of grass
 
 
 static func chunk_coord(p: Vector3) -> Vector2i:
@@ -72,13 +77,20 @@ func _process(_delta: float) -> void:
 	if focus == null or gen == null:
 		return
 	var center := chunk_coord(focus.global_position)
-	var wanted := wanted_chunks(center, view_radius)
-	for c in wanted:
+	if center != _wanted_at or view_radius != _wanted_radius:
+		_wanted_at = center
+		_wanted_radius = view_radius
+		_wanted = wanted_chunks(center, view_radius)
+		_moved = true
+	for c in _wanted:
 		if _tasks.size() >= MAX_IN_FLIGHT:
 			break
 		if not _chunks.has(c) and not _tasks.has(c):
 			_tasks[c] = WorkerThreadPool.add_task(_build_task.bind(c))
 	_apply_finished(center)
+	if not _moved and _tasks.is_empty():
+		return   # everything in sight is up and you haven't left this chunk
+	_moved = not _tasks.is_empty()
 	for c in _chunks.keys():
 		if _cheb(c, center) > view_radius + 1:
 			_chunks[c].queue_free()
@@ -120,10 +132,30 @@ func _add_chunk(data: Dictionary) -> void:
 	var ch := Chunk.new()
 	add_child(ch)
 	ch.apply(data, CHUNK_SIZE)
+	ch.bare = _bare.get(ch.coord, [])
 	_chunks[ch.coord] = ch
 	if on_chunk_built.is_valid():
 		on_chunk_built.call(ch)
 	chunk_loaded.emit(ch.coord)
+
+
+## Keeps grass off an area of ground (world x, z), or lets it grow back.
+func cover(area: Rect2, on := true) -> void:
+	var from := chunk_coord(Vector3(area.position.x, 0, area.position.y))
+	var to := chunk_coord(Vector3(area.end.x, 0, area.end.y))
+	for z in range(from.y, to.y + 1):
+		for x in range(from.x, to.x + 1):
+			var c := Vector2i(x, z)
+			if not _bare.has(c):
+				_bare[c] = []
+			if on:
+				_bare[c].append(area)
+			else:
+				_bare[c].erase(area)
+			var ch: Chunk = _chunks.get(c)
+			if ch:
+				ch.bare = _bare[c]
+				ch.refresh_grass()
 
 
 func _update_near(center: Vector2i) -> void:

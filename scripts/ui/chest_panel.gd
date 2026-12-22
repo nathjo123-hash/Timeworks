@@ -12,11 +12,7 @@ var _chest_grid: GridContainer
 
 
 func _ready() -> void:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.08, 0.07, 0.06, 0.94)
-	style.set_corner_radius_all(18)
-	style.set_content_margin_all(22)
-	add_theme_stylebox_override("panel", style)
+	add_theme_stylebox_override("panel", UiKit.panel_style())
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 12)
 	add_child(box)
@@ -27,6 +23,11 @@ func _ready() -> void:
 	title.add_theme_font_size_override("font_size", 26)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(title)
+	top.add_theme_constant_override("separation", 10)
+	for t in [["Add to stacks", _add_to_stacks], ["Put all in", _put_all_in], ["Take all", _take_all]]:
+		var q := UiKit.button(t[0], Vector2(190, 70))
+		q.pressed.connect(t[1])
+		top.add_child(q)
 	var close := Button.new()
 	close.text = "Close"
 	close.custom_minimum_size = Vector2(160, 70)
@@ -89,6 +90,48 @@ func _fill(grid: GridContainer, from: Inventory, to: Inventory) -> void:
 			ItemIcons.fill_slot(b, s["id"], s["count"], 15)
 			b.pressed.connect(_move.bind(from, to, i))
 		grid.add_child(b)
+
+
+## Puts away anything the chest already holds some of.
+func _add_to_stacks() -> void:
+	for i in Inventory.SIZE:
+		if bag.slots[i] != null and chest.count(bag.slots[i]["id"]) > 0:
+			_send(bag, chest, i)
+	refresh()
+
+
+## Everything except your hotbar and the gear you use from the bag.
+func _put_all_in() -> void:
+	for i in range(Inventory.HOTBAR, Inventory.SIZE):
+		if bag.slots[i] != null and not is_gear(bag.slots[i]["id"]):
+			_send(bag, chest, i)
+	refresh()
+
+
+func _take_all() -> void:
+	for i in Inventory.SIZE:
+		if chest.slots[i] != null:
+			_send(chest, bag, i)
+	refresh()
+
+
+## Tools, weapons, armour and ammo work from the bag, so "Put all in" leaves them there.
+static func is_gear(id: String) -> bool:
+	var item := ItemDB.get_item(id)
+	for k in ["tool", "weapon", "ranged", "armour"]:
+		if item.has(k):
+			return true
+	for other in ItemDB.ITEMS:
+		if ItemDB.ITEMS[other].get("ranged", {}).get("ammo", "") == id:
+			return true
+	return false
+
+
+func _send(from: Inventory, to: Inventory, slot: int) -> void:
+	var s = from.slots[slot]
+	var left := to.add(s["id"], s["count"])
+	if left < int(s["count"]):
+		from.remove_at(slot, s["count"] - left)
 
 
 func _move(from: Inventory, to: Inventory, slot: int) -> void:

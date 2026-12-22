@@ -1,13 +1,18 @@
 class_name MenuPanel
 extends PanelContainer
-## Pause-style menu: view distance, save, new world.
+## The menu, in two columns: settings on the left, the game itself on the right. The world waits while it's open.
 
 signal view_changed(quality: String)
 signal volume_changed(level: String)
+## One of Settings.CHOICES was picked.
+signal choice_changed(id: String, value: String)
 signal save_requested
 signal new_world_requested
 signal look_requested
+signal edit_requested
 signal closed
+
+const ROWS := [["fps", "Frames a second"], ["look_speed", "Look speed"], ["vibrate", "Vibration"], ["show_fps", "Show the frame counter"]]
 
 var _view_buttons := {}
 var _volume_buttons := {}
@@ -17,62 +22,81 @@ var _new_button: Button
 
 
 func _ready() -> void:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.08, 0.07, 0.06, 0.92)
-	style.set_corner_radius_all(18)
-	style.set_content_margin_all(28)
-	add_theme_stylebox_override("panel", style)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 18)
-	add_child(box)
-	box.add_child(_label("Menu", 44))
-	box.add_child(_label("View distance", 30))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	box.add_child(row)
-	for q in ["low", "medium", "high"]:
-		var b := _button(q.capitalize())
-		b.toggle_mode = true
-		b.pressed.connect(_on_view.bind(q))
-		row.add_child(b)
-		_view_buttons[q] = b
-	box.add_child(_label("Sound", 30))
-	var vrow := HBoxContainer.new()
-	vrow.add_theme_constant_override("separation", 12)
-	box.add_child(vrow)
-	for q in Settings.AUDIO_LEVELS:
-		var vb := _button(q.capitalize())
-		vb.custom_minimum_size = Vector2(150, 84)
-		vb.toggle_mode = true
-		vb.pressed.connect(_on_volume.bind(q))
-		vrow.add_child(vb)
-		_volume_buttons[q] = vb
-	show_volume(Settings.audio_level())
-	var look := _button("Change look")
-	look.pressed.connect(func() -> void: look_requested.emit())
-	box.add_child(look)
-	var save := _button("Save now")
-	save.pressed.connect(func() -> void: save_requested.emit())
-	box.add_child(save)
-	_new_button = _button("New world")
-	_new_button.pressed.connect(_on_new)
-	box.add_child(_new_button)
-	var close := _button("Close")
-	close.pressed.connect(func() -> void: closed.emit())
-	box.add_child(close)
+	add_theme_stylebox_override("panel", UiKit.panel_style())
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 44)
+	add_child(cols)
+	var left := _column(cols, 760)
+	var right := _column(cols, 420)
+	left.add_child(_label("Settings", 38))
+	_view_buttons = _row(left, "Graphics", ["low", "medium", "high"], Settings.view_quality(), _on_view)
+	_volume_buttons = _row(left, "Sound", Settings.AUDIO_LEVELS, Settings.audio_level(), _on_volume)
+	for r in ROWS:
+		var id: String = r[0]
+		_row(left, r[1], Settings.CHOICES[id]["options"], Settings.choice(id), func(v: String) -> void: choice_changed.emit(id, v))
+	right.add_child(_label("Game", 38))
+	_action(right, "Change look", func() -> void: look_requested.emit())
+	_action(right, "Move the buttons", func() -> void: edit_requested.emit())
+	_action(right, "Save now", func() -> void: save_requested.emit())
+	_new_button = _action(right, "New world", _on_new)
 	_status = _label("", 26)
-	box.add_child(_status)
-	show_quality(Settings.view_quality())
+	_status.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right.add_child(_status)
+	var close := _action(right, "Back to the game", func() -> void: closed.emit())
+	close.custom_minimum_size.y = 100
+
+
+func _column(cols: HBoxContainer, width: float) -> VBoxContainer:
+	var c := VBoxContainer.new()
+	c.custom_minimum_size.x = width
+	c.add_theme_constant_override("separation", 16)
+	cols.add_child(c)
+	return c
+
+
+## A setting's name with its choices beside it. Returns {choice: button}.
+func _row(box: VBoxContainer, title: String, options: Array, now: String, picked: Callable) -> Dictionary:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	box.add_child(row)
+	var l := _label(title, 26)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(l)
+	var out := {}
+	for o in options:
+		var b := _button(str(o).capitalize())
+		b.custom_minimum_size = Vector2(112 if options.size() > 3 else 140, 78)
+		b.add_theme_font_size_override("font_size", 25)
+		b.toggle_mode = true
+		b.pressed.connect(func() -> void:
+			_show(out, o)
+			picked.call(o))
+		row.add_child(b)
+		out[o] = b
+	_show(out, now)
+	return out
+
+
+func _action(box: VBoxContainer, text: String, action: Callable) -> Button:
+	var b := _button(text)
+	b.pressed.connect(action)
+	box.add_child(b)
+	return b
+
+
+static func _show(buttons: Dictionary, now: String) -> void:
+	for k in buttons:
+		buttons[k].button_pressed = k == now
 
 
 func show_quality(q: String) -> void:
-	for k in _view_buttons:
-		_view_buttons[k].button_pressed = k == q
+	_show(_view_buttons, q)
 
 
 func show_volume(q: String) -> void:
-	for k in _volume_buttons:
-		_volume_buttons[k].button_pressed = k == q
+	_show(_volume_buttons, q)
 
 
 func set_status(text: String) -> void:
@@ -98,7 +122,7 @@ func _on_volume(q: String) -> void:
 func _on_new() -> void:
 	if not _confirm_new:
 		_confirm_new = true
-		_new_button.text = "Tap again: this deletes your world"
+		_new_button.text = "Tap again: this deletes\nyour world for good"
 		return
 	new_world_requested.emit()
 
@@ -115,5 +139,5 @@ func _button(text: String) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.custom_minimum_size = Vector2(200, 84)
-	b.add_theme_font_size_override("font_size", 30)
+	b.add_theme_font_size_override("font_size", 28)
 	return b

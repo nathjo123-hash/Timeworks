@@ -51,6 +51,7 @@ static var _mats := {}
 func _init(style: Dictionary = PLAYER_STYLE) -> void:
 	name = "Model"
 	_build(style)
+	MeshKit.bake(self, 0.36, 0.06, false)
 
 
 ## What villagers wear in each age (index 0 = Stone Age).
@@ -244,14 +245,15 @@ func _build(st: Dictionary) -> void:
 	var hands: Color = st.get("hands", skin)
 	var sleeve = st.get("sleeve", null)
 	_body = _node(self, Vector3(0, HIP_HEIGHT, 0))
-	# Hips and the body.
-	_box(_body, Vector3(0.38, 0.2, 0.23), Vector3(0, 0.0, 0), legs if not st.has("skirt") else st["skirt"])
+	# One smooth body from the hips to the neck, then belt and skirt over it.
+	var hip_c: Color = legs if not st.has("skirt") else st["skirt"]
+	_loft(_body, [[-0.1, 0.13, 0.09], [-0.05, 0.17, 0.115], [0.04, 0.175, 0.115], [0.1, 0.16, 0.105]], hip_c)
 	_torso = _node(_body, Vector3(0, 0.08, 0))
-	_box(_torso, Vector3(0.42, 0.3, 0.25), Vector3(0, 0.34, 0), top)
-	_box(_torso, Vector3(0.36, 0.2, 0.22), Vector3(0, 0.12, 0), top.darkened(0.05))
-	_box(_torso, Vector3(0.39, 0.06, 0.26), Vector3(0, 0.02, 0), st["belt"])
+	_loft(_torso, [[-0.02, 0.165, 0.108], [0.08, 0.155, 0.105], [0.2, 0.175, 0.118], [0.33, 0.21, 0.132, -0.004],
+		[0.42, 0.222, 0.126], [0.48, 0.18, 0.105, 0.004], [0.51, 0.09, 0.08, 0.006]], top, 2.6, 12)
+	_loft(_torso, [[-0.03, 0.176, 0.12], [-0.02, 0.182, 0.126], [0.035, 0.18, 0.124], [0.045, 0.172, 0.118]], st["belt"], 2.5)
 	if st.has("skirt"):
-		_box(_body, Vector3(0.42, 0.22, 0.27), Vector3(0, -0.1, 0), st["skirt"])
+		_loft(_body, [[-0.24, 0.215, 0.165], [-0.22, 0.215, 0.168], [-0.08, 0.195, 0.145], [0.08, 0.172, 0.118]], st["skirt"], 2.4)
 	if st.has("glow"):
 		_box(_torso, Vector3(0.07, 0.05, 0.03), Vector3(0, 0.02, -0.135), st["glow"], true)
 		_box(_torso, Vector3(0.07, 0.07, 0.02), Vector3(0.11, 0.38, -0.13), st["glow"], true)
@@ -262,58 +264,64 @@ func _build(st: Dictionary) -> void:
 	if st.has("trim"):
 		_box(_torso, Vector3(0.24, 0.05, 0.22), Vector3(0, 0.49, 0), st["trim"])
 	# Neck and head, facing -z.
-	_box(_torso, Vector3(0.12, 0.08, 0.12), Vector3(0, 0.52, 0), skin)
+	_loft(_torso, [[0.45, 0.075, 0.07, 0.006], [0.52, 0.056, 0.058, 0.004], [0.6, 0.056, 0.06, 0.004]], skin)
 	_head = _node(_torso, Vector3(0, 0.54, 0))
-	_box(_head, Vector3(0.27, 0.28, 0.27), Vector3(0, 0.15, 0), skin)
-	for x in [-0.065, 0.065]:
-		_box(_head, Vector3(0.05, 0.05, 0.02), Vector3(x, 0.17, -0.137), Color(0.08, 0.06, 0.05))
-		_box(_head, Vector3(0.07, 0.02, 0.02), Vector3(x, 0.215, -0.137), st["hair"].darkened(0.2))
-	_box(_head, Vector3(0.05, 0.07, 0.05), Vector3(0, 0.12, -0.15), skin.darkened(0.08))
-	_box(_head, Vector3(0.08, 0.02, 0.02), Vector3(0, 0.065, -0.137), skin.darkened(0.35))
+	_loft(_head, [[0.0, 0.05, 0.055, -0.045], [0.025, 0.088, 0.094, -0.03], [0.085, 0.12, 0.125, -0.012], [0.16, 0.131, 0.138],
+		[0.23, 0.128, 0.136, 0.004], [0.285, 0.095, 0.104, 0.008], [0.312, 0.045, 0.05, 0.008]], skin, 2.5, 12)
+	for x in [-1, 1]:
+		_box(_head, Vector3(0.036, 0.046, 0.02), Vector3(x * 0.052, 0.165, -0.131), Color(0.07, 0.05, 0.05))
+		_box(_head, Vector3(0.011, 0.013, 0.006), Vector3(x * 0.052 + 0.008, 0.177, -0.142), Color(1, 1, 1))
+		_box(_head, Vector3(0.06, 0.016, 0.02), Vector3(x * 0.054, 0.208, -0.13), st["hair"].darkened(0.2)).rotation.z = -x * 0.12
+		_loft(_head, [[0.11, 0.012, 0.02], [0.13, 0.02, 0.03], [0.17, 0.022, 0.034], [0.2, 0.012, 0.022]], skin.darkened(0.06),
+			2.0, 6).position.x = x * 0.134   # ears
+	_loft(_head, [[0.095, 0.02, 0.022, -0.142], [0.11, 0.024, 0.03, -0.148], [0.15, 0.014, 0.02, -0.135], [0.18, 0.008, 0.012, -0.128]],
+		skin.darkened(0.05), 2.0, 6)
+	_box(_head, Vector3(0.062, 0.013, 0.02), Vector3(0, 0.062, -0.124), skin.darkened(0.4))
 	var hair: Color = st["hair"]
+	# A cap of hair that sits back from the face.
+	var cap_hair := [[0.1, 0.11, 0.06, 0.082], [0.17, 0.139, 0.105, 0.045], [0.235, 0.144, 0.148, 0.004], [0.29, 0.118, 0.128, 0.0],
+		[0.332, 0.055, 0.065, 0.0]]
 	match st.get("hair_style", "short"):
 		"short":
-			_box(_head, Vector3(0.29, 0.08, 0.29), Vector3(0, 0.3, 0.0), hair)
-			_box(_head, Vector3(0.29, 0.16, 0.07), Vector3(0, 0.22, 0.115), hair)
+			_loft(_head, cap_hair, hair, 2.5, 12)
+			_loft(_head, [[0.215, 0.09, 0.03, -0.118], [0.25, 0.115, 0.04, -0.112], [0.285, 0.1, 0.05, -0.08]], hair.lightened(0.05), 2.4, 8)
 		"long":
-			_box(_head, Vector3(0.29, 0.08, 0.29), Vector3(0, 0.3, 0.0), hair)
-			_box(_head, Vector3(0.3, 0.34, 0.08), Vector3(0, 0.12, 0.12), hair)
-			for x in [-0.14, 0.14]:
-				_box(_head, Vector3(0.03, 0.2, 0.2), Vector3(x, 0.2, 0.03), hair)
+			_loft(_head, [[-0.13, 0.07, 0.025, 0.11], [-0.08, 0.12, 0.045, 0.1], [0.04, 0.145, 0.07, 0.085], [0.14, 0.15, 0.105, 0.05]] + cap_hair.slice(2),
+				hair, 2.5, 12)
+			_loft(_head, [[0.215, 0.1, 0.03, -0.116], [0.25, 0.12, 0.04, -0.11], [0.285, 0.1, 0.05, -0.08]], hair.lightened(0.05), 2.4, 8)
 		"ponytail":
-			_box(_head, Vector3(0.29, 0.08, 0.29), Vector3(0, 0.3, 0.0), hair)
-			_box(_head, Vector3(0.29, 0.16, 0.07), Vector3(0, 0.22, 0.115), hair)
-			_box(_head, Vector3(0.08, 0.08, 0.06), Vector3(0, 0.22, 0.17), hair.darkened(0.2))
-			var tail := _box(_head, Vector3(0.08, 0.26, 0.08), Vector3(0, 0.08, 0.2), hair)
-			tail.rotation.x = 0.25
+			_loft(_head, cap_hair, hair, 2.5, 12)
+			_box(_head, Vector3(0.07, 0.05, 0.05), Vector3(0, 0.23, 0.155), hair.darkened(0.3))
+			_loft(_head, [[-0.09, 0.012, 0.012, 0.235], [-0.02, 0.04, 0.036, 0.23], [0.1, 0.05, 0.045, 0.215], [0.2, 0.035, 0.035, 0.19], [0.24, 0.02, 0.02, 0.16]], hair, 2.0, 8)
 		"mohawk":
-			_box(_head, Vector3(0.08, 0.14, 0.3), Vector3(0, 0.33, 0.0), hair)
-			_box(_head, Vector3(0.08, 0.2, 0.07), Vector3(0, 0.2, 0.14), hair)
+			_loft(_head, [[-0.16, 0.022, 0.05, 0.31], [-0.08, 0.032, 0.09, 0.31], [0.04, 0.034, 0.1, 0.3], [0.12, 0.03, 0.09, 0.26], [0.17, 0.02, 0.05, 0.16]],
+				hair, 2.4, 8, true)
 		"buzz":
-			_box(_head, Vector3(0.28, 0.03, 0.28), Vector3(0, 0.295, 0.0), hair)
-			_box(_head, Vector3(0.28, 0.12, 0.03), Vector3(0, 0.22, 0.137), hair)
+			_loft(_head, [[0.11, 0.108, 0.05, 0.086], [0.17, 0.134, 0.1, 0.044], [0.235, 0.134, 0.141, 0.004], [0.29, 0.1, 0.112, 0.006], [0.319, 0.045, 0.052, 0.006]],
+				hair.lerp(skin, 0.25), 2.5, 12)
 	if st.get("hat", "") == "cap":
 		var cap: Color = st.get("hat_colour", Color(0.2, 0.2, 0.2))
-		_box(_head, Vector3(0.31, 0.07, 0.31), Vector3(0, 0.32, 0.0), cap)
-		_box(_head, Vector3(0.29, 0.03, 0.12), Vector3(0, 0.3, -0.19), cap.darkened(0.15))
+		_loft(_head, [[0.235, 0.15, 0.158, 0.002], [0.265, 0.155, 0.164], [0.31, 0.142, 0.15], [0.35, 0.07, 0.08]], cap, 2.5, 12)
+		_box(_head, Vector3(0.23, 0.02, 0.12), Vector3(0, 0.245, -0.18), cap.darkened(0.2))
 	if st.get("beard", false):
 		match st.get("beard_style", "beard"):
 			"stubble":
-				_box(_head, Vector3(0.25, 0.09, 0.02), Vector3(0, 0.05, -0.137), hair.lerp(skin, 0.55))
+				_loft(_head, [[-0.002, 0.052, 0.05, -0.052], [0.022, 0.091, 0.07, -0.056], [0.075, 0.12, 0.075, -0.054]], hair.lerp(skin, 0.55), 2.5)
 			"long":
-				_box(_head, Vector3(0.25, 0.11, 0.05), Vector3(0, 0.04, -0.13), hair)
-				_box(_head, Vector3(0.17, 0.16, 0.05), Vector3(0, -0.09, -0.12), hair)
+				_loft(_head, [[-0.17, 0.02, 0.018, -0.12], [-0.1, 0.06, 0.04, -0.105], [0.0, 0.098, 0.065, -0.08], [0.05, 0.118, 0.08, -0.066], [0.088, 0.12, 0.07, -0.06]], hair, 2.4)
 			_:
-				_box(_head, Vector3(0.25, 0.11, 0.05), Vector3(0, 0.04, -0.13), hair)
+				_loft(_head, [[-0.045, 0.045, 0.035, -0.1], [-0.01, 0.085, 0.06, -0.083], [0.045, 0.117, 0.082, -0.064], [0.088, 0.12, 0.07, -0.06]], hair, 2.4)
 	# Arms hang from the shoulders, bend at the elbows. Left is -x, right is +x.
 	for side in 2:
 		var x := -0.28 if side == 0 else 0.28
 		var sh := _node(_torso, Vector3(x, 0.44, 0))
-		_box(sh, Vector3(0.14, 0.12, 0.14), Vector3(0, -0.02, 0), st.get("trim", top))
-		_box(sh, Vector3(0.11, 0.26, 0.11), Vector3(0, -0.15, 0), sleeve if sleeve != null else skin)
+		var arm_c: Color = sleeve if sleeve != null else skin
+		_loft(sh, [[-0.32, 0.045, 0.045], [-0.27, 0.052, 0.052], [-0.15, 0.058, 0.06], [-0.05, 0.062, 0.066], [0.02, 0.05, 0.056], [0.045, 0.022, 0.03]], arm_c, 2.1, 8)
+		_loft(sh, [[-0.13, 0.071, 0.073], [-0.12, 0.074, 0.077], [-0.04, 0.076, 0.082], [0.025, 0.062, 0.07], [0.055, 0.028, 0.035]], st.get("trim", top), 2.2, 10)
 		var el := _node(sh, Vector3(0, -0.28, 0))
-		_box(el, Vector3(0.1, 0.24, 0.1), Vector3(0, -0.12, 0), sleeve if sleeve != null else skin)
-		_box(el, Vector3(0.11, 0.11, 0.12), Vector3(0, -0.29, 0), hands)
+		_loft(el, [[-0.25, 0.038, 0.04], [-0.2, 0.04, 0.042], [-0.09, 0.05, 0.053], [0.0, 0.05, 0.052], [0.04, 0.034, 0.036]], arm_c, 2.1, 8)
+		_loft(el, [[-0.365, 0.022, 0.03, -0.012], [-0.34, 0.036, 0.046, -0.01], [-0.28, 0.042, 0.05, -0.004], [-0.23, 0.036, 0.038], [-0.215, 0.03, 0.03]], hands, 2.4, 8)
+		_loft(el, [[-0.32, 0.012, 0.016, -0.055], [-0.29, 0.017, 0.022, -0.052], [-0.25, 0.012, 0.016, -0.035]], hands, 2.0, 6)
 		if st.has("glow"):
 			_box(el, Vector3(0.115, 0.03, 0.115), Vector3(0, -0.215, 0), st["glow"], true)
 		_shoulders.append(sh)
@@ -325,13 +333,14 @@ func _build(st: Dictionary) -> void:
 	for side in 2:
 		var x := -0.1 if side == 0 else 0.1
 		var hp := _node(_body, Vector3(x, -0.05, 0))
-		_box(hp, Vector3(0.15, 0.4, 0.16), Vector3(0, -0.2, 0), legs)
+		_loft(hp, [[-0.45, 0.05, 0.052], [-0.4, 0.062, 0.064], [-0.25, 0.076, 0.082], [-0.1, 0.086, 0.096], [0.0, 0.084, 0.098], [0.05, 0.06, 0.07]], legs, 2.2)
 		var kn := _node(hp, Vector3(0, -0.4, 0))
-		_box(kn, Vector3(0.13, 0.33, 0.14), Vector3(0, -0.17, 0), legs)
+		_loft(kn, [[-0.36, 0.044, 0.048], [-0.28, 0.048, 0.054, 0.004], [-0.13, 0.062, 0.07, 0.01], [-0.02, 0.061, 0.063], [0.04, 0.042, 0.045]], legs, 2.1)
 		if st.has("trim"):
-			_box(kn, Vector3(0.15, 0.12, 0.04), Vector3(0, -0.03, -0.075), st["trim"])
-		_box(kn, Vector3(0.15, 0.12, 0.17), Vector3(0, -0.35, 0.0), st["boots"])
-		_box(kn, Vector3(0.14, 0.08, 0.12), Vector3(0, -0.41, -0.1), st["boots"])
+			_box(kn, Vector3(0.1, 0.12, 0.04), Vector3(0, -0.02, -0.062), st["trim"])
+		_loft(kn, [[-0.42, 0.062, 0.075, 0.01], [-0.34, 0.063, 0.07, 0.006], [-0.24, 0.067, 0.074, 0.008], [-0.225, 0.06, 0.066, 0.008]], st["boots"], 2.4)
+		_loft(kn, [[-0.17, 0.034, 0.02, -0.425], [-0.14, 0.056, 0.032, -0.418], [-0.06, 0.064, 0.046, -0.404], [0.04, 0.064, 0.055, -0.395], [0.085, 0.05, 0.045, -0.405]],
+			st["boots"].darkened(0.08), 2.8, 10, true)
 		_hips.append(hp)
 		_knees.append(kn)
 
@@ -341,6 +350,10 @@ func _node(parent: Node3D, pos: Vector3) -> Node3D:
 	n.position = pos
 	parent.add_child(n)
 	return n
+
+
+func _loft(parent: Node3D, rings: Array, c: Color, square := 2.3, sides := 10, lengthways := false) -> MeshInstance3D:
+	return MeshKit.add_loft(parent, rings, c, Vector3.ZERO, lengthways, square, sides)
 
 
 func _box(parent: Node3D, size: Vector3, pos: Vector3, c: Color, glow := false) -> MeshInstance3D:

@@ -34,10 +34,77 @@ const HOMES_PER_CHECK := 2
 var _incoming := {}
 
 
+## Most people walking about at once. Everyone else is indoors: they still eat, work and count.
+const MAX_OUT := 60
+## Feeding everyone is done in one go this often, not every frame.
+const FEED_EVERY := 1.0
+const FED_FIRST := ["builder", "smith"]   # these jobs only happen in person, so they are always out
+var _feed_timer := 0.0
+## Where you are, so people far away needn't be drawn (set by main).
+var eye := Vector3.ZERO
+var _bg_done := {}      # name -> seconds an indoor villager has worked towards their next item
+## Village buildings by type, looked up at most once a frame.
+var _found := {}
+var _found_key := []
+
+
 func load_data(d: Dictionary) -> void:
 	village.from_data(d)
+	_choose_who_is_out()
+
+
+## Village.structures_of, remembered for the rest of this frame.
+func _of(type: String) -> Array:
+	var key := [Engine.get_process_frames(), state.structures.size()]
+	if key != _found_key:
+		_found_key = key
+		_found = {}
+	if not _found.has(type):
+		_found[type] = Village.structures_of(state, type)
+	return _found[type]
+
+
+## Gives a body to up to MAX_OUT people and puts the rest indoors.
+func _choose_who_is_out() -> void:
+	var out := {}
+	if village.villagers.size() <= MAX_OUT:
+		for v in village.villagers:
+			out[v["name"]] = v
+	else:
+		for first in [true, false]:
+			for v in village.villagers:
+				if out.size() >= MAX_OUT:
+					break
+				if FED_FIRST.has(v["job"]) == first:
+					out[v["name"]] = v
+	for name in _nodes.keys():
+		if not out.has(name):
+			village.release(name)
+			_nodes[name].go_indoors()
+			_nodes[name].queue_free()
+			_nodes.erase(name)
+	for name in out:
+		if not _nodes.has(name):
+			_spawn_node(out[name])
+
+
+## People indoors turn out goods at the same slow pace as a village you've walked away from.
+func _work_indoors(dt: float) -> void:
+	if _nodes.size() >= village.villagers.size():
+		return
+	var made := {}
 	for v in village.villagers:
-		_spawn_node(v)
+		var job: String = v["job"]
+		if _nodes.has(v["name"]) or not Villager.BACKGROUND_ITEM.has(job) or not Village.can_work(v) or float(v["happiness"]) < 25.0:
+			continue
+		var t: float = float(_bg_done.get(v["name"], 0.0)) + dt
+		if t >= Villager.WORK_TIME[job] * 3.0 / Village.speed(v):
+			t = 0.0
+			var id: String = Villager.BACKGROUND_ITEM[job]
+			made[id] = int(made.get(id, 0)) + 1
+		_bg_done[v["name"]] = t
+	for id in made:
+		Village.deliver(state, id, made[id])
 
 
 func to_data() -> Dictionary:
@@ -50,8 +117,11 @@ func totem_position() -> Vector3:
 
 
 func _process(delta: float) -> void:
-	for v in village.villagers:
-		_feed(v, delta)
+	_feed_timer += delta
+	if _feed_timer >= FEED_EVERY:
+		feed_all(_feed_timer)
+		_work_indoors(_feed_timer)
+		_feed_timer = 0.0
 	_check += delta
 	if _check < CHECK_EVERY:
 		return
@@ -61,37 +131,77 @@ func _process(delta: float) -> void:
 	update_homes(HOMES_PER_CHECK)
 	if morning:
 		var before := Village.tier_name(village.villagers.size())
-		var n := village.arrivals_today(state, day)
+		var n := village.arrivals_today(state, day, age)
 		for i in n:
-			_arrive(day)
+			_arrive(day, n <= 3)
+		if n > 3:
+			message.emit("%d people have joined your tribe! Give them jobs at the totem" % n)
 		var after := Village.tier_name(village.villagers.size())
 		if after != before:
 			_tier_up(after)
+	_choose_who_is_out()
 	for name in _nodes:
 		_nodes[name].update_label()
 
 
-func _feed(v: Dictionary, delta: float) -> void:
-	v["food"] = maxf(0.0, float(v["food"]) - FOOD_DRAIN * delta)
-	if float(v["food"]) < EAT_BELOW:
-		var f := Village.take_food(state)
-		if f > 0.0:
-			v["food"] = minf(100.0, float(v["food"]) + f * 2.0)
-	var target := 40.0
-	target += 30.0 if float(v["food"]) > 30.0 else -25.0
-	var bed := bed_for(v)
-	if not bed.is_empty():
-		target += 20.0 if _under_roof(state.structure_position(bed)) else 8.0
-	elif _has_home(v):
-		target += 20.0
-	target += minf(10.0, Village.structures_of(state, "fence").size() * 0.5)
-	v["happiness"] = move_toward(float(v["happiness"]), clampf(target, 0.0, 100.0), delta * 0.2)
+## Everyone gets hungrier, eats from the chests, and grows happier or sadder. The chests, beds and fences
+## are looked up once for the whole tribe, so it costs the same whether 5 or 500 people live here.
+func feed_all(dt: float) -> void:
+	if village.villagers.is_empty():
+		return
+	var beds := _of("bed")
+	var roofed := []
+	for b in beds:
+		roofed.append(_under_roof(state.structure_position(b)))
+	var fences := minf(10.0, _of("fence").size() * 0.5)
+	_home_capacity = Housing.total_capacity(Housing.homes(state))
+	var larder := {}
+	for i in village.villagers.size():
+		var v: Dictionary = village.villagers[i]
+		var food := maxf(0.0, float(v["food"]) - FOOD_DRAIN * dt)
+		if food < EAT_BELOW:
+			if larder.is_empty():
+				larder = _open_larder()
+			food = minf(100.0, food + _eat(larder) * 2.0)
+		v["food"] = food
+		var target := 40.0 + fences + (30.0 if food > 30.0 else -25.0)
+		if i < beds.size():
+			target += 20.0 if roofed[i] else 8.0
+		elif i < _home_capacity:
+			target += 20.0
+		v["happiness"] = move_toward(float(v["happiness"]), clampf(target, 0.0, 100.0), dt * 0.2)
+	for c in larder.get("open", {}):
+		var opened: Array = larder["open"][c]
+		opened[0]["items"] = opened[1].to_data()
 
 
-func _arrive(day: int) -> void:
-	var taken := []
+## The village chests, opened one at a time as the food in them is needed.
+func _open_larder() -> Dictionary:
+	return {"chests": _of("chest"), "at": 0, "open": {}, "inv": null}
+
+
+## Takes one food item. Returns how filling it was, or 0 when the chests are bare.
+func _eat(larder: Dictionary) -> float:
+	while int(larder["at"]) < larder["chests"].size():
+		var k: int = larder["at"]
+		if larder["inv"] == null:
+			larder["inv"] = Village.chest_inventory(larder["chests"][k])
+		var inv: Inventory = larder["inv"]
+		for slot in inv.slots:
+			if slot != null and ItemDB.get_item(slot["id"]).has("food"):
+				var food: float = ItemDB.get_item(slot["id"])["food"]
+				inv.remove(slot["id"], 1)
+				larder["open"][k] = [larder["chests"][k], inv]
+				return food
+		larder["at"] = k + 1
+		larder["inv"] = null
+	return 0.0
+
+
+func _arrive(day: int, announce := true) -> void:
+	var taken := {}
 	for v in village.villagers:
-		taken.append(v["name"])
+		taken[v["name"]] = true
 	var name := VillagerNames.pick(taken)
 	var spot := totem_position() + Vector3(3, 0, 3)
 	spot.y = chunks.ground_height(spot.x, spot.z)
@@ -99,11 +209,13 @@ func _arrive(day: int) -> void:
 	var n := village.villagers.size()
 	if n <= Village.STORY_QUESTS.size():
 		v["quest"] = Village.STORY_QUESTS[n - 1]
-	else:
+	elif n <= Village.WELCOMED_BY_HAND:
 		v["quest"] = Village.WELCOME_QUESTS[(n + day) % Village.WELCOME_QUESTS.size()]
 	village.last_arrival_day = day
-	_spawn_node(v)
-	message.emit("%s has joined your tribe! Talk to them at the totem" % name)
+	if _nodes.size() < MAX_OUT:
+		_spawn_node(v)
+	if announce:
+		message.emit("%s has joined your tribe! %s" % [name, "Talk to them at the totem" if v["quest"] != "" else "They're ready for a job"])
 	arrived.emit(v)
 
 
@@ -111,13 +223,6 @@ func _tier_up(tier: String) -> void:
 	message.emit("Your tribe has grown into a %s!" % tier)
 	update_totem()
 	tier_changed.emit(tier)
-
-
-## A villager without a bed of their own still lives well if the homes have room for them.
-func _has_home(v: Dictionary) -> bool:
-	if _home_capacity < 0:
-		_home_capacity = Housing.total_capacity(Housing.homes(state))
-	return village.villagers.find(v) < _home_capacity
 
 
 ## Builds homes the village is short of, then rebuilds old ones in this age's style, at most `steps`
@@ -130,7 +235,10 @@ func update_homes(steps: int) -> int:
 	var style := Housing.style_for(age)
 	var have := Housing.homes(state)
 	var changed := 0
-	var need := Housing.homes_needed(village.villagers.size(), age)
+	# From the Bronze Age the town keeps a home ready for whoever turns up next morning.
+	var people := village.villagers.size()
+	var expected := people + (1 + people / Village.ARRIVAL_STEP if age >= Village.HOMES_COUNT_AGE and people > 0 else 0)
+	var need := Housing.homes_needed(expected, age)
 	if have.size() < need:
 		var taken := {}
 		for h in have:
@@ -273,7 +381,7 @@ func node_for(name: String) -> Villager:
 
 ## Each villager sleeps in their own bed, in order of arrival.
 func bed_for(v: Dictionary) -> Dictionary:
-	var beds := Village.structures_of(state, "bed")
+	var beds := _of("bed")
 	var i := village.villagers.find(v)
 	return beds[i] if i >= 0 and i < beds.size() else {}
 
@@ -286,12 +394,12 @@ func _under_roof(p: Vector3) -> bool:
 
 
 func has_cart() -> bool:
-	return not Village.structures_of(state, "hand_cart").is_empty()
+	return not _of("hand_cart").is_empty()
 
 
 ## How many times as much villagers carry: 5 with an ore cart on a track, 3 with a hand cart, else 1.
 func cart_factor() -> int:
-	if not Village.structures_of(state, "ore_cart").is_empty() and not Village.structures_of(state, "track").is_empty():
+	if not _of("ore_cart").is_empty() and not _of("track").is_empty():
 		return 5
 	return 3 if has_cart() else 1
 
@@ -301,7 +409,7 @@ func nearest_machine(from: Vector3) -> Dictionary:
 	var best := {}
 	var best_d := INF
 	for type in ["kiln", "furnace", "blast_furnace", "windmill"]:
-		for m in Village.structures_of(state, type):
+		for m in _of(type):
 			var wants := not Machine.waiting(m).is_empty() or (not Machine.busy(m) and Machine.smith_pick(type, state) != "")
 			if not wants:
 				continue
@@ -312,7 +420,7 @@ func nearest_machine(from: Vector3) -> Dictionary:
 	if best.is_empty():
 		# Nothing to do: stand by the nearest one anyway.
 		for type in ["kiln", "furnace", "blast_furnace", "windmill"]:
-			for m in Village.structures_of(state, type):
+			for m in _of(type):
 				var d := Gatherer._flat_dist(from, state.structure_position(m))
 				if d < best_d:
 					best_d = d
@@ -323,7 +431,7 @@ func nearest_machine(from: Vector3) -> Dictionary:
 func nearest_of(type: String, from: Vector3) -> Dictionary:
 	var best := {}
 	var best_d := INF
-	for s in Village.structures_of(state, type):
+	for s in _of(type):
 		var d := Gatherer._flat_dist(state.structure_position(s), from)
 		if d < best_d:
 			best_d = d
@@ -334,14 +442,14 @@ func nearest_of(type: String, from: Vector3) -> Dictionary:
 ## A farm plot that needs work: ripe first, then empty ones when there are seeds in store.
 func farm_task() -> Dictionary:
 	var empty := {}
-	for s in Village.structures_of(state, "farm_plot"):
+	for s in _of("farm_plot"):
 		var p := state.crop_progress(s)
 		if p >= 1.0:
 			return s
 		if p < 0.0 and empty.is_empty():
 			empty = s
 	if not empty.is_empty():
-		for c in Village.structures_of(state, "chest"):
+		for c in _of("chest"):
 			if Village.chest_inventory(c).count("wheat_seeds") > 0:
 				return empty
 	return {}

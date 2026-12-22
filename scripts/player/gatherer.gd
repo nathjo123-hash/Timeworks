@@ -113,6 +113,29 @@ func label_for(t: Dictionary) -> String:
 	return "Harvest" if p >= 1.0 else "Growing"
 
 
+## Why a tree, rock or plant can't be worked yet, in a few words, or "".
+func problem_for(t: Dictionary) -> String:
+	if t.get("kind", "") != "prop":
+		return ""
+	var r: Dictionary = t["rule"]
+	if r.has("research") and research != null and not research.is_done(r["research"]):
+		return "Learn %s first" % Research.node(r["research"])["name"]
+	if r["tool"] != "" and not inventory.has_tool(r["tool"]):
+		return "Needs %s" % Harvest.TOOL_NAMES.get(r["tool"], r["tool"])
+	if r["skill"] != "" and skills.level(r["skill"]) < r["level"]:
+		return "Needs %s %d" % [r["skill"].capitalize(), r["level"]]
+	return ""
+
+
+## What a target is called.
+static func name_of(t: Dictionary) -> String:
+	if t["kind"] == "ghost":
+		return "%s (planned)" % BuildPieces.PIECES[t["type"]]["name"]
+	if t["kind"] == "structure":
+		return BuildPieces.PIECES.get(t["type"], {}).get("name", str(t["type"]).capitalize())
+	return {"fiber": "Plant fibre", "stick": "Stick", "ruin": "Old ruin"}.get(t["type"], str(t["type"]).left(1).to_upper() + str(t["type"]).replace("_", " ").substr(1))
+
+
 func start(t: Dictionary) -> void:
 	stop()
 	if t.is_empty():
@@ -133,6 +156,8 @@ func start(t: Dictionary) -> void:
 			return
 	else:
 		var r: Dictionary = t["rule"]
+		if problem_for(t) != "":
+			Settings.buzz(30)
 		if r.has("research") and research != null and not research.is_done(r["research"]):
 			message.emit("Your power core hums: \"Learn %s at your research building before you mine this\"" % Research.node(r["research"])["name"])
 			return
@@ -207,8 +232,7 @@ func _gather() -> void:
 		skills.add_xp(r["skill"], r["xp"])
 		xp_gained.emit(r["skill"], r["xp"])
 	for extra in r.get("extra", {}):
-		if rng.randf() < r["extra"][extra]:
-			inventory.add(extra, 1)
+		if rng.randf() < r["extra"][extra] and inventory.add(extra, 1) == 0:
 			message.emit("+1 %s" % ItemDB.item_name(extra))
 	if rng.randf() < r["deplete"]:
 		state.deplete(target["chunk"], target["id"], r["regrow"])
@@ -240,7 +264,10 @@ func _cook() -> void:
 			inventory.add("burnt_fish", 1)
 		message.emit("You burnt the %s" % ItemDB.item_name(r["out"]).to_lower())
 		return
-	Recipes.craft(r, inventory)
+	if not Recipes.craft(r, inventory):
+		message.emit("Your bag is full")
+		stop()
+		return
 	skills.add_xp("cooking", r["xp"])
 	xp_gained.emit("cooking", r["xp"])
 	message.emit("+1 %s" % ItemDB.item_name(r["out"]))
@@ -262,6 +289,9 @@ func _use_farm(s: Dictionary) -> void:
 	else:
 		var wheat := rng.randi_range(2, 4)
 		var seeds := rng.randi_range(1, 2)
+		if not inventory.fits({"wheat": wheat, "wheat_seeds": seeds}):
+			message.emit("Your bag is full. The wheat will wait")
+			return
 		inventory.add("wheat", wheat)
 		inventory.add("wheat_seeds", seeds)
 		s["crop"] = ""

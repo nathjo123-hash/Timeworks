@@ -7,7 +7,7 @@ const RATE := 22050
 const AMBIENT_RATE := 11025
 const NAMES := ["footstep", "chop", "mine", "pick", "splash", "swing", "hit", "thud", "hurt", "coin", "place", "remove",
 		"eat", "machine_start", "machine_done", "chime", "level_up", "age_up", "click", "bow", "shot", "launch"]
-const AMBIENCE := ["wind", "birds", "crickets", "water"]
+const AMBIENCE := ["wind", "birds", "crickets", "water", "rain"]
 
 static var _cache := {}
 
@@ -230,6 +230,20 @@ static func _make_ambience(name: String) -> AudioStreamWAV:
 	var rate := AMBIENT_RATE
 	var out: PackedFloat32Array
 	match name:
+		"rain":
+			# A steady hiss with single drops pattering over it.
+			var n := rate * 6
+			out = PackedFloat32Array()
+			out.resize(n)
+			var low := 0.0
+			var drop := 0.0
+			for i in n:
+				var hiss := rng.randf_range(-1.0, 1.0)
+				low += (hiss - low) * 0.35
+				if rng.randf() < 0.004:
+					drop = rng.randf_range(0.3, 1.0)
+				drop *= 0.985
+				out[i] = low * 0.32 + rng.randf_range(-1.0, 1.0) * drop * 0.35
 		"wind":
 			var n := rate * 7
 			out = PackedFloat32Array()
