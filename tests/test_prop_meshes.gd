@@ -14,9 +14,9 @@ func test_every_plant_builds_a_real_mesh() -> void:
 
 func test_trees_and_bushes_sway_but_rocks_do_not() -> void:
 	for t in PropMeshes.SWAYS:
-		assert_true(PropMeshes.get_mesh(t).surface_get_material(0) is ShaderMaterial, t + " sways")
+		assert_true(PropMeshes.get_mesh(t).surface_get_material(0) in [Shaders.material("foliage"), Shaders.material("evergreen")], t + " sways")
 	for t in ["rock", "cactus", "stump", "boulder"]:
-		assert_true(PropMeshes.get_mesh(t).surface_get_material(0) is StandardMaterial3D, t + " stays still")
+		assert_true(PropMeshes.get_mesh(t).surface_get_material(0) in [Shaders.material("surface"), Shaders.material("stone")], t + " stays still")
 
 
 func test_trees_stay_tree_sized() -> void:

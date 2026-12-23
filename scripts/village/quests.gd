@@ -146,8 +146,8 @@ static func hunt_pool(age: int) -> Array:
 
 ## Pieces research has opened, best of all the ones from this age.
 static func build_pool(research: Research, age: int) -> Array:
-	var all := BuildPieces.available(research).filter(func(id: String) -> bool:
-		return not BuildPieces.is_zone(id) and not BuildPieces.is_path(id))
+	var all := BuildPieces.available(research, age).filter(func(id: String) -> bool:
+		return not BuildPieces.is_zone(id) and not BuildPieces.is_path(id) and not BuildPieces.is_brush(id))
 	var newest := all.filter(func(id: String) -> bool:
 		var by := Research.unlocked_by("pieces", id)
 		return by != "" and int(Research.node(by)["age"]) == age)

@@ -69,6 +69,7 @@ func _process(delta: float) -> bool:
 					break
 				deer.position = _ahead(1.2)
 				m._attack_cooldown = 0.0
+				m.swing_first = false
 				m.attack()
 			_check(not deer.alive(), "deer down")
 			m._check_quests()

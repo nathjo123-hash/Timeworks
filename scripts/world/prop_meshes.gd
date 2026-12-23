@@ -2,22 +2,16 @@ class_name PropMeshes
 extends RefCounted
 ## Builds one flat-shaded, vertex-coloured low-poly mesh per prop type and caches it.
 
-const GRASS := Color(0.5, 0.68, 0.3)
-const WHEAT := Color(0.86, 0.74, 0.36)
-const WATER := Color(0.78, 0.9, 1.0)
-const CLAY := Color(0.66, 0.44, 0.32)
 
 ## Collision radius and height for props that block the player; others have none.
 const COLLIDERS := {
 	"pine": [0.35, 3.0], "oak": [0.4, 3.0], "palm": [0.3, 3.0], "dead_tree": [0.3, 3.0],
 	"cactus": [0.35, 2.0], "rock": [0.7, 1.0], "boulder": [1.4, 2.2], "ember_rock": [0.8, 1.2],
 	"copper_rock": [0.7, 1.0], "tin_rock": [0.7, 1.0], "iron_rock": [0.7, 1.0], "coal_rock": [0.7, 1.0], "ruin": [0.6, 2.4],
+	"cave_mouth": [1.9, 3.4], "cave_crystal": [0.6, 1.4], "treasure": [0.55, 0.8], "treasure_open": [0.55, 0.8], "moon_rock": [0.75, 1.2],
 }
-const EMBER := Color(1.0, 0.5, 0.12)
 
 static var _cache := {}
-static var _material: StandardMaterial3D
-static var _glow: StandardMaterial3D
 static var _rift: StandardMaterial3D
 
 ## Plants that sway in the wind; everything else stays still.
@@ -26,88 +20,13 @@ const SWAYS := ["pine", "oak", "palm", "dead_tree", "bush", "berry_bush"]
 const RIFT := Color(0.7, 0.35, 1.0)
 
 
-static func material() -> StandardMaterial3D:
-	if _material == null:
-		_material = StandardMaterial3D.new()
-		_material.vertex_color_use_as_albedo = true
-		_material.vertex_color_is_srgb = true
-		_material.roughness = 0.95
-	return _material
-
-
-## Vertex-coloured and glowing, for ember crystals.
-static func glow_material() -> StandardMaterial3D:
-	if _glow == null:
-		_glow = StandardMaterial3D.new()
-		_glow.vertex_color_use_as_albedo = true
-		_glow.vertex_color_is_srgb = true
-		_glow.emission_enabled = true
-		_glow.emission = EMBER
-		_glow.emission_energy_multiplier = 1.6
-	return _glow
+static func material() -> Material:
+	return Shaders.material("surface")
 
 
 ## Swaying, leafy greens, for trees and bushes.
 static func foliage_material() -> ShaderMaterial:
 	return Shaders.material("foliage")
-
-
-## Loose leaves standing out from the crown, so trees near you have a leafy edge instead of a smooth one:
-## [how many, how big].
-const LEAVES := {"oak": [520, 0.27], "bush": [130, 0.17], "berry_bush": [150, 0.17], "pine": [170, 0.22]}
-
-
-static func _leaves(entry: Array, n: int, size: float) -> Array:
-	var src := MeshPack.unpack(entry)
-	var v: PackedVector3Array = src[Mesh.ARRAY_VERTEX]
-	var nn: PackedVector3Array = src[Mesh.ARRAY_NORMAL]
-	var cc: PackedColorArray = src[Mesh.ARRAY_COLOR]
-	var idx: PackedInt32Array = src[Mesh.ARRAY_INDEX] if src[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(v.size()))
-	# Green faces only, picked by area so leaves spread evenly.
-	var faces := PackedInt32Array()
-	var sums := PackedFloat32Array()
-	var total := 0.0
-	for t in idx.size() / 3:
-		var a := idx[t * 3]
-		if cc[a].g < cc[a].r + 0.05:
-			continue
-		total += (v[idx[t * 3 + 1]] - v[a]).cross(v[idx[t * 3 + 2]] - v[a]).length()
-		faces.append(t)
-		sums.append(total)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 77
-	var ov := PackedVector3Array()
-	var on := PackedVector3Array()
-	var oc := PackedColorArray()
-	for i in n:
-		var t := faces[mini(sums.bsearch(rng.randf() * total), faces.size() - 1)]
-		var a := idx[t * 3]
-		var b := idx[t * 3 + 1]
-		var c := idx[t * 3 + 2]
-		var u := rng.randf()
-		var w := rng.randf()
-		if u + w > 1.0:
-			u = 1.0 - u
-			w = 1.0 - w
-		var p := v[a] + (v[b] - v[a]) * u + (v[c] - v[a]) * w
-		var out := (nn[a] + nn[b] + nn[c]).normalized()
-		var along := out.cross(Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1))).normalized()
-		var s := size * rng.randf_range(0.7, 1.3)
-		var tip := p + (out * 0.62 + along * 0.55 + Vector3(0, -0.12, 0)) * s
-		var half := out.cross(along) * s * 0.34
-		var root := p - out * s * 0.12
-		var tone := rng.randf_range(-0.12, 0.22)
-		var col := _tone(cc[a], tone)
-		for q in [root - half, tip, root + half]:
-			ov.append(q)
-			on.append((out + along * 0.25).normalized())
-			oc.append(col)
-	var arr := []
-	arr.resize(Mesh.ARRAY_MAX)
-	arr[Mesh.ARRAY_VERTEX] = ov
-	arr[Mesh.ARRAY_NORMAL] = on
-	arr[Mesh.ARRAY_COLOR] = oc
-	return arr
 
 
 ## Glowing purple, for time rifts.
@@ -129,55 +48,215 @@ static func get_mesh(type: String) -> Mesh:
 	return _cache[type]
 
 
+## Which shape prop number id of this type has: always the same one.
+static func variant(type: String, id: int, at: Vector3) -> String:
+	if Trees.KINDS.has(type):
+		# Trees of a kind keep together: a stretch of land has one main species, sometimes with a few of another.
+		var n: int = Trees.KINDS[type].size()
+		var here := absi(hash(Vector3i(floori(at.x / 32.0), floori(at.z / 32.0), hash(type))))
+		# Half the stretches are all one kind: each extra species in sight is another draw.
+		var mixed := here % 2 == 1 and absi(hash(Vector2i(int(at.x * 10.0), int(at.z * 10.0)))) % 4 == 0
+		var sp := (here / 2) % n if not mixed else (here / 14) % n
+		return type if sp == 0 else "%s@%d" % [type, sp]
+	if not Stones.SHAPES.has(type):
+		return type
+	var k: int = absi(hash(Vector2i(int(at.x * 10.0), int(at.z * 10.0)))) % int(Stones.SHAPES[type])
+	return type if k == 0 else "%s@%d" % [type, k]
+
+
+static func _leaf_material(type: String) -> ShaderMaterial:
+	return Shaders.material("evergreen" if type in ["pine", "palm"] else "foliage")
+
+
 ## The simple version of a prop for chunks further off (or the full one when it has none).
 static func far_mesh(type: String) -> Mesh:
+	var kind := type.get_slice("@", 0)
+	if Trees.KINDS.has(kind):
+		if not _cache.has(type + "~"):
+			_cache[type + "~"] = _tree(kind, int(type.get_slice("@", 1)) if type.contains("@") else 0, true)
+		return _cache[type + "~"]
+	if Stones.TYPES.has(kind):
+		if not _cache.has(kind + "~"):
+			_cache[kind + "~"] = Stones.build(kind, 0, true)
+		return _cache[kind + "~"]
+	if type.contains("@"):   # far off, one shape is much like another
+		return far_mesh(type.get_slice("@", 0))
 	if not ModelsFar.MODELS.has(type):
 		return get_mesh(type)
 	var key := type + "~"
 	if not _cache.has(key):
 		var m := ArrayMesh.new()
-		MeshPack.into(m, ModelsFar.MODELS[type], foliage_material() if SWAYS.has(type) else material())
+		MeshPack.into(m, ModelsFar.MODELS[type], material())
 		_cache[key] = m
 	return _cache[key]
 
 
+static func _tree(kind: String, species: int, far: bool) -> Mesh:
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, Trees.grow(kind, species, far))
+	m.surface_set_material(0, _leaf_material(kind))
+	return m
+
+
 static func _build(type: String) -> Mesh:
-	var made = ModelsPlants.MODELS.get(type, ModelsRocks.MODELS.get(type))
+	var kind := type.get_slice("@", 0)
+	if Trees.KINDS.has(kind):
+		return _tree(kind, int(type.get_slice("@", 1)) if type.contains("@") else 0, false)
+	if Stones.TYPES.has(kind):
+		return Stones.build(kind, int(type.get_slice("@", 1)) if type.contains("@") else 0)
+	if type in ["fiber", "wild_wheat"]:
+		var stems := Stems.build(type)
+		stems.surface_set_material(0, Shaders.material("surface"))
+		return stems
+	var made = ModelsPlants.MODELS.get(type)
 	if made != null:
 		var m := ArrayMesh.new()
-		if LEAVES.has(type):
-			# One surface, so a chunk's trees are still one draw call.
-			m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _joined(MeshPack.unpack(made), _leaves(made, LEAVES[type][0], LEAVES[type][1])))
-			m.surface_set_material(0, foliage_material())
-		else:
-			MeshPack.into(m, made, foliage_material() if SWAYS.has(type) else material())
-		if ModelsGlow.MODELS.has(type):
-			MeshPack.into(m, ModelsGlow.MODELS[type], glow_material())
+		MeshPack.into(m, made, material())
 		return m
 	var b := _Builder.new()
 	match type:
-		"fiber":
-			for p in [Vector3(0, 0, 0), Vector3(0.15, 0, 0.1), Vector3(-0.12, 0, 0.12)]:
-				b.add(_cyl(0.0, 0.07, 0.9, 4), p + Vector3(0, 0.45, 0), GRASS)
-		"wild_wheat":
-			for p in [Vector3(0, 0, 0), Vector3(0.15, 0, 0.1), Vector3(-0.12, 0, 0.12), Vector3(0.05, 0, -0.15)]:
-				b.add(_cyl(0.0, 0.05, 1.0, 4), p + Vector3(0, 0.5, 0), WHEAT)
 		"ruin":
-			var ruin_stone := Color(0.52, 0.5, 0.5)
-			b.add(_cyl(0.55, 0.65, 0.3, 6), Vector3(0, 0.15, 0), ruin_stone.darkened(0.1))
-			b.add(_cyl(0.4, 0.45, 2.0, 6), Vector3(0, 1.2, 0), ruin_stone)
-			b.add(_cyl(0.48, 0.4, 0.2, 6), Vector3(0, 2.3, 0), ruin_stone.darkened(0.1), Vector3(0.12, 0, 0.1))
-			b.add(_sphere(0.35, 4, 2), Vector3(0.7, 0.2, 0.3), ruin_stone.darkened(0.2))
-			var ruin_mesh := b.commit()
+			var pale := Color(0.66, 0.63, 0.58)
+			var rs := Stones.new(31)
+			rs.drum(Transform3D(Basis.IDENTITY, Vector3.ZERO), [[-0.1, 0.68], [0.16, 0.68], [0.18, 0.6], [0.32, 0.58]], 6, pale.darkened(0.08), 0.8)
+			rs.drum(Transform3D(Basis.IDENTITY, Vector3.ZERO), [[0.3, 0.47], [0.38, 0.43], [1.0, 0.42], [1.62, 0.41], [1.66, 0.39]], 12, pale, 0.4)
+			rs.drum(Transform3D(Basis.from_euler(Vector3(0.05, 0.4, -0.04)), Vector3(0.03, 1.66, 0.0)), [[0.0, 0.4], [0.3, 0.4], [0.58, 0.39], [0.74, 0.36]], 12, pale.lightened(0.04), 1.0)
+			rs.drum(Transform3D(Basis.from_euler(Vector3(PI / 2.0 - 0.06, 0.7, 0.0)), Vector3(0.55, 0.3, 0.75)), [[0.0, 0.39], [0.5, 0.4], [0.92, 0.38]], 12, pale.darkened(0.05), 0.7)
+			rs.stone(Vector3(-0.75, 0.1, 0.35), Vector3(0.28, 0.2, 0.24), 3, pale.darkened(0.1), 0.6)
+			rs.stone(Vector3(-0.5, 0.06, -0.7), Vector3(0.2, 0.14, 0.18), 3, pale, 0.3)
+			var ruin_mesh := rs.commit()
 			var runes := _Builder.new()
 			for k in 3:
 				runes.add(_cyl(0.07, 0.07, 0.04, 4), Vector3(0, 0.8 + k * 0.45, 0.43), Color(0.65, 0.4, 1.0), Vector3(PI / 2.0, 0, k * 0.8))
 			runes.commit_into(ruin_mesh, rift_material())
 			return ruin_mesh
-		"clay_pit":
-			b.add(_sphere(0.8, 7, 3), Vector3(0, 0.05, 0), CLAY, Vector3.ZERO, Vector3(1.2, 0.35, 1.2))
-			b.add(_sphere(0.45, 6, 3), Vector3(0.2, 0.12, -0.15), _tone(CLAY, -0.1), Vector3.ZERO, Vector3(1.0, 0.3, 1.0))
-			b.add(_cyl(0.6, 0.6, 0.03, 8), Vector3(-0.1, 0.17, 0.1), _tone(CLAY, 0.18))
+		"waterfall":
+			# Five metres high; the prop's scale makes it fit the drop. Water runs towards +z.
+			var fr := Stones.new(12)
+			for side in [-1.0, 1.0]:
+				for k in 11:
+					var u := k / 10.0
+					var big := fr.rng.randf_range(0.8, 1.5)
+					fr.stone(Vector3(side * fr.rng.randf_range(1.8, 2.8), 5.0 * (1.0 - u) - 0.25, lerpf(-4.8, 0.8, u) + fr.rng.randf_range(-0.4, 0.3)), Vector3(big, big * 0.85, big * 1.1), 5, _tone(Stones.GREY, fr.rng.randf_range(-0.2, 0.05)), 1.0)
+			for k in 6:
+				fr.stone(Vector3(fr.rng.randf_range(-1.8, 1.8), 0.05, fr.rng.randf_range(1.6, 2.7)), Vector3.ONE * fr.rng.randf_range(0.3, 0.55), 3, _tone(Stones.GREY, fr.rng.randf_range(-0.25, 0.05)), 0.4)
+			var falls := fr.commit()
+			var fv := PackedVector3Array()
+			var fn := PackedVector3Array()
+			var fc := PackedColorArray()
+			var path := [Vector2(-7.5, 5.7), Vector2(-5.4, 5.75), Vector2(-4.1, 5.6), Vector2(-3.0, 4.7), Vector2(-1.9, 3.5), Vector2(-0.9, 2.2), Vector2(-0.1, 1.0), Vector2(0.6, 0.35), Vector2(3.4, 0.2)]
+			for i in path.size() - 1:
+				for j in 6:
+					var x0 := lerpf(-1.45, 1.45, j / 6.0)
+					var x1 := lerpf(-1.45, 1.45, (j + 1) / 6.0)
+					var bow := func(x: float) -> float: return 0.28 * (1.0 - x * x / 2.1)
+					var spread := 1.0 if i < path.size() - 2 else 1.25
+					var pts := [Vector3(x0, path[i].y, path[i].x + bow.call(x0)), Vector3(x1, path[i].y, path[i].x + bow.call(x1)), Vector3(x1 * spread, path[i + 1].y, path[i + 1].x + bow.call(x1)), Vector3(x0 * spread, path[i + 1].y, path[i + 1].x + bow.call(x0))]
+					var face: Vector3 = (pts[1] - pts[0]).cross(pts[3] - pts[0]).normalized()
+					for q in [0, 1, 2, 0, 2, 3]:
+						fv.append(pts[q])
+						fn.append(face if face.y > 0.0 else -face)
+						fc.append(Color((j + (1 if q in [1, 2] else 0)) / 6.0, (i + (1 if q in [2, 3] else 0)) / float(path.size() - 1), 0))
+			var fa := []
+			fa.resize(Mesh.ARRAY_MAX)
+			fa[Mesh.ARRAY_VERTEX] = fv
+			fa[Mesh.ARRAY_NORMAL] = fn
+			fa[Mesh.ARRAY_COLOR] = fc
+			falls.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, fa)
+			falls.surface_set_material(falls.get_surface_count() - 1, Shaders.material("falls"))
+			return falls
+		"cave_mouth":
+			# A hump of boulders with a dark way in, facing +z.
+			var cs := Stones.new(41)
+			var br := cs.rng
+			for k in 9:   # the arch
+				var a := PI * k / 8.0
+				var big := br.randf_range(0.8, 1.1)
+				cs.stone(Vector3(cos(a) * 1.95, 0.55 + sin(a) * 2.35, 0.55 + br.randf_range(-0.2, 0.25)), Vector3(big, big * br.randf_range(0.8, 1.1), big), 5, _tone(Stones.GREY, br.randf_range(-0.14, 0.08)), 1.0, "", 0.0, 13, Vector3(br.randf(), br.randf() * 3.0, br.randf()))
+			for k in 11:   # the hump behind
+				var a := br.randf() * TAU
+				var d := br.randf_range(0.2, 2.0)
+				var big := br.randf_range(1.2, 1.8)
+				cs.stone(Vector3(cos(a) * d * 1.1, maxf(0.4, 2.3 - d * 0.75), -1.5 - absf(sin(a)) * d * 0.7), Vector3(big, big * 0.85, big), 5, _tone(Stones.GREY, br.randf_range(-0.16, 0.05)), 1.0)
+			for k in 7:   # loose stones by the way in
+				var x := br.randf_range(1.6, 3.0) * (1.0 if k % 2 == 0 else -1.0)
+				cs.stone(Vector3(x, 0.12, br.randf_range(0.8, 2.6)), Vector3.ONE * br.randf_range(0.2, 0.42), 3, _tone(Stones.GREY, br.randf_range(-0.2, 0.1)), 0.4)
+			b.add(_box(Vector3(3.1, 3.0, 0.1)), Vector3(0, 1.35, 0.25), Color(0.015, 0.015, 0.02))
+			b.add(_cyl(1.5, 1.7, 0.06, 9), Vector3(0, 0.26, 1.2), Color(0.3, 0.25, 0.2))
+			var way_in := cs.commit()
+			b.commit_into(way_in, material())
+			return way_in
+		"cave_exit":
+			# A rope ladder up a shaft of daylight.
+			var rope := Color(0.62, 0.48, 0.3)
+			for x in [-0.3, 0.3]:
+				b.add(_cyl(0.035, 0.035, 6.0, 5), Vector3(x, 3.0, 0), rope)
+			for k in 14:
+				b.add(_cyl(0.035, 0.035, 0.66, 5), Vector3(0, 0.35 + k * 0.42, 0), rope.darkened(0.25), Vector3(0, 0, PI / 2.0))
+			var ladder := b.commit()
+			var beam := _Builder.new()
+			beam.add(_cyl(0.9, 1.5, 7.0, 10), Vector3(0, 3.5, 0), Color(1.0, 0.95, 0.75, 0.16))
+			var bm := StandardMaterial3D.new()
+			bm.vertex_color_use_as_albedo = true
+			bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			bm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			bm.cull_mode = BaseMaterial3D.CULL_DISABLED
+			beam.commit_into(ladder, bm)
+			return ladder
+		"cave_crystal":
+			for c in [[Vector3(0, 0, 0), 0.0, 0.0, 1.9, 0.3], [Vector3(0.35, 0, 0.1), 0.0, -0.45, 1.3, 0.22], [Vector3(-0.32, 0, 0.12), 0.15, 0.5, 1.15, 0.2], [Vector3(0.05, 0, 0.36), 0.55, 0.0, 0.9, 0.17], [Vector3(-0.05, 0, -0.34), -0.5, 0.1, 1.05, 0.19]]:
+				var tall: float = c[3]
+				var way := Basis.from_euler(Vector3(c[1], 0, c[2]))
+				b.add(_cyl(c[4], c[4] * 0.75, tall * 0.72, 6), c[0] + way * Vector3(0, tall * 0.36, 0), Color.WHITE, Vector3(c[1], 0, c[2]))
+				b.add(_cyl(0.0, c[4], tall * 0.28, 6), c[0] + way * Vector3(0, tall * 0.86, 0), Color.WHITE, Vector3(c[1], 0, c[2]))
+		"ice_vent":
+			var ice := _Builder.new()
+			var vs := Stones.new(9)
+			for k in 8:
+				var a := k * TAU / 8.0
+				vs.stone(Vector3(cos(a) * 0.75, 0.08, sin(a) * 0.75), Vector3(1.0, 0.75, 1.0) * (0.32 + 0.07 * (k % 3)), 3, Color(0.52, 0.52, 0.56))
+			ice.add(_cyl(0.6, 0.66, 0.1, 10), Vector3(0, 0.08, 0), Color.WHITE)
+			for k in 5:
+				var a := k * 1.35
+				ice.add(_cyl(0.0, 0.09, 0.45 + 0.1 * (k % 2), 5), Vector3(cos(a) * 0.32, 0.3, sin(a) * 0.32), Color.WHITE, Vector3(sin(a) * 0.35, 0, -cos(a) * 0.35))
+			var vent := vs.commit()
+			var im := StandardMaterial3D.new()
+			im.albedo_color = Color(0.6, 1.0, 0.92)
+			im.emission_enabled = true
+			im.emission = Color(0.3, 0.9, 0.8)
+			im.emission_energy_multiplier = 0.8
+			ice.commit_into(vent, im)
+			return vent
+		"glow_mushroom":
+			var glow := _Builder.new()
+			for c in [[Vector3(0, 0, 0), 0.42, 0.2], [Vector3(0.24, 0, 0.12), 0.26, 0.13], [Vector3(-0.18, 0, 0.17), 0.2, 0.11]]:
+				b.add(_cyl(0.035, 0.05, c[1], 5), c[0] + Vector3(0, c[1] * 0.5, 0), Color(0.85, 0.85, 0.78))
+				glow.add(_sphere(c[2], 7, 4), c[0] + Vector3(0, c[1], 0), Color(0.3, 0.9, 0.85), Vector3.ZERO, Vector3(1.0, 0.6, 1.0))
+			var shroom := b.commit()
+			var gm := StandardMaterial3D.new()
+			gm.albedo_color = Color(0.35, 0.95, 0.9)
+			gm.emission_enabled = true
+			gm.emission = Color(0.2, 0.85, 0.8)
+			gm.emission_energy_multiplier = 1.6
+			glow.commit_into(shroom, gm)
+			return shroom
+		"treasure", "treasure_open":
+			var wood := Color(0.42, 0.26, 0.14)
+			var band := Color(0.85, 0.65, 0.28)
+			b.add(_box(Vector3(1.0, 0.5, 0.64)), Vector3(0, 0.25, 0), wood)
+			for x in [-0.36, 0.36]:
+				b.add(_box(Vector3(0.1, 0.53, 0.68)), Vector3(x, 0.26, 0), band)
+			var shut := type == "treasure"
+			var lid := Vector3(0, 0.6, 0) if shut else Vector3(0, 0.78, -0.36)
+			var tip := Vector3.ZERO if shut else Vector3(-1.2, 0, 0)
+			b.add(_box(Vector3(1.04, 0.2, 0.68)), lid, wood.lightened(0.08), tip)
+			for x in [-0.36, 0.36]:
+				b.add(_box(Vector3(0.1, 0.23, 0.71)), lid + Vector3(x, 0, 0), band, tip)
+			if shut:
+				b.add(_box(Vector3(0.16, 0.18, 0.06)), Vector3(0, 0.5, 0.35), band.lightened(0.2))
+			else:
+				b.add(_box(Vector3(0.9, 0.02, 0.54)), Vector3(0, 0.46, 0), Color(0.12, 0.08, 0.05))
 		"rift":
 			# A standing ring of light with a darker core: a tear in time.
 			b.add(_torus(2.2, 2.6), Vector3(0, 2.6, 0), RIFT, Vector3(PI / 2.0, 0, 0))
@@ -191,8 +270,7 @@ static func _build(type: String) -> Mesh:
 			base.commit_into(mesh, material())
 			return mesh
 		"fishing_spot":
-			b.add(_torus(0.6, 0.75), Vector3.ZERO, WATER)
-			b.add(_torus(1.0, 1.1), Vector3.ZERO, WATER)
+			return Shore.fishing_spot()
 		_:
 			b.add(_box(Vector3(0.5, 0.5, 0.5)), Vector3(0, 0.25, 0), Color.MAGENTA)
 	if SWAYS.has(type):

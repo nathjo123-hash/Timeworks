@@ -12,7 +12,7 @@ signal look_requested
 signal edit_requested
 signal closed
 
-const ROWS := [["fps", "Frames a second"], ["look_speed", "Look speed"], ["vibrate", "Vibration"], ["show_fps", "Show the frame counter"]]
+const ROWS := [["music", "Music"], ["fps", "Frames a second"], ["look_speed", "Look speed"], ["vibrate", "Vibration"], ["raids", "Raids on the village"], ["show_fps", "Show the frame counter"]]
 
 var _view_buttons := {}
 var _volume_buttons := {}
@@ -49,7 +49,7 @@ func _ready() -> void:
 func _column(cols: HBoxContainer, width: float) -> VBoxContainer:
 	var c := VBoxContainer.new()
 	c.custom_minimum_size.x = width
-	c.add_theme_constant_override("separation", 16)
+	c.add_theme_constant_override("separation", 12)
 	cols.add_child(c)
 	return c
 

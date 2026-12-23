@@ -10,6 +10,10 @@ signal changed
 signal used(structure: Dictionary)
 ## A planned (ghost) building was tapped.
 signal ghost_used(ghost: Dictionary)
+## The way into a cave, or out of one, was used.
+signal opened(target: Dictionary)
+## You have more than one kind of seed: which goes in this plot?
+signal choose_crop(plot: Dictionary, crops: Array)
 
 const USABLE := {"campfire": true, "farm_plot": true, "chest": true, "bed": true, "totem": true,
 	"reed_basket": true, "fire_circle": true, "time_machine": true, "grave": true,
@@ -36,6 +40,8 @@ var rng := RandomNumberGenerator.new()
 var busy := false
 var target := {}
 var _timer := 0.0
+## The cave you are in, or null on the surface.
+var cave: Cave = null
 
 
 ## Nearest usable thing within reach of pos, or an empty dictionary.
@@ -43,22 +49,30 @@ func find_target(pos: Vector3) -> Dictionary:
 	var best := {}
 	var best_d := INF
 	var center := ChunkManager.chunk_coord(pos)
-	for dz in range(-1, 2):
-		for dx in range(-1, 2):
-			var ch: Chunk = chunks.get_chunk(center + Vector2i(dx, dz))
-			if ch == null:
+	var around := [cave]
+	if cave == null:
+		around = []
+		for dz in range(-1, 2):
+			for dx in range(-1, 2):
+				around.append(chunks.get_chunk(center + Vector2i(dx, dz)))
+	for ch in around:
+		if ch == null:
+			continue
+		for id in ch.props.size():
+			if ch.hidden.has(id):
 				continue
-			for id in ch.props.size():
-				if ch.hidden.has(id):
-					continue
-				var p: Dictionary = ch.props[id]
-				var r := Harvest.rule(p["type"])
-				if r.is_empty():
-					continue
-				var d := _flat_dist(pos, p["pos"])
-				if d < _reach(r) and d < best_d:
-					best_d = d
-					best = {"kind": "prop", "type": p["type"], "pos": p["pos"], "chunk": ch.coord, "id": id, "rule": r}
+			var p: Dictionary = ch.props[id]
+			var r := Harvest.rule(p["type"])
+			if r.is_empty():
+				continue
+			var d := _flat_dist(pos, p["pos"])
+			if d < _reach(r) and d < best_d:
+				best_d = d
+				best = {"kind": "prop", "type": p["type"], "pos": p["pos"], "chunk": ch.coord, "id": id, "rule": r}
+	if cave != null:
+		if not best.is_empty():
+			best["label"] = label_for(best)
+		return best
 	for s in state.structures:
 		if not USABLE.has(s["type"]):
 			continue
@@ -116,7 +130,7 @@ func label_for(t: Dictionary) -> String:
 ## Why a tree, rock or plant can't be worked yet, in a few words, or "".
 func problem_for(t: Dictionary) -> String:
 	if t.get("kind", "") != "prop":
-		return ""
+		return t.get("problem", "")
 	var r: Dictionary = t["rule"]
 	if r.has("research") and research != null and not research.is_done(r["research"]):
 		return "Learn %s first" % Research.node(r["research"])["name"]
@@ -129,11 +143,13 @@ func problem_for(t: Dictionary) -> String:
 
 ## What a target is called.
 static func name_of(t: Dictionary) -> String:
+	if t["kind"] == "adventure":
+		return t["name"]
 	if t["kind"] == "ghost":
 		return "%s (planned)" % BuildPieces.PIECES[t["type"]]["name"]
 	if t["kind"] == "structure":
 		return BuildPieces.PIECES.get(t["type"], {}).get("name", str(t["type"]).capitalize())
-	return {"fiber": "Plant fibre", "stick": "Stick", "ruin": "Old ruin"}.get(t["type"], str(t["type"]).left(1).to_upper() + str(t["type"]).replace("_", " ").substr(1))
+	return {"fiber": "Plant fibre", "stick": "Stick", "ruin": "Old ruin", "cave_mouth": "Cave", "cave_exit": "Way out", "glow_mushroom": "Glowing mushroom", "moon_rock": "Moon rock", "ice_vent": "Frozen vent"}.get(t["type"], str(t["type"]).left(1).to_upper() + str(t["type"]).replace("_", " ").substr(1))
 
 
 func start(t: Dictionary) -> void:
@@ -156,6 +172,9 @@ func start(t: Dictionary) -> void:
 			return
 	else:
 		var r: Dictionary = t["rule"]
+		if r.has("opens"):
+			opened.emit(t)
+			return
 		if problem_for(t) != "":
 			Settings.buzz(30)
 		if r.has("research") and research != null and not research.is_done(r["research"]):
@@ -172,6 +191,7 @@ func start(t: Dictionary) -> void:
 			return
 		if Harvest.is_instant(r):
 			target = t
+			player.gesture("pick")
 			_gather()
 			target = {}
 			changed.emit()
@@ -204,13 +224,18 @@ func _process(delta: float) -> void:
 			_cook()
 
 
+## The chunk or cave that owns a prop.
+func _place(c: Vector2i) -> Node3D:
+	return cave if cave != null and cave.coord == c else chunks.get_chunk(c)
+
+
 func _still_valid() -> bool:
 	if target.is_empty():
 		return false
 	if _flat_dist(player.global_position, target["pos"]) > 3.5:
 		return false
 	if target["kind"] == "prop":
-		var ch: Chunk = chunks.get_chunk(target["chunk"])
+		var ch = _place(target["chunk"])
 		return ch != null and not ch.hidden.has(target["id"])
 	return true
 
@@ -236,7 +261,7 @@ func _gather() -> void:
 			message.emit("+1 %s" % ItemDB.item_name(extra))
 	if rng.randf() < r["deplete"]:
 		state.deplete(target["chunk"], target["id"], r["regrow"])
-		var ch: Chunk = chunks.get_chunk(target["chunk"])
+		var ch = _place(target["chunk"])
 		if ch:
 			ch.set_hidden(target["id"], true)
 		stop()
@@ -276,34 +301,65 @@ func _cook() -> void:
 func _use_farm(s: Dictionary) -> void:
 	var p := state.crop_progress(s)
 	if p < 0.0:
-		if not inventory.remove("wheat_seeds", 1):
-			message.emit("You need wheat seeds. Pick wild wheat")
-			return
-		state.plant(s, "wheat")
-		message.emit("Planted wheat")
-		skills.add_xp("farming", 4)
-		xp_gained.emit("farming", 4)
-	elif p < 1.0:
+		var can := Crops.plantable(inventory, skills.level("farming"))
+		if can.is_empty():
+			message.emit("You need seeds. Pick wild wheat, or look in the long grass")
+		elif can.size() == 1:
+			plant(s, can[0])
+		else:
+			choose_crop.emit(s, can)
+		return
+	if p < 1.0:
 		message.emit("Still growing (%d%%)" % int(p * 100.0))
 		return
-	else:
-		var wheat := rng.randi_range(2, 4)
-		var seeds := rng.randi_range(1, 2)
-		if not inventory.fits({"wheat": wheat, "wheat_seeds": seeds}):
-			message.emit("Your bag is full. The wheat will wait")
-			return
-		inventory.add("wheat", wheat)
-		inventory.add("wheat_seeds", seeds)
-		s["crop"] = ""
-		skills.add_xp("farming", 40)
-		xp_gained.emit("farming", 40)
-		message.emit("+%d Wheat, +%d Wheat seeds" % [wheat, seeds])
+	var crop := str(s["crop"])
+	var c: Dictionary = Crops.ALL.get(crop, Crops.ALL["wheat"])
+	var got := {crop: rng.randi_range(c["gives"][0], c["gives"][1])}
+	var seeds := rng.randi_range(c["seeds"][0], c["seeds"][1])
+	if seeds > 0:
+		got[c["seed"]] = seeds
+	if not inventory.fits(got):
+		message.emit("Your bag is full. The %s will wait" % str(c["name"]).to_lower())
+		return
+	var parts := []
+	for id in got:
+		inventory.add(id, got[id])
+		parts.append("+%d %s" % [got[id], ItemDB.item_name(id)])
+	s["crop"] = ""
+	if player:
+		player.gesture("pick")
+	skills.add_xp("farming", int(c["xp"]))
+	xp_gained.emit("farming", int(c["xp"]))
+	message.emit(", ".join(parts))
 	if structures:
 		structures.update_crop(s)
 	changed.emit()
 
 
+func plant(s: Dictionary, crop: String) -> void:
+	if state.crop_progress(s) >= 0.0 or not inventory.remove(Crops.ALL[crop]["seed"], 1):
+		return
+	state.plant(s, crop)
+	if player:
+		player.gesture("place")
+	message.emit("Planted %s" % str(Crops.ALL[crop]["name"]).to_lower())
+	skills.add_xp("farming", 4)
+	xp_gained.emit("farming", 4)
+	if structures:
+		structures.update_crop(s)
+	changed.emit()
+
+
+## How the body moves while working on a target (see Humanoid.work_kind).
+static func work_kind(t: Dictionary) -> String:
+	if t.get("kind", "") != "prop":
+		return "stir"
+	return {"Chop": "chop", "Mine": "mine", "Dig": "dig", "Fish": "fish"}.get(t["rule"]["action"], "hammer")
+
+
 static func _reach(r: Dictionary) -> float:
+	if r["action"] in ["Enter", "Leave"]:
+		return 3.6
 	if r["action"] == "Fish":
 		return 3.2
 	if r["tool"] == "axe":

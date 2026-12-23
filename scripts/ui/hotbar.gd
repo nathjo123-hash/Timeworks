@@ -53,4 +53,4 @@ func _draw() -> void:
 		draw_string(font, r.position + Vector2((SLOT - minf(w, SLOT - 6)) * 0.5, SLOT - 8), name,
 			HORIZONTAL_ALIGNMENT_LEFT, SLOT - 6, fs, Color.WHITE)
 		if s["count"] > 1:
-			draw_string(font, r.position + Vector2(SLOT - 40, 26), str(s["count"]), HORIZONTAL_ALIGNMENT_RIGHT, 34, 22, Color.WHITE)
+			draw_string(font, r.position + Vector2(SLOT - 66, 26), str(s["count"]), HORIZONTAL_ALIGNMENT_RIGHT, 60, 22, Color.WHITE)

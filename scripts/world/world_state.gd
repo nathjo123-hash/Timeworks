@@ -22,6 +22,12 @@ const ZONE_SIZE := 4.0
 var seen := {}
 ## Your pin on the map: [x, z], or null.
 var pin = null
+## Ground the player has flattened or raised: Vector2i (2 m grid point) -> height.
+var land := {}
+## Pets, rides, raids, treasure and the Moon base (see Adventure).
+var adventure := {}
+## Bosses beaten: id -> the clock when it fell.
+var beaten := {}
 
 
 ## Uncovers the map around p. Returns true when there was something new.
@@ -137,12 +143,20 @@ func plant(s: Dictionary, crop: String) -> void:
 func crop_progress(s: Dictionary) -> float:
 	if s.get("crop", "") == "":
 		return -1.0
-	return clampf((clock - float(s["planted"])) / GROW_TIME, 0.0, 1.0)
+	return clampf((clock - float(s["planted"])) / (GROW_TIME * Crops.grow_time(str(s["crop"]))), 0.0, 1.0)
 
 
 func to_data() -> Dictionary:
 	return {"clock": clock, "depleted": depleted.duplicate(), "structures": structures.duplicate(true), "slain": slain.duplicate(),
-		"ghosts": ghosts.duplicate(true), "zones": zones.duplicate(true), "seen": _seen_list(), "pin": pin}
+		"ghosts": ghosts.duplicate(true), "zones": zones.duplicate(true), "seen": _seen_list(), "pin": pin, "land": _land_list(), "beaten": beaten.duplicate(), "adventure": adventure.duplicate(true)}
+
+
+## x, z and height, one after another.
+func _land_list() -> Array:
+	var out := []
+	for p in land:
+		out.append_array([p.x, p.y, snappedf(land[p], 0.01)])
+	return out
 
 
 ## As plain numbers, x then z, which JSON keeps small.
@@ -194,6 +208,18 @@ func from_data(d: Dictionary) -> void:
 	if sn is Array:
 		for i in range(0, sn.size() - 1, 2):
 			seen[Vector2i(int(sn[i]), int(sn[i + 1]))] = true
+	var ad = d.get("adventure", {})
+	adventure = ad.duplicate(true) if ad is Dictionary else {}
+	beaten.clear()
+	var bt = d.get("beaten", {})
+	if bt is Dictionary:
+		for k in bt:
+			beaten[str(k)] = float(bt[k])
+	land.clear()
+	var ld = d.get("land", [])
+	if ld is Array:
+		for i in range(0, ld.size() - 2, 3):
+			land[Vector2i(int(ld[i]), int(ld[i + 1]))] = float(ld[i + 2])
 	pin = null
 	var pn = d.get("pin")
 	if pn is Array and pn.size() == 2:

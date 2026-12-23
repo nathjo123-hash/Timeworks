@@ -1,6 +1,7 @@
 class_name Chunk
 extends Node3D
 ## One 32 m square of world: terrain mesh, collision, water and props.
+## land holds the ground the player has reshaped here: Vector2i (grid point) -> height.
 ## build_data() is pure and runs on a worker thread; apply() runs on the main thread.
 
 const STEP := 2.0
@@ -16,12 +17,14 @@ var _prop_root: Node3D
 var _prop_body: StaticBody3D
 var _prop_types := {}           # MultiMeshInstance3D -> prop type
 var _near := false
-var _grass: MultiMeshInstance3D
+var _grass: Node3D
 var _grass_data := PackedFloat32Array()
+var _shore: Node3D
+var _shore_data := {}
 var bare: Array = []            # Rect2s in world x, z with no grass (see ChunkManager.cover)
 
 
-static func build_data(gen: WorldGen, c: Vector2i, size: float) -> Dictionary:
+static func build_data(gen: WorldGen, c: Vector2i, size: float, land := {}) -> Dictionary:
 	var n := int(size / STEP) + 1
 	var ox := c.x * size
 	var oz := c.y * size
@@ -37,6 +40,8 @@ static func build_data(gen: WorldGen, c: Vector2i, size: float) -> Dictionary:
 			var x := ox + (i - 1) * STEP
 			var z := oz + (j - 1) * STEP
 			var h := gen.height(x, z)
+			if not land.is_empty():
+				h = land.get(Vector2i(roundi(x / STEP), roundi(z / STEP)), h)
 			wide[j * m + i] = h
 			paint[j * m + i] = gen.ground_colour(gen._biome_at(x, z, h), h)
 			if h < WorldGen.SEA_LEVEL:
@@ -66,14 +71,37 @@ static func build_data(gen: WorldGen, c: Vector2i, size: float) -> Dictionary:
 			for v in [a, a + 1, a + n, a + 1, a + n + 1, a + n]:
 				index[q] = v
 				q += 1
+	var props_here := gen.props_for_chunk(c.x, c.y, size)
+	if not land.is_empty():
+		for p in props_here:
+			_settle(p, hs, n, ox, oz)
 	var data := {
 		"coord": c, "n": n, "heights": hs, "vertices": verts, "normals": normals, "index": index,
-		"colors": colors, "has_water": has_water, "props": gen.props_for_chunk(c.x, c.y, size),
+		"colors": colors, "has_water": has_water, "props": props_here,
 		"grass": Grass.build(c, size, n, STEP, hs, normals, colors),
 	}
 	if has_water:
 		data.merge(_water_data(hs, n))
+		data["shore"] = Shore.plan(gen, c, size, n, STEP, hs)
 	return data
+
+
+## Puts a prop back on the ground after the ground has moved.
+static func _settle(p: Dictionary, hs: PackedFloat32Array, n: int, ox: float, oz: float) -> void:
+	if p["type"] == "fishing_spot":
+		return
+	var at: Vector3 = p["pos"]
+	at.y = sample(hs, n, (at.x - ox) / STEP, (at.z - oz) / STEP)
+	p["pos"] = at
+
+
+## Height between grid points; lx and lz count in grid steps.
+static func sample(hs: PackedFloat32Array, n: int, lx: float, lz: float) -> float:
+	lx = clampf(lx, 0.0, n - 1.001)
+	lz = clampf(lz, 0.0, n - 1.001)
+	var i := int(lx)
+	var j := int(lz)
+	return lerpf(lerpf(hs[j * n + i], hs[j * n + i + 1], lx - i), lerpf(hs[(j + 1) * n + i], hs[(j + 1) * n + i + 1], lx - i), lz - j)
 
 
 ## The sea over one chunk: only the squares that are near or under water, each corner knowing its depth.
@@ -142,6 +170,7 @@ func apply(data: Dictionary, size: float) -> void:
 		w.position.y = WorldGen.SEA_LEVEL
 		add_child(w)
 	_grass_data = data["grass"]
+	_shore_data = data.get("shore", {})
 	_prop_root = Node3D.new()
 	add_child(_prop_root)
 	rebuild_props()
@@ -170,12 +199,13 @@ func rebuild_props() -> void:
 	for id in props.size():
 		var p: Dictionary = props[id]
 		var t: String = p["type"]
-		if cleared.has(id):
+		if cleared.has(id) or t == "gone":
 			continue
 		if hidden.has(id):
 			t = Harvest.rule(t).get("left", "")
 			if t == "":
 				continue
+		t = PropMeshes.variant(t, id, p["pos"])
 		if not by_type.has(t):
 			by_type[t] = []
 		by_type[t].append(p)
@@ -205,6 +235,13 @@ func set_near(v: bool) -> void:
 		return
 	_near = v
 	refresh_grass()
+	if _shore != null:
+		_shore.queue_free()
+		_shore = null
+	if v and not _shore_data.is_empty():
+		_shore = Shore.node(_shore_data, (samples - 1) * STEP)
+		_shore.position.y = WorldGen.SEA_LEVEL
+		add_child(_shore)
 	for mmi: MultiMeshInstance3D in _prop_types:
 		var t: String = _prop_types[mmi]
 		mmi.multimesh.mesh = PropMeshes.get_mesh(t) if v else PropMeshes.far_mesh(t)
@@ -242,17 +279,7 @@ func _add_colliders() -> void:
 
 ## Terrain height at a world x,z inside this chunk (bilinear between samples).
 func height_at(x: float, z: float) -> float:
-	var lx := clampf((x - position.x) / STEP, 0.0, samples - 1.001)
-	var lz := clampf((z - position.z) / STEP, 0.0, samples - 1.001)
-	var i := int(lx)
-	var j := int(lz)
-	var fx := lx - i
-	var fz := lz - j
-	var h00 := heights[j * samples + i]
-	var h10 := heights[j * samples + i + 1]
-	var h01 := heights[(j + 1) * samples + i]
-	var h11 := heights[(j + 1) * samples + i + 1]
-	return lerpf(lerpf(h00, h10, fx), lerpf(h01, h11, fx), fz)
+	return sample(heights, samples, (x - position.x) / STEP, (z - position.z) / STEP)
 
 
 ## Draws the grass again, leaving bare the places something has been built on (world x, z).

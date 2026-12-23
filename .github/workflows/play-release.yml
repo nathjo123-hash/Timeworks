@@ -1,0 +1,84 @@
+name: Build Play Store release
+
+# Started by hand: Actions, Build Play Store release, Run workflow.
+# Makes the signed .aab file that the Play Console asks for.
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: Version people see, such as 1.0
+        required: true
+        default: "1.0"
+
+permissions:
+  contents: read
+
+env:
+  GODOT_VERSION: 4.7.2
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the signing secrets are there
+        env:
+          KEY: ${{ secrets.RELEASE_KEYSTORE_B64 }}
+          USER: ${{ secrets.RELEASE_KEYSTORE_USER }}
+          PASS: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEY" ] || [ -z "$USER" ] || [ -z "$PASS" ]; then
+            echo "::error::Add RELEASE_KEYSTORE_B64, RELEASE_KEYSTORE_USER and RELEASE_KEYSTORE_PASSWORD first. See docs/playstore/STEPS.md."
+            exit 1
+          fi
+          echo "$KEY" | base64 -d > "$RUNNER_TEMP/release.keystore"
+
+      - name: Install Godot and Android export templates
+        run: |
+          BASE=https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable
+          mkdir -p ~/godot
+          wget -q "$BASE/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" -O godot.zip
+          unzip -q godot.zip -d ~/godot
+          mv ~/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64 ~/godot/godot
+          T=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          wget -q "$BASE/Godot_v${GODOT_VERSION}-stable_export_templates.tpz" -O templates.tpz
+          unzip -q templates.tpz 'templates/android_*' 'templates/version.txt'
+          mkdir -p "$T"
+          mv templates/* "$T/"
+          rm templates.tpz godot.zip
+
+      - name: Import project and point Godot at the Android SDK
+        run: |
+          ~/godot/godot --headless --editor --quit || true
+          ~/godot/godot --headless --import
+          S=~/.config/godot/editor_settings-4.7.tres
+          sed -i "s#^export/android/android_sdk_path = .*#export/android/android_sdk_path = \"$ANDROID_HOME\"#" "$S"
+          sed -i "s#^export/android/java_sdk_path = .*#export/android/java_sdk_path = \"$JAVA_HOME_17_X64\"#" "$S"
+
+      - name: Run tests
+        run: |
+          ~/godot/godot --headless --script res://tests/run_tests.gd 2>&1 | tee test.log
+          ! grep -q "SCRIPT ERROR" test.log
+
+      - name: Build the signed release
+        env:
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ runner.temp }}/release.keystore
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: ${{ secrets.RELEASE_KEYSTORE_USER }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          VERSION_NAME: ${{ inputs.version_name }}
+        run: |
+          # The Play Store needs a higher code every time; this one always goes up.
+          case "$VERSION_NAME" in *[!0-9.]*|"") echo "::error::Use numbers and dots only"; exit 1;; esac
+          sed -i "s/^version\/code=.*/version\/code=$((1000 + ${{ github.run_number }}))/; s/^version\/name=.*/version\/name=\"$VERSION_NAME\"/" export_presets.cfg
+          mkdir -p build
+          ~/godot/godot --headless --install-android-build-template --export-release "Android Play" build/timeworks.aab
+          test -s build/timeworks.aab
+          "$JAVA_HOME_17_X64/bin/jarsigner" -verify build/timeworks.aab
+          rm -f "$RUNNER_TEMP/release.keystore"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: timeworks-play-release
+          path: build/timeworks.aab
+          retention-days: 30

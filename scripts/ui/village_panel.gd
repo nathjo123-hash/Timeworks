@@ -4,6 +4,8 @@ extends PanelContainer
 
 signal closed
 signal claim_quest(id: int)
+## Claim it for twice the coins by watching an ad (only offered when there are ads).
+signal double_quest(id: int)
 signal skip_quest(id: int)
 
 var manager: VillageManager
@@ -226,6 +228,10 @@ func _quest_row(q: Dictionary, ctx: Dictionary) -> Control:
 	var claim := _button("Give" if q["kind"] == "fetch" else "Claim", Vector2(140, 76))
 	claim.disabled = not done
 	claim.pressed.connect(func() -> void: claim_quest.emit(int(q["id"])))
+	if done and Ads.available():
+		var twice := _button("×2 (ad)", Vector2(140, 76))
+		twice.pressed.connect(func() -> void: double_quest.emit(int(q["id"])))
+		row.add_child(twice)
 	row.add_child(claim)
 	var skip := _button("Skip", Vector2(120, 76))
 	skip.pressed.connect(func() -> void: skip_quest.emit(int(q["id"])))

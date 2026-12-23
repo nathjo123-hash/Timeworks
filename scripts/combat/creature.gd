@@ -34,10 +34,12 @@ func setup(t: String, home_pos: Vector3, c: Vector2i, id: int) -> void:
 func _ready() -> void:
 	position = home
 	_goal = home
-	if HumanoidFoe.handles(type):
+	if BossModel.handles(type):
+		_model = BossModel.new(type)
+	elif HumanoidFoe.handles(type):
 		_model = HumanoidFoe.new(type)
 	else:
-		_model = CreatureModel.new(type, info["colour"])
+		_model = CreatureModel.new(type, info["colour"], absi(cid + chunk.x * 3 + chunk.y * 5))
 		var sz: float = info["size"]
 		_model.scale = Vector3(sz, sz, sz)
 	add_child(_model)
@@ -69,14 +71,15 @@ func hurt(amount: float, from: Vector3) -> bool:
 	if away.length() > 0.01:
 		_step(away.normalized() * 0.3)
 	_float_text("-%d" % int(round(amount)), Color(1.0, 0.85, 0.3))
+	_model.flinch()
 	if info["temper"] != "flee":
 		angry = true
 	if hp <= 0.0:
 		mode = "dead"
 		_label.visible = false
 		var tw := create_tween()
-		tw.tween_property(_model, "rotation:z", PI / 2.0, 0.4)
-		tw.tween_interval(0.8)
+		tw.tween_interval(1.7)
+		tw.tween_property(_model, "position:y", -0.8 * float(info["size"]), 0.5).set_ease(Tween.EASE_IN)
 		tw.tween_callback(queue_free)
 		return true
 	if info["temper"] == "flee":
@@ -85,17 +88,41 @@ func hurt(amount: float, from: Vector3) -> bool:
 	return false
 
 
+## Thrown back from a point.
+func shove(from: Vector3, metres: float) -> void:
+	var away := Vector3(position.x - from.x, 0.0, position.z - from.z).normalized()
+	for i in int(metres / 0.25):
+		if not _step(away * 0.25):
+			break
+	if mode == "windup":
+		mode = "chase"
+
+
 func miss() -> void:
 	_float_text("miss", Color(0.8, 0.8, 0.8))
 
 
 func _process(delta: float) -> void:
-	if not alive() or manager == null:
+	if not alive():
+		_model.dead = minf(1.0, _model.dead + delta / 0.75)
+		_model.windup = false
+		_model.animate(delta, 0.0)
+		return
+	if manager == null or not manager.awake(self):
 		return
 	var before := position
 	_think(delta)
 	_model.windup = mode == "windup"
+	_eye()
 	_model.animate(delta, Vector2(position.x - before.x, position.z - before.z).length() / maxf(delta, 0.0001))
+
+
+## Turns its head to watch you while it stands about near you.
+func _eye() -> void:
+	var p := manager.player_position() - position
+	var d := Vector2(p.x, p.z).length()
+	var side := angle_difference(_model.rotation.y, atan2(-p.x, -p.z))
+	_model.look = side if d < 9.0 and absf(side) < 1.9 else 0.0
 
 
 func _think(delta: float) -> void:
@@ -145,6 +172,13 @@ func _think(delta: float) -> void:
 			else:
 				_face(p)
 			return
+	elif manager.tempts(self) and d < 9.0:   # something good to eat
+		if d > 2.2:
+			_walk(p, speed * 0.4, delta, 2.0)
+		else:
+			_face(p)
+		mode = "wander"
+		return
 	elif info["temper"] == "flee" and (d < Creatures.FLEE_RANGE or mode == "flee"):
 		mode = "flee"
 		var away := Vector3(position.x - p.x, 0.0, position.z - p.z).normalized()
@@ -176,9 +210,9 @@ func _walk(goal: Vector3, speed: float, delta: float, reach: float) -> bool:
 
 func _step(v: Vector3) -> bool:
 	var next := position + v
-	var h := manager.ground_height(next.x, next.z)
-	if h < WorldGen.SEA_LEVEL + 0.2:
+	if not manager.can_stand(next):
 		return false
+	var h := manager.ground_height(next.x, next.z)
 	position = Vector3(next.x, h, next.z)
 	return true
 

@@ -23,6 +23,9 @@ var _pivot: Node3D
 var _arm: SpringArm3D
 var camera: Camera3D
 var _saved := {}
+var _looked := 0           # when you last turned the camera yourself
+var _jolt := 0.0
+var _far := 0.0            # how much further back it stands for something big
 
 
 static func next_mode(m: int) -> int:
@@ -51,6 +54,7 @@ func _ready() -> void:
 
 
 func look(delta: Vector2) -> void:
+	_looked = Time.get_ticks_msec()
 	var k := SENSITIVITY * Settings.look_speed()
 	yaw -= delta.x * k
 	pitch = clamp_pitch(mode, pitch - delta.y * k)
@@ -85,6 +89,28 @@ func _process(delta: float) -> void:
 		global_position = global_position.lerp(target.global_position, clampf(FOLLOW_SPEED * delta, 0.0, 1.0))
 		target.camera_yaw = yaw
 	_pivot.rotation = Vector3(pitch, yaw, 0.0)
+	if _jolt > 0.0:
+		_jolt = maxf(0.0, _jolt - delta * 3.2)
+		var n := Time.get_ticks_msec() * 0.001
+		_pivot.rotation += Vector3(sin(n * 61.0), sin(n * 47.0 + 1.0), sin(n * 53.0 + 2.0) * 0.6) * 0.02 * _jolt * _jolt
+
+
+## A small jolt: a blow landing, or something heavy hitting the ground. 1 is a big one.
+func kick(how: float) -> void:
+	_jolt = maxf(_jolt, how)
+
+
+## Keeps something big in view: eases round to face it, unless you are turning the camera yourself.
+## Call with INF to stand down.
+func watch(p: Vector3, delta: float) -> void:
+	var on := p != Vector3.INF and mode == Mode.THIRD
+	_far = move_toward(_far, 3.0 if on else 0.0, delta * 3.0)
+	if mode == Mode.THIRD and _saved.is_empty():
+		_arm.spring_length = float(SETTINGS[mode]["arm"]) + _far
+	if on and Time.get_ticks_msec() - _looked > 1300:
+		var d := p - target.global_position
+		if Vector2(d.x, d.z).length() > 1.5:
+			yaw = lerp_angle(yaw, atan2(-d.x, -d.z), clampf(delta * 2.2, 0.0, 1.0))
 
 
 ## Turns the camera round to look at the player's front (for the Change look screen), with the

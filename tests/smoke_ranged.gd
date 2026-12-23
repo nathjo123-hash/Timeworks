@@ -38,6 +38,7 @@ func _fire_until_down(c: Creature, dist: float, tries: int) -> int:
 			break
 		c.position = _ahead(dist)
 		m._attack_cooldown = 0.0
+		m.swing_first = false
 		m.attack()
 		shots += 1
 	return shots
@@ -69,6 +70,7 @@ func _process(_delta: float) -> bool:
 			var boar: Creature = m.creatures.spawn("boar", _ahead(1.4))
 			var before: int = m.inventory.count("arrow")
 			m._attack_cooldown = 0.0
+			m.swing_first = false
 			m.attack()
 			_check(m.inventory.count("arrow") == before, "close up, it's the club, not an arrow")
 			if boar.alive():

@@ -10,8 +10,8 @@ const XP_PER_LEVEL := 100
 
 ## Job -> the skill Nathan must reach level 5 in by hand first ("" = always open).
 ## Scholar is opened by research instead (Storytelling).
-const JOBS := {"gatherer": "", "woodcutter": "woodcutting", "fisher": "fishing", "farmer": "farming", "cook": "cooking", "scholar": "", "smith": "smithing", "builder": ""}
-const JOB_ORDER := ["", "gatherer", "woodcutter", "fisher", "farmer", "cook", "scholar", "smith", "builder"]
+const JOBS := {"gatherer": "", "woodcutter": "woodcutting", "fisher": "fishing", "farmer": "farming", "cook": "cooking", "scholar": "", "smith": "smithing", "builder": "", "guard": "combat"}
+const JOB_ORDER := ["", "gatherer", "woodcutter", "fisher", "farmer", "cook", "scholar", "smith", "builder", "guard"]
 ## Newcomers per morning: 1, plus 1 for every ARRIVAL_STEP people already here.
 const ARRIVAL_STEP := 10
 ## From this age the tribe's own homes give newcomers somewhere to live, so you needn't make every bed.

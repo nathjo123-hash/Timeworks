@@ -68,7 +68,7 @@ func test_held_items() -> void:
 	h.set_held("")
 	assert_eq(h.held(), "")
 	for id in HeldItems.KINDS:
-		assert_true(ItemDB.exists(id), "%s is a real item" % id)
+		assert_true(ItemDB.exists(id) or id in HeldItems.JOB_ONLY, "%s is a real item" % id)
 		var n := HeldItems.build(id)
 		assert_true(n.get_child_count() >= 1, "%s has a model" % id)
 		n.free()
@@ -78,3 +78,28 @@ func test_held_items() -> void:
 	inv.add("flint_axe", 1)
 	inv.add("stone_axe", 1)
 	assert_eq(inv.best_tool("axe"), "stone_axe", "the better axe is shown")
+
+
+func test_one_skin_shared_by_all_of_a_kind() -> void:
+	var a := CreatureModel.new("horse", Color.BROWN)
+	var b := CreatureModel.new("horse", Color.BROWN)
+	var c := CreatureModel.new("horse", Color.WHITE)
+	var skins := [a, b, c].map(func(m: CreatureModel) -> Mesh: return (m._pelt.skeleton.get_child(0) as MeshInstance3D).mesh)
+	assert_true(skins[0] == skins[1], "two of the same share one mesh")
+	assert_true(skins[0] != skins[2], "another coat has its own")
+	for m in [a, b, c]:
+		m.free()
+
+
+func test_animals_are_not_too_heavy_to_draw() -> void:
+	for t in CreatureModel.HABITS:
+		var m := CreatureModel.new(t, Color.BROWN)
+		var mesh := (m._pelt.skeleton.get_child(0) as MeshInstance3D).mesh as ArrayMesh
+		var tris := mesh.surface_get_array_index_len(0) / 3
+		assert_true(tris < 10000, "%s has %d triangles" % [t, tris])
+		var arr := mesh.surface_get_arrays(0)
+		for v: Vector3 in arr[Mesh.ARRAY_VERTEX]:
+			if not v.is_finite():
+				assert_true(false, "%s has a broken corner" % t)
+				break
+		m.free()

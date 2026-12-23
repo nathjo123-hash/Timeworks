@@ -107,14 +107,14 @@ func _process(delta: float) -> bool:
 			# Grand Exchange.
 			var ge := _put("grand_exchange", 52, 32)
 			m._use_structure(ge)
-			_check(m.trade_panel.exchange, "the exchange opens the exchange list")
+			_check(m.exchange_panel.visible, "the exchange opens its own screen")
 			var coin_before: int = m.inventory.count("coin")
-			var idx: int = -1
-			for i in Trader.EXCHANGE.size():
-				if Trader.EXCHANGE[i]["give"].has("clockwork_gear"):
-					idx = i
-			m._trade(idx)
-			_check(m.inventory.count("coin") == coin_before + 25, "sold a gear for 25 coin")
+			var worth: int = m.exchange.sell_value("clockwork_gear", 1)
+			_check(worth > 8, "a gear is worth something (%d)" % worth)
+			_check(m.exchange.sell("clockwork_gear", 1, m.inventory) == "", "sold a gear")
+			_check(m.inventory.count("coin") == coin_before + worth, "paid for it")
+			for t in ["trade", "offers", "talk"]:
+				m.exchange_panel.show_tab(t)
 			# The Clockwork Regulator.
 			var tm: Dictionary = m.time_machine()
 			_fill(chest, {"clockwork_gear": 40, "steel_bar": 40, "rune_shard": 20, "ember_shard": 10, "bread": 30, "cooked_meat": 30})

@@ -3,7 +3,7 @@ extends "res://tests/test_case.gd"
 
 
 func test_packed_props_unpack_whole() -> void:
-	for set in [ModelsPlants.MODELS, ModelsRocks.MODELS, ModelsFar.MODELS, ModelsGlow.MODELS]:
+	for set in [ModelsPlants.MODELS, ModelsFar.MODELS]:
 		for id in set:
 			var a := MeshPack.unpack(set[id])
 			var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
@@ -142,11 +142,86 @@ func test_weather_starts_fine_and_rains_now_and_then() -> void:
 	assert_true(cloudy > wet, "cloudy %d" % cloudy)
 
 
-func test_trees_have_leaves_in_one_draw() -> void:
-	for id in PropMeshes.LEAVES:
-		var m := PropMeshes.get_mesh(id) as ArrayMesh
-		var plain := MeshPack.unpack(ModelsPlants.MODELS[id])
-		var v: PackedVector3Array = m.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-		assert_eq(v.size(), (plain[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() + int(PropMeshes.LEAVES[id][0]) * 3, id)
-		var box := m.get_aabb()
-		assert_true(box.position.y > -0.3 and box.size.y < 7.0, "%s keeps its size %s" % [id, box])
+func test_every_tree_is_one_draw_with_cut_out_leaves() -> void:
+	for kind in Trees.KINDS:
+		for i in Trees.KINDS[kind].size():
+			var id: String = kind if i == 0 else "%s@%d" % [kind, i]
+			var m := PropMeshes.get_mesh(id) as ArrayMesh
+			var far := PropMeshes.far_mesh(id) as ArrayMesh
+			assert_eq(m.get_surface_count(), 1, id)
+			assert_true(m.surface_get_material(0) is ShaderMaterial, id)
+			var a := m.surface_get_arrays(0)
+			var n: int = a[Mesh.ARRAY_VERTEX].size() / 3
+			var fn: int = far.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size() / 3
+			assert_true(n < 1400 and fn <= 210 and fn < n, "%s: %d near, %d far" % [id, n, fn])
+			var cards := 0
+			for uv: Vector2 in a[Mesh.ARRAY_TEX_UV]:
+				cards += 1 if uv.x > 1.5 else 0
+			assert_eq(cards > 0, kind != "dead_tree", id + " has leaves unless it is dead")
+			for p: Vector3 in a[Mesh.ARRAY_NORMAL]:
+				if absf(p.length() - 1.0) > 0.01:
+					assert_true(false, id + " has a bad normal")
+					break
+			var near_box := m.get_aabb()
+			var far_box := far.get_aabb()
+			assert_true(near_box.position.y > -0.3 and near_box.end.y < 6.1 and near_box.size.x < 5.0, "%s keeps its size %s" % [id, near_box])
+			assert_true(absf(near_box.end.y - far_box.end.y) < 0.35, "%s is as tall from far off" % id)
+
+
+## A stretch of wood keeps to one or two species, and there is a good mix over the land.
+func test_species_grow_in_stands() -> void:
+	var all := {}
+	for gx in 12:
+		for gz in 12:
+			var here := {}
+			for i in 30:
+				here[PropMeshes.variant("oak", i, Vector3(gx * 32.0 + i, 0, gz * 32.0 + (i * 7) % 32))] = true
+			assert_true(here.size() <= 2, "at most two species in a stand")
+			all.merge(here)
+	assert_eq(all.size(), Trees.KINDS["oak"].size())
+
+
+func test_leaf_picture_has_leaves_and_gaps() -> void:
+	var im := LeafArt.texture().get_image()
+	assert_true(im.has_mipmaps())
+	for t in 4:
+		var solid := 0
+		for y in range(0, 256, 4):
+			for x in range(0, 256, 4):
+				solid += 1 if im.get_pixel((t % 2) * 256 + x, (t / 2) * 256 + y).a > 0.5 else 0
+		assert_true(solid > 800 and solid < 3300, "tile %d: %d of 4096" % [t, solid])
+
+
+func test_grass_is_drawn_square_by_square() -> void:
+	var buf: PackedFloat32Array = Chunk.build_data(WorldGen.new(515), Vector2i(0, 0), 32.0)["grass"]
+	var node := Grass.node(buf)
+	var near := 0
+	var flowers := 0
+	for mi: MultiMeshInstance3D in node.get_children():
+		if mi.visibility_range_begin == 0.0:
+			if mi.multimesh.mesh == Grass.mesh("flowers"):
+				flowers += mi.multimesh.instance_count
+			else:
+				near += mi.multimesh.instance_count
+				var x := {}
+				for k in mi.multimesh.instance_count:
+					x[mi.multimesh.buffer[k * Grass.FLOATS + 3] < 16.0] = true
+				assert_eq(x.size(), 1, "each square keeps to its own half")
+	assert_eq(near + flowers, buf.size() / Grass.FLOATS, "every tuft is drawn once close by")
+	assert_true(flowers > 0 and flowers < near / 4, "some flowers (%d of %d)" % [flowers, near])
+	node.free()
+
+
+func test_stones_are_whole_and_not_too_heavy() -> void:
+	for t in Stones.TYPES:
+		for k in int(Stones.SHAPES.get(t, 1)):
+			var id: String = t if k == 0 else "%s@%d" % [t, k]
+			var m := PropMeshes.get_mesh(id) as ArrayMesh
+			var box := m.get_aabb()
+			assert_eq(m.get_surface_count(), 1, id)
+			assert_true(box.position.y < 0.05 and box.end.y > 0.05, "%s sits in the ground (%s)" % [id, box])
+			assert_true(m.surface_get_array_index_len(0) / 3 < 3000, "%s: %d triangles" % [id, m.surface_get_array_index_len(0) / 3])
+			for n: Vector3 in m.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]:
+				if absf(n.length() - 1.0) > 0.02:
+					assert_true(false, id + " has a bad normal")
+					break

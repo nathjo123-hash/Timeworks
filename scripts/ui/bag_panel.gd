@@ -1,16 +1,23 @@
 class_name BagPanel
 extends PanelContainer
-## Bag, crafting and skills, in three tabs.
+## Bag, crafting, skills and powers, in four tabs.
 
 signal use_slot(slot: int)
 signal craft(recipe_id: String, times: int)
 signal closed
+## A power was picked for the power button.
+signal power_picked(id: String)
+## Fill up on power by watching an ad (only offered when there are ads).
+signal power_ad
 
 var inventory: Inventory
 var skills: Skills
 var research: Research
 ## Returns true when the player stands by a campfire.
 var near_campfire: Callable
+
+var powers: Powers
+var age := 1
 
 var _tab := "bag"
 ## Move mode: tap a stack, then the slot it should go to (the first six are the hotbar).
@@ -29,7 +36,7 @@ func _ready() -> void:
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 10)
 	box.add_child(tabs)
-	for t in ["bag", "craft", "skills"]:
+	for t in ["bag", "craft", "skills", "powers"]:
 		var b := _button(t.capitalize(), Vector2(200, 76))
 		b.toggle_mode = true
 		b.pressed.connect(show_tab.bind(t))
@@ -72,13 +79,15 @@ func refresh() -> void:
 			_fill_craft()
 		"skills":
 			_fill_skills()
+		"powers":
+			_fill_powers()
 
 
 func _fill_bag() -> void:
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 16)
 	var hint := "Tap a stack, then the slot to move it to. The top six are your hotbar." if _moving \
-		else "Tap food to eat it, or a campfire or farm plot to place it."
+		else "Tap food to eat it, a campfire or farm plot to place it, or a boat or car to keep it."
 	if _moving and _picked >= 0:
 		hint = "Now tap where the %s should go." % ItemDB.item_name(inventory.slots[_picked]["id"]).to_lower() if inventory.slots[_picked] != null else hint
 	var l := _label(hint, 24, Color(1.0, 0.85, 0.4) if _moving else Color(0.8, 0.8, 0.8))
@@ -197,6 +206,83 @@ func _fill_craft() -> void:
 				all.pressed.connect(func() -> void: craft.emit(r["id"], many))
 				row.add_child(all)
 		_content.add_child(row)
+
+
+func _fill_powers() -> void:
+	if powers == null:
+		return
+	var arcana := skills.level("arcana")
+	_content.add_child(_label("Power %d of %d. It fills slowly by itself, or tap an ember shard (+%d) or rune shard (+%d) in your bag. Pick one for the round power button." % [
+		int(powers.power), int(Powers.most(arcana)), int(Powers.SHARDS["ember_shard"]), int(Powers.SHARDS["rune_shard"])], 24, Color(0.85, 0.8, 1.0)))
+	if Ads.available() and powers.power < Powers.most(arcana) - 1.0:
+		var fill := _button("Fill up (watch an ad)", Vector2(360, 72))
+		fill.pressed.connect(func() -> void: power_ad.emit())
+		_content.add_child(fill)
+	for id in Powers.ORDER:
+		var p: Dictionary = Powers.ALL[id]
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 16)
+		var why := ""
+		if not research.is_done(p["needs"]):
+			why = "Learn %s" % Research.node(p["needs"])["name"]
+		elif arcana < int(p["level"]):
+			why = "Needs Arcana %d" % p["level"]
+		var spot := PowerSpot.new()
+		spot.colour = p["colour"] if why == "" else Color(0.35, 0.33, 0.32)
+		spot.kind = id
+		spot.custom_minimum_size = Vector2(72, 72)
+		row.add_child(spot)
+		var info := _label("%s   %d power\n%s" % [Powers.title(id, age), p["cost"], p["text"]], 24, Color.WHITE if why == "" else Color(0.65, 0.62, 0.58))
+		info.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(info)
+		if why != "":
+			row.add_child(_label(why, 22, Color(1, 0.7, 0.4), false))
+		else:
+			var mine: bool = powers.picked == id
+			var b := _button("Picked" if mine else "Pick", Vector2(170, 80))
+			b.disabled = mine
+			b.pressed.connect(func() -> void:
+				power_picked.emit(id)
+				refresh())
+			row.add_child(b)
+		_content.add_child(row)
+
+
+## A little picture for each power, drawn in its own colour.
+class PowerSpot extends Control:
+	var colour := Color.WHITE
+	var kind := "bolt"
+
+	func _draw() -> void:
+		var c := size * 0.5
+		var r := minf(size.x, size.y) * 0.48
+		draw_circle(c, r, Color(0.1, 0.08, 0.07), true, -1.0, true)
+		draw_arc(c, r - 2.0, 0.0, TAU, 36, colour, 3.0, true)
+		var k := r * 0.5
+		match kind:
+			"bolt":
+				draw_circle(c + Vector2(k * 0.3, -k * 0.2), k * 0.6, colour, true, -1.0, true)
+				for i in 3:
+					draw_line(c + Vector2(-k * 1.1, -k * 0.2 + i * k * 0.5), c + Vector2(-k * 0.3, -k * 0.35 + i * k * 0.4), colour, 3.0, true)
+			"mend":
+				draw_rect(Rect2(c + Vector2(-k * 0.28, -k), Vector2(k * 0.56, k * 2.0)), colour)
+				draw_rect(Rect2(c + Vector2(-k, -k * 0.28), Vector2(k * 2.0, k * 0.56)), colour)
+			"quake":
+				for i in 3:
+					draw_arc(c + Vector2(0, k * 0.8), k * (0.5 + i * 0.5), PI * 1.1, PI * 1.9, 16, colour, 4.0, true)
+			"ward":
+				draw_colored_polygon(PackedVector2Array([c + Vector2(-k * 0.9, -k), c + Vector2(k * 0.9, -k), c + Vector2(k * 0.8, k * 0.3), c + Vector2(0, k * 1.15), c + Vector2(-k * 0.8, k * 0.3)]), colour)
+			"growth":
+				draw_line(c + Vector2(0, k), c + Vector2(0, -k * 0.4), colour, 4.0, true)
+				draw_circle(c + Vector2(-k * 0.55, -k * 0.2), k * 0.42, colour, true, -1.0, true)
+				draw_circle(c + Vector2(k * 0.55, -k * 0.55), k * 0.48, colour, true, -1.0, true)
+			"recall":
+				draw_colored_polygon(PackedVector2Array([c + Vector2(-k * 1.1, 0), c + Vector2(0, -k), c + Vector2(k * 1.1, 0)]), colour)
+				draw_rect(Rect2(c + Vector2(-k * 0.7, 0), Vector2(k * 1.4, k * 0.9)), colour)
+			_:
+				draw_colored_polygon(PackedVector2Array([c + Vector2(k * 0.3, -k * 1.1), c + Vector2(-k * 0.6, k * 0.2), c + Vector2(-k * 0.05, k * 0.2)]), colour)
+				draw_colored_polygon(PackedVector2Array([c + Vector2(-k * 0.3, k * 1.1), c + Vector2(k * 0.6, -k * 0.2), c + Vector2(k * 0.05, -k * 0.2)]), colour)
 
 
 func _fill_skills() -> void:

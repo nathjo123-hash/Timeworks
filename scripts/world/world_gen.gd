@@ -6,6 +6,7 @@ extends RefCounted
 enum Biome { OCEAN, BEACH, GRASSLAND, FOREST, HILLS, MOUNTAINS, DESERT, TUNDRA, SWAMP }
 
 const SEA_LEVEL := 0.0
+const ISLE_CELL := 230.0
 const SPAWN_SAFE_RADIUS := 60.0
 const SPAWN_BLEND_RADIUS := 170.0
 const PROP_CELL := 4.0
@@ -33,6 +34,10 @@ const IRON_CHANCE := [0.0, 0.1, 0.13, 0.16]
 const RUIN_CHANCE := [0.0, 0.05, 0.07, 0.09]
 const COAL_CHANCE := [0.0, 0.1, 0.13, 0.16]
 const IRON_MIN_DIST := 90.0
+## Caves: at most one per CAVE_REGION x CAVE_REGION chunks, never right by the start.
+const CAVE_REGION := 5
+const CAVE_CHANCE := 0.75
+const CAVE_MIN_DIST := 90.0
 
 ## Chance per 4 m cell of each prop type, by biome.
 const PROP_TABLE := {
@@ -53,10 +58,18 @@ var _hill := FastNoiseLite.new()
 var _mount := FastNoiseLite.new()
 var _temp := FastNoiseLite.new()
 var _moist := FastNoiseLite.new()
+## Rivers wind through worlds made since they were added. Older worlds keep the land they were built on.
+var rivers := false
+var _river := FastNoiseLite.new()
+## Waterfalls: the steepest drop in a chunk now and then gets one.
+const FALL_CHANCE := 0.3
+const FALL_DROP := 4.2
 
 
-func _init(s: int) -> void:
+func _init(s: int, with_rivers := false) -> void:
 	world_seed = s
+	rivers = with_rivers
+	_setup(_river, s + 5, 0.0017, 2, FastNoiseLite.FRACTAL_FBM)
 	_setup(_cont, s, 0.0008, 3, FastNoiseLite.FRACTAL_FBM)
 	_setup(_hill, s + 1, 0.006, 4, FastNoiseLite.FRACTAL_FBM)
 	_setup(_mount, s + 2, 0.0025, 4, FastNoiseLite.FRACTAL_RIDGED)
@@ -80,7 +93,33 @@ func height(x: float, z: float) -> float:
 	var h := c * 30.0 + 6.0 + hills + ridge * ridge * 70.0 * mask
 	var d := sqrt(x * x + z * z)
 	var safe := 4.0 + hills * 0.4
-	return lerpf(safe, h, smoothstep(SPAWN_SAFE_RADIUS, SPAWN_BLEND_RADIUS, d))
+	h = lerpf(safe, h, smoothstep(SPAWN_SAFE_RADIUS, SPAWN_BLEND_RADIUS, d))
+	if c < -0.24:
+		h = _isle(x, z, c, h)
+	if rivers and h > -2.0 and h < 24.0:
+		# A bed two metres deep where the noise crosses zero, with banks that ease up to the land beside it.
+		var r := absf(_river.get_noise_2d(x, z))
+		if r < 0.17:
+			var near := (1.0 - smoothstep(0.008, 0.17, r)) * (1.0 - smoothstep(14.0, 24.0, h)) * smoothstep(48.0, 95.0, d)
+			h = lerpf(h, -1.9, near)
+	return h
+
+
+## Small islands out in deep water: some squares of open sea have one near their middle.
+func _isle(x: float, z: float, c: float, h: float) -> float:
+	var cx := floori(x / ISLE_CELL)
+	var cz := floori(z / ISLE_CELL)
+	var r := hash_chunk(world_seed + 5501, cx, cz)
+	if r % 10 >= 7:
+		return h
+	var ox := (cx + 0.5) * ISLE_CELL + float((r / 16) % 80 - 40)
+	var oz := (cz + 0.5) * ISLE_CELL + float((r / 2048) % 80 - 40)
+	var d := Vector2(x - ox, z - oz).length() + _hill.get_noise_2d(x * 3.0, z * 3.0) * 9.0
+	var wide := 24.0 + float((r / 300000) % 16)
+	if d > wide + 26.0:
+		return h
+	var up := (1.0 - smoothstep(wide - 14.0, wide + 26.0, d)) * smoothstep(0.24, 0.32, -c)
+	return lerpf(h, 4.6 + _hill.get_noise_2d(x * 2.0, z * 2.0) * 3.0, up)
 
 
 func biome(x: float, z: float) -> int:
@@ -170,7 +209,82 @@ func props_for_chunk(cx: int, cz: int, chunk_size: float) -> Array:
 	_add_iron(out, cx, cz, chunk_size)
 	_add_ruins(out, cx, cz, chunk_size)
 	_add_coal(out, cx, cz, chunk_size)
+	_add_waterfall(out, cx, cz, chunk_size)
+	_add_cave(out, cx, cz, chunk_size)
 	return out
+
+
+## A waterfall down the steepest slope of a few in the chunk, when there is one steep enough. Only for show.
+func _add_waterfall(out: Array, cx: int, cz: int, chunk_size: float) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash_chunk(world_seed + 8111, cx, cz)
+	if rng.randf() >= FALL_CHANCE:
+		return
+	var best := FALL_DROP
+	var found := {}
+	for attempt in 8:
+		var x := cx * chunk_size + rng.randf_range(6.0, chunk_size - 6.0)
+		var z := cz * chunk_size + rng.randf_range(6.0, chunk_size - 6.0)
+		var h := height(x, z)
+		if h < SEA_LEVEL + 3.0 or x * x + z * z < 6400.0:
+			continue
+		var down := Vector2(height(x - 2.5, z) - height(x + 2.5, z), height(x, z - 2.5) - height(x, z + 2.5))
+		if down.length() < 0.5:
+			continue
+		var way := down.normalized() * 2.5
+		var low := height(x + way.x, z + way.y)
+		var drop := height(x - way.x, z - way.y) - low
+		if drop > best:
+			best = drop
+			found = {"type": "waterfall", "pos": Vector3(x + way.x, low, z + way.y), "rot": atan2(way.x, way.y), "scale": drop / 5.0}
+	if not found.is_empty():
+		out.append(found)
+
+
+## The cave in a region of chunks, or {}: {chunk, key, pos, rot, ring}. The way in faces downhill.
+func cave_in_region(rx: int, rz: int, chunk_size: float) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash_chunk(world_seed + 7103, rx, rz)
+	if rng.randf() >= CAVE_CHANCE:
+		return {}
+	var best := {}
+	var best_slope := -1.0
+	for attempt in 6:   # caves belong in hillsides, so take the steepest of a few spots
+		var cx := rx * CAVE_REGION + rng.randi_range(0, CAVE_REGION - 1)
+		var cz := rz * CAVE_REGION + rng.randi_range(0, CAVE_REGION - 1)
+		var x := cx * chunk_size + rng.randf_range(8.0, chunk_size - 8.0)
+		var z := cz * chunk_size + rng.randf_range(8.0, chunk_size - 8.0)
+		if x * x + z * z < CAVE_MIN_DIST * CAVE_MIN_DIST:
+			continue
+		var h := height(x, z)
+		if h <= SEA_LEVEL + 1.5:
+			continue
+		var down := Vector2(height(x - 4.0, z) - height(x + 4.0, z), height(x, z - 4.0) - height(x, z + 4.0))
+		if down.length() > best_slope and down.length() < 7.0:
+			best_slope = down.length()
+			best = {"chunk": Vector2i(cx, cz), "key": Vector2i(rx + Cave.KEYS, rz + Cave.KEYS), "pos": Vector3(x, h, z), "rot": atan2(down.x, down.y),
+				"ring": clampi(Combat.ring(Vector3(x, 0, z)), 0, 3)}
+	return best
+
+
+func cave_for_chunk(cx: int, cz: int, chunk_size: float) -> Dictionary:
+	var c := cave_in_region(floori(float(cx) / CAVE_REGION), floori(float(cz) / CAVE_REGION), chunk_size)
+	if c.is_empty() or c["chunk"] != Vector2i(cx, cz):
+		return {}
+	return c
+
+
+## The way into a cave, last of all. Trees and rocks where it stands give way (they keep their ids).
+func _add_cave(out: Array, cx: int, cz: int, chunk_size: float) -> void:
+	var c := cave_for_chunk(cx, cz, chunk_size)
+	if c.is_empty():
+		return
+	var at: Vector3 = c["pos"]
+	var front := at + Vector3(sin(c["rot"]), 0, cos(c["rot"])) * 3.5
+	for p in out:
+		if Vector2(p["pos"].x - at.x, p["pos"].z - at.z).length() < 4.5 or Vector2(p["pos"].x - front.x, p["pos"].z - front.z).length() < 3.0:
+			p["type"] = "gone"
+	out.append({"type": "cave_mouth", "pos": at + Vector3(0, -0.25, 0), "rot": c["rot"], "scale": 1.0})
 
 
 ## The ore site in a chunk, or {}: {kind, pos, count, guard, guard_count}. Pure and deterministic.
@@ -406,6 +520,16 @@ func creatures_for_chunk(cx: int, cz: int, chunk_size: float) -> Array:
 			grng.seed = hash_chunk(world_seed + 6301 + {"iron": 0, "ruin": 7, "coal": 14}[kind], cx, cz)
 			var gp: Vector3 = s2["pos"]
 			_add_group(out, grng, s2["guard"], int(s2["guard_count"]), gp.x + 4.0, gp.z)
+	# Farm animals and wild horses graze the open grass (last of all, for the same reason).
+	var farm := RandomNumberGenerator.new()
+	farm.seed = hash_chunk(world_seed + 8807, cx, cz)
+	var luck := farm.randf()
+	var away := Vector2(center.x, center.z).length()
+	if luck < 0.12 and away > 40.0 and biome(center.x, center.z) == Biome.GRASSLAND:
+		if luck < 0.03 and away > 90.0:
+			_add_group(out, farm, "horse", 2, center.x, center.z)
+		else:
+			_add_group(out, farm, ["chicken", "sheep", "cow"][farm.randi_range(0, 2)], farm.randi_range(2, 3), center.x, center.z)
 	return out
 
 
