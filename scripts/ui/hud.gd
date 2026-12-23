@@ -16,7 +16,9 @@ signal map_pressed
 ## The menu opened or closed (the world stops while it is open).
 signal paused(on: bool)
 signal attack_pressed
+signal power_pressed
 signal dodge_pressed
+signal ride_pressed
 
 const LAYOUT_PATH := "user://controls.cfg"
 const MIN_SIZE := 64.0
@@ -59,13 +61,22 @@ var _build_button: TouchButton
 var _open_panel: Control
 var _on_left := false
 var _vitals_bar: VitalsBar
+var _has_power := false
 var _fps: Label
 var _held := {}             # touch index -> TouchButton
 var _edit_drag := {}        # touch index -> {name, resize, start, rect}
 var _last_screen := Vector2.ZERO
+var _painting := -1         # the item pictures, being painted in the background
+
+
+func _exit_tree() -> void:
+	if _painting >= 0:
+		WorkerThreadPool.wait_for_task_completion(_painting)
+		_painting = -1
 
 
 func _ready() -> void:
+	_painting = WorkerThreadPool.add_task(ItemIcons.prepare)
 	# A layer doesn't pass a theme down, so every panel gets it as it is added.
 	var look := UiKit.theme()
 	child_entered_tree.connect(func(c: Node) -> void:
@@ -90,6 +101,10 @@ func _ready() -> void:
 	_add_button("attack", "Attack", func() -> void: attack_pressed.emit())
 	_add_button("dodge", "Dodge", func() -> void: dodge_pressed.emit())
 	_add_button("block", "Block", func() -> void: pass)
+	_add_button("power", "Fire", func() -> void: power_pressed.emit())
+	_buttons["power"].visible = false
+	_add_button("ride", "Ride", func() -> void: ride_pressed.emit())
+	_buttons["ride"].visible = false
 	compass = Compass.new()
 	_root.add_child(compass)
 	hotbar = Hotbar.new()
@@ -201,6 +216,8 @@ func default_rects(screen: Vector2) -> Dictionary:
 		"action": Rect2(screen.x - MARGIN - 170, screen.y - MARGIN - 380, 170, 170),
 		"attack": Rect2(screen.x - MARGIN - 400, screen.y - MARGIN - 330, 150, 150),
 		"dodge": Rect2(screen.x - MARGIN - 540, screen.y - MARGIN - 200, 110, 110),
+		"power": Rect2(screen.x - MARGIN - 370, screen.y - MARGIN - 465, 116, 116),
+		"ride": Rect2(screen.x - MARGIN - 500, screen.y - MARGIN - 480, 116, 116),
 		"block": Rect2(screen.x - MARGIN - 560, screen.y - MARGIN - 350, 110, 110),
 	}
 
@@ -364,6 +381,10 @@ func set_building(v: bool) -> void:
 	build_bar.refit()
 	build_bar.position = Vector2((screen_size().x - build_bar.size.x) * 0.5, screen_size().y - build_bar.size.y - 24)
 	hotbar.visible = not v
+	_buttons["power"].visible = not v and _has_power
+	_buttons["ride"].visible = not v and _can_ride
+	for n in ["attack", "dodge", "block"]:   # nothing to fight while you build, and the bar needs the room
+		_buttons[n].visible = not v
 	_build_button.set_label("Done" if v else "Build", true)
 	build_bar.queue_redraw()
 
@@ -371,6 +392,42 @@ func set_building(v: bool) -> void:
 ## True while a finger is holding that button (used for Block).
 func is_held(name: String) -> bool:
 	return _buttons.has(name) and _buttons[name].held
+
+
+var _can_ride := false
+
+
+## Shows the ride button while there is something to get on, or off.
+func set_ride(on: bool, text: String) -> void:
+	_can_ride = on
+	_buttons["ride"].visible = on and not building
+	if on:
+		_buttons["ride"].set_label(text, true)
+
+
+## Shows the power button and bar once there is a power to use. ready is false while it can't be.
+func set_power(on: bool, name := "", ready := true, value := 0.0, most := 1.0) -> void:
+	if on != _has_power:
+		_has_power = on
+		_buttons["power"].visible = on and not building
+		_fps.position.y = 126.0 if on else 92.0
+		guide.position.y = 174.0 if on else 140.0
+	if on:
+		_buttons["power"].set_label(name, ready)
+		_vitals_bar.power = {"value": value, "most": most}
+
+
+## A quick blink of black, for going in and out of caves.
+func fade() -> void:
+	var c := ColorRect.new()
+	c.color = Color(0.01, 0.01, 0.02)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.size = screen_size()
+	_root.add_child(c)
+	var tw := c.create_tween()
+	tw.tween_interval(0.12)
+	tw.tween_property(c, "modulate:a", 0.0, 0.5)
+	tw.tween_callback(c.queue_free)
 
 
 ## Red flash when you get hurt.
@@ -427,7 +484,7 @@ func _on_press(index: int, pos: Vector2) -> void:
 		return
 	for name in _buttons:
 		var b: TouchButton = _buttons[name]
-		if b.get_global_rect().has_point(pos):
+		if b.visible and b.get_global_rect().has_point(pos):
 			_held[index] = b
 			b.set_held(true)
 			b.pressed.emit()

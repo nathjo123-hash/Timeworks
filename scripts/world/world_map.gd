@@ -6,10 +6,10 @@ extends RefCounted
 const CELL := 64.0
 const PIXELS := 16
 const MAX_IN_FLIGHT := 3
-const SITE_ITEM := {"copper_rock": "copper_ore", "tin_rock": "tin_ore", "iron": "iron_ore", "coal": "coal", "ruin": "rune_shard", "rift": "ember_shard"}
+const SITE_ITEM := {"copper_rock": "copper_ore", "tin_rock": "tin_ore", "iron": "iron_ore", "coal": "coal", "ruin": "rune_shard", "rift": "ember_shard", "cave": "stone"}
 ## Finds are marked once the tribe knows what it's looking at.
-const SITE_NEEDS := {"copper_rock": "prospecting", "tin_rock": "prospecting", "iron": "iron_prospecting", "coal": "coal_mining", "ruin": "arcana_lore", "rift": "ember_lore"}
-const SITE_NAME := {"copper_rock": "Copper", "tin_rock": "Tin", "iron": "Iron", "coal": "Coal", "ruin": "Ruins", "rift": "Time rift"}
+const SITE_NEEDS := {"copper_rock": "prospecting", "tin_rock": "prospecting", "iron": "iron_prospecting", "coal": "coal_mining", "ruin": "arcana_lore", "rift": "ember_lore", "cave": ""}
+const SITE_NAME := {"copper_rock": "Copper", "tin_rock": "Tin", "iron": "Iron", "coal": "Coal", "ruin": "Ruins", "rift": "Time rift", "cave": "Cave"}
 
 var gen: WorldGen
 var _pictures := {}     # Vector2i -> ImageTexture
@@ -28,7 +28,7 @@ func picture(c: Vector2i) -> ImageTexture:
 	if _pictures.has(c):
 		return _pictures[c]
 	if not _tasks.has(c) and _tasks.size() < MAX_IN_FLIGHT:
-		_tasks[c] = WorkerThreadPool.add_task(_draw_task.bind(c))
+		_tasks[c] = WorkerThreadPool.add_task(_draw_task.bind(c), true)
 	return null
 
 
@@ -103,5 +103,8 @@ func sites(c: Vector2i) -> Array:
 			var rift := gen.rift_for_chunk(cx, cz, size)
 			if not rift.is_empty():
 				out.append({"kind": "rift", "pos": rift["pos"]})
+			var cave := gen.cave_for_chunk(cx, cz, size)
+			if not cave.is_empty():
+				out.append({"kind": "cave", "pos": cave["pos"]})
 	_sites[c] = out
 	return out

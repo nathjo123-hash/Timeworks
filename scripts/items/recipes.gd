@@ -24,6 +24,22 @@ const ALL := [
 	{"id": "cooked_fish", "out": "cooked_fish", "count": 1, "needs": {"raw_fish": 1}, "station": "campfire", "skill": "cooking", "level": 1, "xp": 30},
 	{"id": "cooked_meat", "out": "cooked_meat", "count": 1, "needs": {"raw_meat": 1}, "station": "campfire", "skill": "cooking", "level": 1, "xp": 35},
 	{"id": "flatbread", "out": "flatbread", "count": 1, "needs": {"wheat": 3}, "station": "campfire", "skill": "cooking", "level": 5, "xp": 50},
+	{"id": "roast_potato", "out": "roast_potato", "count": 1, "needs": {"potato": 2}, "station": "campfire", "skill": "cooking", "level": 2, "xp": 45},
+	{"id": "carrot_soup", "out": "carrot_soup", "count": 1, "needs": {"carrot": 3}, "station": "campfire", "skill": "cooking", "level": 4, "xp": 60},
+	{"id": "omelette", "out": "omelette", "count": 1, "needs": {"egg": 2}, "station": "campfire", "skill": "cooking", "level": 6, "xp": 65},
+	{"id": "cheese", "out": "cheese", "count": 1, "needs": {"milk": 2}, "station": "campfire", "skill": "cooking", "level": 7, "xp": 60},
+	{"id": "corn_bread", "out": "corn_bread", "count": 1, "needs": {"corn": 2, "egg": 1}, "station": "campfire", "skill": "cooking", "level": 9, "xp": 85},
+	{"id": "meat_stew", "out": "meat_stew", "count": 1, "needs": {"raw_meat": 2, "carrot": 1, "potato": 1}, "station": "campfire", "skill": "cooking", "level": 11, "xp": 110},
+	{"id": "pumpkin_pie", "out": "pumpkin_pie", "count": 1, "needs": {"pumpkin": 1, "wheat": 3, "egg": 1}, "station": "campfire", "skill": "cooking", "level": 14, "xp": 140},
+	{"id": "cake", "out": "cake", "count": 1, "needs": {"wheat": 4, "egg": 2, "milk": 1, "berries": 4}, "station": "campfire", "skill": "cooking", "level": 17, "xp": 170},
+	{"id": "feast", "out": "feast", "count": 1, "needs": {"cooked_meat": 2, "roast_potato": 1, "corn": 2, "cheese": 1, "pumpkin_pie": 1}, "station": "campfire", "skill": "cooking", "level": 22, "xp": 300},
+	{"id": "wool_coat", "out": "wool_coat", "count": 1, "needs": {"wool": 8, "fiber": 6}},
+	{"id": "raft", "out": "raft", "count": 1, "needs": {"log": 14, "fiber": 12}},
+	{"id": "sail_boat", "out": "sail_boat", "count": 1, "needs": {"log": 40, "hide": 12, "fiber": 20, "iron_bar": 4}},
+	{"id": "motor_boat", "out": "motor_boat", "count": 1, "needs": {"steel_plate": 16, "clockwork_gear": 6, "copper_wire": 12, "glass": 2}},
+	{"id": "motorcar", "out": "motorcar", "count": 1, "needs": {"steel_plate": 18, "steel_bar": 8, "clockwork_gear": 6, "copper_wire": 10, "hide": 6}},
+	{"id": "lunar_blade", "out": "lunar_blade", "count": 1, "needs": {"moonstone": 24, "light_alloy": 6}},
+	{"id": "lunar_suit", "out": "lunar_suit", "count": 1, "needs": {"moonstone": 20, "helium": 8, "light_alloy": 8}},
 ]
 
 

@@ -7,6 +7,10 @@ const RADIUS := {"low": 4, "medium": 6, "high": 9}
 const AUDIO_LEVELS := ["off", "low", "medium", "high"]
 
 
+## The graphics choice in use, kept so nothing has to read the file to know it.
+static var quality_now := "medium"
+
+
 static func view_quality() -> String:
 	var cfg := ConfigFile.new()
 	cfg.load(PATH)
@@ -42,8 +46,10 @@ static func set_audio_level(q: String) -> void:
 ## Everything else is one of a few choices, and anything unknown falls back to the default.
 const CHOICES := {
 	"fps": {"section": "graphics", "options": ["30", "60", "max"], "default": "60"},
+	"music": {"section": "audio", "options": ["off", "on"], "default": "on"},
 	"look_speed": {"section": "controls", "options": ["slow", "normal", "fast"], "default": "normal"},
 	"vibrate": {"section": "controls", "options": ["off", "on"], "default": "on"},
+	"raids": {"section": "game", "options": ["off", "on"], "default": "on"},
 	"show_fps": {"section": "graphics", "options": ["off", "on"], "default": "on"},
 }
 const LOOK_SPEEDS := {"slow": 0.6, "normal": 1.0, "fast": 1.6}

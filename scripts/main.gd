@@ -27,12 +27,16 @@ var build: BuildMode
 var tribe: VillageManager
 var village_panel: VillagePanel
 var research := Research.new()
+var powers := Powers.new()
+var _shell: MeshInstance3D       # the ward round you while it lasts
 var guide := Guide.new()
 var age := 1
 var research_panel: ResearchPanel
 var work_panel: WorkPanel
 var factory_panel: FactoryPanel
 var trade_panel: TradePanel
+var exchange := Exchange.new()
+var exchange_panel: ExchangePanel
 var _trader_day := -1
 var machine_panel: TimeMachinePanel
 var creatures: CreatureManager
@@ -45,11 +49,14 @@ var _hungry_told := false
 var _step_wait := 0
 var look_panel: LookPanel
 var audio: AudioManager
+var cave: Cave = null        # the cave you are in
+var _lantern: OmniLight3D
 var kills := 0
 var been_home := false
 var quests := Quests.new()
 var kill_types := {}   # creature type -> how many you've killed (for hunting quests)
 var rockets := 0
+var adventure: Adventure     # bosses, pets and rides, raids, pens, islands and the Moon
 var rng := RandomNumberGenerator.new()
 
 var _autosave := 0.0
@@ -70,12 +77,14 @@ func _ready() -> void:
 	var world_seed: int = int(data.get("seed", 0))
 	if world_seed == 0:
 		world_seed = randi_range(1, 2_000_000_000)
-	gen = WorldGen.new(world_seed)
+	gen = WorldGen.new(world_seed, bool(data.get("rivers", data.is_empty() or int(data.get("seed", 0)) == 0)))
 	inventory.from_data(data.get("inventory", []))
 	skills.from_data(data.get("skills", {}))
 	vitals.from_data(data.get("vitals", {}))
 	state.from_data(data.get("world", {}))
 	research.from_data(data.get("research", {}))
+	powers.from_data(data.get("powers", {}))
+	exchange.from_data(data.get("exchange", {}))
 	age = clampi(int(data.get("age", 1)), 1, Ages.AGES.size())
 	guide.from_data(data.get("guide", []))
 	kills = int(data.get("stats", {}).get("kills", 0))
@@ -92,6 +101,7 @@ func _ready() -> void:
 	chunks.gen = gen
 	chunks.view_radius = Settings.view_radius()
 	chunks.on_chunk_built = _hide_depleted
+	chunks.land = state.land
 	add_child(chunks)
 	structures = Structures.new()
 	structures.state = state
@@ -128,6 +138,9 @@ func _ready() -> void:
 	weather.state = state
 	weather.day_night = day_night
 	add_child(weather)
+	var rays := SunRays.new()
+	rays.day_night = day_night
+	add_child(rays)
 	marker = TargetMarker.new()
 	add_child(marker)
 	world_map.gen = gen
@@ -163,6 +176,7 @@ func _ready() -> void:
 	creatures.player_hit.connect(_on_player_hit)
 	audio = AudioManager.new()
 	audio.player = player
+	audio.main = self
 	audio.chunks = chunks
 	audio.day_night = day_night
 	add_child(audio)
@@ -186,12 +200,19 @@ func _ready() -> void:
 	hud.build_pressed.connect(_toggle_build)
 	hud.build_bar_pressed.connect(_on_build_bar)
 	hud.attack_pressed.connect(attack)
+	hud.power_pressed.connect(func() -> void: use_power(powers.picked))
+	hud.bag.powers = powers
+	hud.bag.power_ad.connect(func() -> void: Ads.show(func() -> void:
+		powers.power = Powers.most(skills.level("arcana"))
+		hud.bag.refresh()))
+	hud.bag.power_picked.connect(func(id: String) -> void: powers.picked = id)
 	hud.dodge_pressed.connect(func() -> void:
 		if not hud.blocked and player.dodge():
 			gatherer.stop())
 	build.message.connect(func(t: String) -> void: hud.toasts.show_text(t))
 	gatherer.used.connect(_use_structure)
 	gatherer.ghost_used.connect(_fill_ghost)
+	gatherer.opened.connect(_use_way)
 	tribe.ghost_changed.connect(structures.refresh_ghost)
 	tribe.ghost_finished.connect(_finish_ghost)
 	tribe.message.connect(func(t: String) -> void: hud.toasts.show_text(t, Color(1.0, 0.9, 0.6)))
@@ -203,6 +224,7 @@ func _ready() -> void:
 	village_panel.quests = quests
 	village_panel.quest_ctx = quest_ctx
 	village_panel.claim_quest.connect(_claim_quest)
+	village_panel.double_quest.connect(func(id: int) -> void: Ads.show(func() -> void: _claim_quest(id, 2)))
 	village_panel.skip_quest.connect(func(id: int) -> void:
 		quests.skip(id, quest_ctx(), rng)
 		village_panel.refresh())
@@ -240,6 +262,18 @@ func _ready() -> void:
 	hud.add_child(trade_panel)
 	trade_panel.closed.connect(hud.close_panel)
 	trade_panel.trade.connect(_trade)
+	exchange_panel = ExchangePanel.new()
+	exchange_panel.market = exchange
+	exchange_panel.inventory = inventory
+	exchange_panel.visible = false
+	hud.add_child(exchange_panel)
+	exchange_panel.closed.connect(hud.close_panel)
+	exchange_panel.traded.connect(func(text: String, good: bool) -> void:
+		audio.play("coin" if good else "click", 0.9)
+		hud.toasts.show_text(text, Color(0.7, 1.0, 0.7) if good else Color.WHITE))
+	exchange.offer_done.connect(func(o: Dictionary) -> void:
+		audio.play("coin", 0.7)
+		hud.toasts.show_text("Your offer is done: %s %d %s. Collect it at the Grand Exchange" % ["bought" if o["buy"] else "sold", o["count"], ItemDB.item_name(o["id"]).to_lower()], Color(1.0, 0.85, 0.4)))
 	machine_panel = TimeMachinePanel.new()
 	machine_panel.research = research
 	machine_panel.inventory = inventory
@@ -300,8 +334,13 @@ func _ready() -> void:
 		hud.toasts.show_text("+%d %s XP" % [x, s.capitalize()], Color(0.6, 0.9, 1.0)))
 	skills.leveled.connect(func(s: String, l: int) -> void:
 		audio.play("level_up", 0.9, 0.0)
+		player.gesture("cheer")
 		PixelFx.play(self, "gold", player.global_position, 3.2)
 		hud.toasts.show_text("%s level %d!" % [s.capitalize(), l], Color(1.0, 0.85, 0.3)))
+	adventure = Adventure.new()
+	adventure.main = self
+	add_child(adventure)
+	gatherer.choose_crop.connect(_choose_crop)
 	var first_time := not data.has("guide")
 	guide.update(_guide_facts())
 	if first_time:
@@ -323,6 +362,14 @@ func _saved_position(data: Dictionary) -> Vector3:
 func _hide_depleted(ch: Chunk) -> void:
 	var prefix := "%d:%d:" % [ch.coord.x, ch.coord.y]
 	var any := false
+	# A cave never opens up under something you had already built there.
+	if not ch.props.is_empty() and ch.props[-1]["type"] == "cave_mouth":
+		for s in state.structures:
+			if Gatherer._flat_dist(state.structure_position(s), ch.props[-1]["pos"]) < 5.0:
+				ch.hidden[ch.props.size() - 1] = true
+				ch.cleared[ch.props.size() - 1] = true
+				any = true
+				break
 	for k in state.depleted:
 		if k.begins_with(prefix):
 			var id := int(k.substr(prefix.length()))
@@ -340,12 +387,18 @@ func _process(delta: float) -> void:
 		var ch: Chunk = chunks.get_chunk(parts[0])
 		if ch:
 			ch.set_hidden(parts[1], false)
+		elif cave != null and cave.coord == parts[0]:
+			cave.set_hidden(parts[1], false)
 	_attack_cooldown = maxf(0.0, _attack_cooldown - delta)
 	_progress += delta
 	if _progress >= PROGRESS_EVERY:
 		_tick_progress(_progress)
 		_progress = 0.0
 	creatures.calm = hud.blocked
+	powers.tick(delta, skills.level("arcana"))
+	if _shell != null and powers.ward <= 0.0:
+		_shell.queue_free()
+		_shell = null
 	tribe.eye = player.global_position
 	_target_timer += delta
 	if _target_timer >= TARGET_REFRESH:
@@ -355,19 +408,24 @@ func _process(delta: float) -> void:
 
 func _refresh_target() -> void:
 	player.hold(_held_item())
-	player.ground_speed = BuildPieces.path_speed_at(state.structures, player.global_position)
+	player.ground_speed = (BuildPieces.path_speed_at(state.structures, player.global_position) if cave == null else 1.0) * vitals.helped("quick", 1.2)
 	audio.snowing = weather.cold
+	player.mood = _mood()
 	weather.sheltered = tribe._under_roof(player.global_position)
-	hud.compass.show_from(player.global_position, rig.yaw, places())
+	hud.compass.show_from(player.global_position, rig.yaw, places(false))
+	_show_power()
 	if build.active:
 		marker.hide_it()
-		hud.set_action("Remove" if build.removing else "Place", true)
+		var verb := "Place"
+		if BuildPieces.is_brush(build.piece):
+			verb = {"flatten": "Flatten", "raise": "Raise", "paint": "Paint"}[build.piece]
+		hud.set_action("Remove" if build.removing else verb, true)
 		return
 	if gatherer.busy:
 		marker.hide_it()
 		hud.set_action("Stop", true)
 		return
-	_target = gatherer.find_target(player.global_position)
+	_target = adventure.better(gatherer.find_target(player.global_position))
 	if _target.is_empty() or hud.blocked:
 		marker.hide_it()
 	else:
@@ -381,13 +439,17 @@ func _refresh_target() -> void:
 static func _marker_size(t: Dictionary) -> float:
 	if t["kind"] == "prop":
 		return 0.55 if Harvest.is_instant(t["rule"]) else 0.95
+	if t["kind"] == "adventure":
+		return {"animal_pen": 4.4, "moon_module": 3.4, "rocket": 4.2}.get(t["type"], 1.0)
 	var size: Vector3 = BuildPieces.get_piece(t["type"]).get("size", Vector3.ONE)
 	return clampf(maxf(size.x, size.z) * 0.62, 0.7, 4.8)
 
 
 ## What the compass and map show: your bed, the tribe, the time machine, anything you dropped, the trader and your pin.
-func places() -> Array:
+func places(all := true) -> Array:
 	var out := []
+	if cave is Moon and not all:
+		return [{"kind": "rocket", "pos": cave.position}]
 	var totem := Village.totem(state)
 	if not totem.is_empty():
 		out.append({"kind": "totem", "pos": state.structure_position(totem)})
@@ -398,6 +460,7 @@ func places() -> Array:
 			out.append({"kind": "home", "pos": player.spawn_point})
 	if state.pin != null:
 		out.append({"kind": "pin", "pos": Vector3(state.pin[0], 0.0, state.pin[1])})
+	out.append_array(adventure.places(all))
 	return out
 
 
@@ -408,6 +471,8 @@ func _physics_process(delta: float) -> void:
 	player.move_input = v
 	player.blocking = hud.is_held("block") and not hud.blocked
 	player.working = gatherer.busy
+	if gatherer.busy:
+		player.work_kind = Gatherer.work_kind(gatherer.target)
 	player.frozen = not chunks.is_loaded(ChunkManager.chunk_coord(player.global_position))
 	if vitals.tick(delta):
 		_die("You starved")
@@ -420,29 +485,140 @@ func _on_action() -> void:
 	if build.active:
 		var before := state.structures.size()
 		var removing := build.removing
+		if not removing and BuildPieces.is_brush(build.piece):
+			if build.confirm():
+				audio.play("place", 0.7)
+				if build.piece != "paint":
+					PixelFx.play(self, "land", build.aim_point() * Vector3(1, 0, 1) + Vector3(0, chunks.ground_height(build.aim_point().x, build.aim_point().z) + 0.1, 0), 2.6)
+			_show_comfort()
+			return
 		if build.confirm() and state.structures.size() != before:
 			audio.play("remove" if removing else "place", 0.9)
+			_show_comfort()
 			if not removing:
 				_dust(state.structures.back())
 		return
 	if gatherer.busy:
 		gatherer.stop()
 		return
-	_target = gatherer.find_target(player.global_position)
+	_target = adventure.better(gatherer.find_target(player.global_position))
+	if _target.get("kind", "") == "adventure":
+		adventure.use(_target)
+		return
+	if not _target.is_empty() and not player.floating:
+		adventure.stable.get_off()
 	gatherer.start(_target)
 	_refresh_target()
 
 
+## In through a cave mouth, or up the ladder and out.
+func _use_way(t: Dictionary) -> void:
+	if t["type"] == "cave_mouth":
+		var c: Vector2i = t["chunk"]
+		enter_cave(gen.cave_for_chunk(c.x, c.y, ChunkManager.CHUNK_SIZE))
+	else:
+		leave_cave()
+
+
+func enter_cave(site: Dictionary) -> void:
+	if site.is_empty() or cave != null:
+		return
+	go_to(Cave.new(), site)
+	hud.toasts.show_text(["A quiet cave", "A cave with something in it", "A deep cave. Tread carefully", "A deep, dangerous cave"][int(site["ring"])], Color(0.75, 0.85, 1.0))
+
+
+## Leaves the world above for somewhere else: a cave, or the Moon.
+func go_to(place: Cave, site: Dictionary) -> void:
+	hud.fade()
+	adventure.stable.get_off()
+	cave = place
+	cave.setup(site, gen.world_seed, state)
+	add_child(cave)
+	_go_under(true)
+	player.global_position = cave.way_in()
+	player.velocity = Vector3.ZERO
+	rig.global_position = player.global_position
+	creatures.enter(cave)
+	_refresh_target()
+
+
+func leave_cave() -> void:
+	if cave == null:
+		return
+	hud.fade()
+	adventure.stable.get_off()
+	player.global_position = _cave_door()
+	player.velocity = Vector3.ZERO
+	creatures.enter(null)
+	cave.queue_free()
+	cave = null
+	_go_under(false)
+	rig.global_position = player.global_position
+	chunks.update_now()
+	_refresh_target()
+
+
+## Just outside the way into the cave you are in.
+func _cave_door() -> Vector3:
+	if cave is Moon:   # beside the launch pad
+		var pad := cave.mouth + Vector3(7.0, 0, 0)
+		return Vector3(pad.x, chunks.ground_height(pad.x, pad.z) + 0.4, pad.z)
+	var site := gen.cave_in_region(cave.coord.x - Cave.KEYS, cave.coord.y - Cave.KEYS, ChunkManager.CHUNK_SIZE)
+	var p := cave.mouth + Vector3(sin(site["rot"]), 0, cos(site["rot"])) * 3.4
+	p.y = chunks.ground_height(p.x, p.z) + 0.3
+	return p
+
+
+## Everything above ground goes quiet and dark while you are below, and comes back after.
+func _go_under(under: bool) -> void:
+	gatherer.stop()
+	gatherer.cave = cave
+	for n in [chunks, structures, conveyors, weather, tribe]:
+		n.visible = not under
+	day_night.underground = under
+	day_night.on_moon = under and cave is Moon
+	player.weight = 0.22 if day_night.on_moon else 1.0
+	player.wear_suit(day_night.on_moon)
+	day_night.apply()
+	player.bottom = Cave.DEEP - 40.0 if under else Player.RESPAWN_Y
+	player.water_level = Cave.DEEP - 40.0 if under else 0.0
+	if _lantern == null:
+		_lantern = OmniLight3D.new()
+		_lantern.light_color = Color(1.0, 0.8, 0.55)
+		_lantern.light_energy = 1.7
+		_lantern.omni_range = 10.0
+		_lantern.position = Vector3(0, 2.2, 0)
+		player.add_child(_lantern)
+	_lantern.visible = under and not cave is Moon
+
+
 func _toggle_build() -> void:
+	if cave != null:
+		hud.toasts.show_text("Walk up to one of the marked spots to build on the Moon" if cave is Moon else "There's nowhere to build down here")
+		return
 	if build.active:
 		build.stop()
 		hud.set_building(false)
 	else:
 		gatherer.stop()
+		adventure.stable.get_off()
 		build.start()
+		hud.build_bar.age = age
+		_show_comfort()
 		hud.set_building(true)
 		hud.toasts.show_text("Aim with the camera, then tap Place")
 	_refresh_target()
+
+
+## The build bar shows how comfortable the home around you is while you furnish it.
+func _show_comfort() -> void:
+	var bed := Comfort.bed_near(state.structures, player.global_position)
+	if bed.is_empty():
+		hud.build_bar.note = "Put a bed down: furniture near it makes a home"
+	else:
+		var n := Comfort.score(state.structures, state.structure_position(bed))
+		hud.build_bar.note = "Home comfort %d: %s" % [n, Comfort.tier(n)]
+	hud.build_bar.queue_redraw()
 
 
 func _on_build_bar(action: String) -> void:
@@ -454,9 +630,12 @@ func _on_build_bar(action: String) -> void:
 		"done":
 			_toggle_build()
 			return
+		_ when action.begins_with("tab:") or action.begins_with("page:"):
+			hud.build_bar.turn_to(action)
+			return
 		_:
 			build.choose(action)
-	hud.build_bar.selected = build.piece
+	hud.build_bar.selected = action if action.begins_with("paint:") else build.piece
 	hud.build_bar.removing = build.removing
 	hud.build_bar.queue_redraw()
 	_refresh_target()
@@ -468,14 +647,24 @@ func _use_structure(s: Dictionary) -> void:
 			var chest := Inventory.new()
 			chest.from_data(s.get("items", []))
 			chest.changed.connect(func() -> void: s["items"] = chest.to_data())
+			player.gesture("use")
 			hud.open_chest(inventory, chest)
 		"bed":
 			player.spawn_point = state.structure_position(s) + Vector3(0, 0.6, 0)
-			if DayNight.daylight(day_night.time) < 0.3:
+			var cosy := Comfort.score(state.structures, state.structure_position(s))
+			if adventure.raids.active():
+				hud.toasts.show_text("You can't sleep through a raid!")
+			elif DayNight.daylight(day_night.time) < 0.3:
 				_sleep()
+				vitals.rest(cosy)
 				hud.toasts.show_text("You sleep until morning")
+				if cosy > 0:
+					hud.toasts.show_text("%s home (comfort %d): well rested, you heal %.1f times faster for a while" % [Comfort.tier(cosy), cosy, vitals.boost], Color(0.65, 1.0, 0.75))
+				else:
+					hud.toasts.show_text("Furniture, paint and a roof make a night's sleep do more for you")
 			else:
 				hud.toasts.show_text("You can only sleep at night. You'll wake here if you faint")
+				hud.toasts.show_text("Home comfort %d: %s" % [cosy, Comfort.tier(cosy)], Color(0.65, 1.0, 0.75))
 		"totem":
 			village_panel.refresh()
 			hud.open_panel(village_panel)
@@ -484,9 +673,13 @@ func _use_structure(s: Dictionary) -> void:
 			research_panel.title = BuildPieces.PIECES[s["type"]]["name"]
 			research_panel.refresh()
 			hud.open_panel(research_panel)
-		"trader", "market", "grand_exchange":
+		"grand_exchange":
+			exchange.tick(state.clock, _day(), age)
+			exchange_panel.age = age
+			exchange_panel.refresh()
+			hud.open_panel(exchange_panel)
+		"trader", "market":
 			trade_panel.market = s["type"] == "market"
-			trade_panel.exchange = s["type"] == "grand_exchange"
 			trade_panel.day = _day()
 			trade_panel.refresh()
 			hud.open_panel(trade_panel)
@@ -499,12 +692,8 @@ func _use_structure(s: Dictionary) -> void:
 			factory_panel.refresh()
 			hud.open_panel(factory_panel)
 		"rocket":
-			if structures.launch(s):
-				rockets += 1
-				audio.play("launch", 1.0, 0.0)
-				hud.toasts.show_text("3... 2... 1... Lift-off!", Color(1.0, 0.85, 0.4))
-			else:
-				hud.toasts.show_text("The next rocket is being built on the pad")
+			if not adventure.space.ask(s):
+				launch_rocket(s)
 		"time_machine":
 			machine_panel.machine = s
 			machine_panel.age = age
@@ -522,6 +711,31 @@ func _use_structure(s: Dictionary) -> void:
 					hud.close_panel()
 					hud.toasts.show_text("You got everything back"))
 			hud.open_chest(inventory, loot)
+
+
+func launch_rocket(s: Dictionary) -> void:
+	if structures.launch(s):
+		rockets += 1
+		audio.play("launch", 1.0, 0.0)
+		hud.toasts.show_text("3... 2... 1... Lift-off!", Color(1.0, 0.85, 0.4))
+	else:
+		hud.toasts.show_text("The next rocket is being built on the pad")
+
+
+## More than one kind of seed in the bag: ask which to plant.
+func _choose_crop(plot: Dictionary, crops: Array) -> void:
+	var panel := ChoicePanel.new()
+	hud.add_child(panel)
+	var done := func() -> void:
+		hud.close_panel()
+		panel.queue_free()
+	panel.closed.connect(done)
+	panel.picked.connect(func(crop: String) -> void:
+		done.call()
+		gatherer.plant(plot, crop))
+	panel.show_choices("What will you plant?", crops.map(func(c: String) -> Dictionary:
+		return {"id": c, "name": Crops.ALL[c]["name"], "text": "You have %d" % inventory.count(Crops.ALL[c]["seed"]), "button": "Plant"}))
+	hud.open_panel(panel)
 
 
 ## Skips to morning, and the world goes on without you: crops grow, trees come back, research and
@@ -623,8 +837,24 @@ func use_slot(slot: int) -> void:
 			return
 		vitals.eat(item["food"], item.get("heal", 0))
 		audio.play("eat", 0.8)
+		player.gesture("eat")
 		inventory.remove_at(slot, 1)
 		hud.toasts.show_text("You eat the %s" % item["name"].to_lower())
+		if item.has("meal"):
+			vitals.enjoy(item["meal"])
+			hud.toasts.show_text("For a while, %s" % Vitals.MEALS[item["meal"]], Color(1.0, 0.85, 0.5))
+	elif Stable.FROM_ITEM.has(s["id"]):
+		if adventure.stable.unpack(s["id"]):
+			inventory.remove_at(slot, 1)
+	elif Powers.SHARDS.has(s["id"]) and not Powers.known(research).is_empty():
+		if powers.feed(s["id"], skills.level("arcana")):
+			inventory.remove_at(slot, 1)
+			audio.play("glow", 0.8)
+			PowerFx.motes(self, player.global_position, ItemDB.colour(s["id"]))
+			hud.toasts.show_text("Power %d of %d" % [int(powers.power), int(Powers.most(skills.level("arcana")))], Color(0.8, 0.7, 1.0))
+			_show_power()
+		else:
+			hud.toasts.show_text("You're full of power already")
 	elif item.has("place"):
 		_place(slot, item["place"])
 	elif item.has("tool"):
@@ -634,6 +864,9 @@ func use_slot(slot: int) -> void:
 
 
 func _place(slot: int, type: String) -> void:
+	if cave != null:
+		hud.toasts.show_text("There's nowhere to put that down here")
+		return
 	var facing: float = player.get_node("Model").rotation.y
 	var fwd := Vector3(0, 0, -1).rotated(Vector3.UP, facing)
 	var p := player.global_position + fwd * PLACE_DISTANCE
@@ -649,6 +882,21 @@ func _place(slot: int, type: String) -> void:
 	structures.add(st)
 	inventory.remove_at(slot, 1)
 	hud.toasts.show_text("Placed %s" % ItemDB.item_name(type).to_lower())
+	player.gesture("place")
+
+
+## What sort of time the traveller is having, which shows in how they stand about (see Gestures.pick).
+func _mood() -> String:
+	if vitals.health < 30.0:
+		return "hurt"
+	if near_campfire() or cave != null:
+		return ""
+	if weather.cold:
+		return "cold"
+	var light := DayNight.daylight(day_night.time)
+	if light > 0.7 and gen.biome(player.global_position.x, player.global_position.z) == WorldGen.Biome.DESERT:
+		return "hot"
+	return "night" if light < 0.2 else ""
 
 
 func craft(recipe_id: String, times := 1) -> void:
@@ -663,12 +911,17 @@ func craft(recipe_id: String, times := 1) -> void:
 		hud.toasts.show_text("There's no room in your bag for that")
 		return
 	audio.play("place", 0.6)
+	player.gesture("craft")
 	var n: int = made * int(r["count"])
 	hud.toasts.show_text("Made %s%s" % ["%d " % n if n > 1 else "", ItemDB.item_name(r["out"]).to_lower()])
 	var xp := Recipes.craft_xp(r) * made
 	if xp > 0:
 		skills.add_xp("crafting", xp)
 		hud.toasts.show_text("+%d Crafting XP" % xp, Color(0.6, 0.9, 1.0))
+
+
+## A blow lands when the weapon does. Tests turn this off to fight without waiting.
+var swing_first := true
 
 
 ## Swings your best weapon at the nearest creature in front of you. When nothing is close enough to hit
@@ -693,17 +946,123 @@ func attack() -> void:
 	if target == null:
 		return
 	player.face_point(target.position)
+	if swing_first:   # nothing happens to it until the blade gets there
+		get_tree().create_timer(player.contact(), false).timeout.connect(_land_blow.bind(target, w))
+	else:
+		_land_blow(target, w)
+
+
+func _land_blow(target: Variant, w: Dictionary) -> void:
+	if not is_instance_valid(target) or not target.alive():
+		return
 	var level := skills.level("combat")
 	if rng.randf() > Combat.hit_chance(level, int(target.info["level"])):
 		target.miss()
 		return
 	audio.play("hit", 0.9)
+	player.impact()
+	rig.kick(0.45)
 	_hit_fx(target, 0.0)
-	var dmg := Combat.damage_dealt(float(w["damage"]), level) * rng.randf_range(0.8, 1.1)
+	var dmg := Combat.damage_dealt(float(w["damage"]), level) * rng.randf_range(0.8, 1.1) * vitals.helped("strong", 1.25)
 	var xp := int(round(dmg * Combat.XP_PER_DAMAGE))
 	skills.add_xp("combat", xp)
 	if target.hurt(dmg, player.global_position):
 		_on_kill(target)
+
+
+## Keeps the power button's label and the power bar up to date.
+func _show_power() -> void:
+	var known := Powers.known(research)
+	if known.is_empty():
+		hud.set_power(false)
+		return
+	if not known.has(powers.picked):
+		powers.picked = known[0]
+	hud.bag.age = age
+	var arcana := skills.level("arcana")
+	var id := powers.picked
+	var left := powers.waiting(id)
+	hud.set_power(true, "%d" % ceili(left) if left > 0.0 else Powers.title(id, age, true), powers.problem(id, research, arcana) == "", powers.power, Powers.most(arcana))
+
+
+## Uses one of the powers, if it can be used here and now.
+func use_power(id: String) -> void:
+	if hud.blocked or build.active:
+		return
+	var arcana := skills.level("arcana")
+	var why := powers.problem(id, research, arcana)
+	var c: Color = Powers.ALL[id]["colour"] if age < Powers.SCIENCE_AGE else (Powers.ALL[id]["colour"] as Color).lerp(Color(0.4, 0.85, 1.0), 0.45)
+	var at := player.global_position
+	var target: Creature = null
+	var struck := []
+	if why == "":
+		match id:
+			"bolt":
+				target = creatures.target_for(at, player.facing(), 16.0)
+				why = "Nothing to aim at" if target == null else ""
+			"mend":
+				why = "You're not hurt" if vitals.health >= Vitals.MAX - 1.0 else ""
+			"quake", "storm":
+				var reach := 7.0 if id == "quake" else 14.0
+				struck = creatures.all().filter(func(cr: Creature) -> bool: return Gatherer._flat_dist(cr.position, at) <= reach)
+				why = "There's nothing close enough" if struck.is_empty() else ""
+			"growth":
+				struck = state.structures.filter(func(s: Dictionary) -> bool:
+					return s["type"] == "farm_plot" and state.crop_progress(s) >= 0.0 and state.crop_progress(s) < 1.0 and Gatherer._flat_dist(state.structure_position(s), at) <= 12.0)
+				why = "There are no crops growing near you" if struck.is_empty() or cave != null else ""
+	if why != "":
+		hud.toasts.show_text(why)
+		return
+	gatherer.stop()
+	var xp := powers.use(id)
+	match id:
+		"bolt":
+			player.face_point(target.position)
+			player.swing()
+			audio.play("zap", 0.9)
+			PowerFx.bolt(self, at + Vector3(0, 1.3, 0) + player.facing() * 0.6, target.position + Vector3(0, 0.7, 0), c)
+			if target.hurt(Powers.bolt_damage(arcana) * rng.randf_range(0.9, 1.1), at):
+				_on_kill(target)
+		"mend":
+			vitals.health = minf(Vitals.MAX, vitals.health + Powers.mending(arcana))
+			audio.play("glow", 0.9)
+			PowerFx.motes(self, at, c)
+		"quake", "storm":
+			audio.play("rumble", 1.0)
+			Settings.buzz(80)
+			PowerFx.ring(self, at, c, 7.0 if id == "quake" else 14.0, 0.6)
+			for cr: Creature in struck:
+				if id == "storm":
+					PowerFx.lightning(self, cr.position, 14.0 if cave == null else 4.0)
+				var hit := Powers.quake_damage(arcana) if id == "quake" else Powers.storm_damage(arcana)
+				if cr.hurt(hit * rng.randf_range(0.9, 1.1), at):
+					_on_kill(cr)
+				elif id == "quake":
+					cr.shove(at, 2.5)
+		"ward":
+			audio.play("glow", 0.9)
+			if _shell:
+				_shell.queue_free()
+			_shell = PowerFx.shell(c)
+			player.add_child(_shell)
+		"growth":
+			audio.play("glow", 0.9)
+			for s in struck:
+				s["planted"] = float(s["planted"]) - WorldState.GROW_TIME * 0.5
+				structures.update_crop(s)
+				PowerFx.motes(self, state.structure_position(s), c, 14, 0.8, 1.4)
+		"recall":
+			audio.play("glow", 1.0)
+			leave_cave()
+			hud.fade()
+			player.global_position = player.spawn_point + Vector3(0, 0.3, 0)
+			player.velocity = Vector3.ZERO
+			rig.global_position = player.global_position
+			chunks.update_now()
+			PowerFx.motes(self, player.global_position, c, 40, 1.2, 3.0)
+	skills.add_xp("arcana", xp)
+	hud.toasts.show_text("+%d Arcana XP" % xp, Color(0.8, 0.7, 1.0))
+	_show_power()
 
 
 ## Fires one arrow or bullet at the target: same hit chance and Combat XP as a swing.
@@ -714,7 +1073,7 @@ func _shoot(r: Dictionary, target: Creature) -> void:
 	_ranged_until = Time.get_ticks_msec() + RANGED_SHOW_MS
 	player.hold(r["id"])
 	player.face_point(target.position)
-	player.swing()
+	player.aim()
 	var gun := Combat.is_gun(r["id"])
 	audio.play("shot" if gun else "bow", 0.9)
 	var hit := rng.randf() <= Combat.hit_chance(skills.level("combat"), int(target.info["level"]))
@@ -747,8 +1106,10 @@ func _hit_fx(target: Creature, delay: float) -> void:
 
 
 func _on_kill(c: Creature) -> void:
-	PixelFx.play(self, "poof", c.position + Vector3(0, 0.2, 0), 2.2, 0.35)
+	PixelFx.play(self, "poof", c.position + Vector3(0, 0.2, 0), 2.2, 1.7)   # as the body goes
 	audio.play("thud", 0.9)
+	if c is Raider:
+		adventure.raids.fell(c)
 	creatures.on_killed(c)
 	kills += 1
 	kill_types[c.type] = int(kill_types.get(c.type, 0)) + 1
@@ -761,7 +1122,8 @@ func _on_kill(c: Creature) -> void:
 			lost = true
 		if n - left > 0:
 			got.append("+%d %s" % [n - left, ItemDB.item_name(id)])
-	hud.toasts.show_text("%s down! %s" % [c.info["name"], ", ".join(got)], Color(1.0, 0.85, 0.4))
+	if not c is Boss:
+		hud.toasts.show_text("%s down! %s" % [c.info["name"], ", ".join(got)], Color(1.0, 0.85, 0.4))
 	if lost:
 		hud.toasts.show_text("Your bag is full, some of it was left behind")
 	_check_guide()
@@ -770,10 +1132,12 @@ func _on_kill(c: Creature) -> void:
 func _on_player_hit(amount: float, by: Creature) -> void:
 	if player.is_dodging():
 		return
-	var dmg := Combat.damage_taken(amount, Combat.armour(inventory), player.blocking)
+	var dmg := Combat.damage_taken(amount, Combat.armour(inventory), player.blocking) * (Powers.WARD_LETS if powers.ward > 0.0 else 1.0) * vitals.helped("tough", 0.7)
 	vitals.health -= dmg
 	audio.play("hurt", 0.9)
 	hud.hurt()
+	player.flinch()
+	rig.kick(0.8)
 	gatherer.stop()
 	if vitals.health <= 0.0:
 		_die("The %s got you" % by.info["name"].to_lower())
@@ -785,6 +1149,8 @@ func _die(reason: String) -> void:
 	if build.active:
 		_toggle_build()
 	hud.close_panel()
+	adventure.stable.get_off()
+	leave_cave()   # your things end up by the way in
 	var had_items := false
 	for slot in inventory.slots:
 		if slot != null:
@@ -799,6 +1165,7 @@ func _die(reason: String) -> void:
 	player.velocity = Vector3.ZERO
 	vitals.reset()
 	vitals.food = 40.0
+	player.wake()
 	hud.toasts.show_text(reason + ". You wake up at home.", Color(1.0, 0.5, 0.5))
 	if had_items:
 		hud.guide.say("Ouch. Everything you carried is in a grave where you fell. Look for the white light and tap the grave to get it back.")
@@ -807,10 +1174,11 @@ func _die(reason: String) -> void:
 
 func save_game() -> void:
 	_autosave = 0.0
-	var p := player.global_position
+	var p := player.global_position if cave == null else _cave_door()   # you come back outside
 	SaveGame.save(save_path, {
 		"version": SaveGame.VERSION,
 		"seed": gen.world_seed,
+		"rivers": gen.rivers,
 		"player": [p.x, p.y, p.z],
 		"time": day_night.time,
 		"inventory": inventory.to_data(),
@@ -821,6 +1189,8 @@ func save_game() -> void:
 		"village": tribe.to_data(),
 		"age": age,
 		"research": research.to_data(),
+		"powers": powers.to_data(),
+		"exchange": exchange.to_data(),
 		"guide": guide.to_data(),
 		"stats": {"kills": kills, "home": been_home, "rockets": rockets, "kill_types": kill_types},
 		"quests": quests.to_data(),
@@ -838,6 +1208,8 @@ func _tick_progress(dt: float) -> void:
 		_hungry_told = false
 	_check_trader()
 	_check_quests()
+	if _has_structure("grand_exchange"):
+		exchange.tick(state.clock, _day(), age)
 	var needed := Research.building_for(research.current) if research.current != "" else ""
 	var has_building := _has_structure(needed) if needed != "" else (_has_structure("fire_circle") or _has_structure("library"))
 	var finished := research.tick(dt, tribe.scholars(), has_building)
@@ -852,7 +1224,11 @@ func _tick_progress(dt: float) -> void:
 		var node := Research.node(finished)
 		audio.play("chime", 0.9, 0.0)
 		hud.toasts.show_text("Research done: %s!" % node["name"], Color(1.0, 0.85, 0.4))
-		hud.guide.say("%s learned! %s" % [node["name"], node["text"]])
+		var gained := Powers.ORDER.filter(func(p: String) -> bool: return Powers.ALL[p]["needs"] == finished)
+		var more := ""
+		if not gained.is_empty():
+			more = " It wakes a power in you too: %s. Look in Bag, Powers." % " and ".join(gained.map(func(p: String) -> String: return Powers.title(p, age)))
+		hud.guide.say("%s learned! %s%s" % [node["name"], node["text"], more])
 		hud.build_bar.refit()
 		if research_panel.visible:
 			research_panel.refresh()
@@ -935,8 +1311,8 @@ func _check_quests() -> void:
 			hud.toasts.show_text("Job done: see %s at the totem" % q["giver"], Color(1.0, 0.9, 0.5))
 
 
-func _claim_quest(id: int) -> void:
-	var coins := quests.claim(id, quest_ctx())
+func _claim_quest(id: int, times := 1) -> void:
+	var coins := quests.claim(id, quest_ctx()) * times
 	if coins <= 0:
 		hud.toasts.show_text("Not done yet")
 		return
@@ -995,6 +1371,9 @@ func _check_trader() -> void:
 	var day := _day()
 	if day == _trader_day:
 		return
+	var turned := _trader_day >= 0 and Weather.season_name(state.clock) != Weather.season_name(state.clock - DayNight.DAY_LENGTH)
+	if turned:
+		hud.toasts.show_text("%s is here" % Weather.season_name(state.clock).capitalize(), Color(0.8, 1.0, 0.8))
 	_trader_day = day
 	var totem := Village.totem(state)
 	if totem.is_empty():
@@ -1011,7 +1390,7 @@ func _check_trader() -> void:
 
 
 func _trade(index: int) -> void:
-	var list: Array = Trader.EXCHANGE if trade_panel.exchange else (Trader.MARKET if trade_panel.market else Trader.offers(_day()))
+	var list: Array = Trader.MARKET if trade_panel.market else Trader.offers(_day())
 	if index < 0 or index >= list.size():
 		return
 	if Trader.trade(list[index], inventory):
@@ -1105,6 +1484,8 @@ func _age_up() -> void:
 	hud.close_panel()
 	structures.refresh(tm)
 	_apply_age_looks()
+	player.gesture("cheer")
+	tribe.celebrate()
 	for k in 6:
 		PixelFx.play(self, "party", player.global_position + Vector3(rng.randf_range(-8, 8), rng.randf_range(5, 10), rng.randf_range(-8, 8)), 7.0, k * 0.45)
 	hud.age_overlay.play(Ages.age_name(age), "Your tribe has learned more than any people before them. The machine hums with new power.")
@@ -1138,6 +1519,9 @@ func _apply_age_looks() -> void:
 	var totem := Village.totem(state)
 	if not totem.is_empty():
 		structures.refresh(totem)
+	for s in state.structures:
+		if s["type"] == "bed":
+			structures.refresh(s)
 	tribe.restyle_villagers()
 
 
@@ -1226,7 +1610,10 @@ func _on_view_changed(q: String) -> void:
 ## Low turns off grass, smooth edges and glow for older phones; high has thicker grass.
 func _apply_quality() -> void:
 	var q := Settings.view_quality()
+	Settings.quality_now = q
 	Grass.density = Grass.PER_CHUNK[q]
+	RenderingServer.directional_soft_shadow_filter_set_quality({"low": RenderingServer.SHADOW_QUALITY_HARD, "medium": RenderingServer.SHADOW_QUALITY_SOFT_LOW, "high": RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM}[q])
+	day_night.sun.shadow_blur = 1.4 if q != "high" else 2.0
 	if weather:
 		weather.set_quality(q)
 	# The world is drawn a little smaller than the screen and scaled up (buttons and text stay sharp):

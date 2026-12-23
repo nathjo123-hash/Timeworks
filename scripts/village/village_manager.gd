@@ -20,6 +20,9 @@ var chunks: ChunkManager
 var day_night: DayNight
 var structures: Structures
 
+## Raids on the village (set by Adventure), or null.
+var raids: Raids = null
+
 var _nodes := {}         # name -> Villager
 var _check := 0.0
 ## The current age: decides the style of new homes and what villagers wear.
@@ -38,7 +41,7 @@ var _incoming := {}
 const MAX_OUT := 60
 ## Feeding everyone is done in one go this often, not every frame.
 const FEED_EVERY := 1.0
-const FED_FIRST := ["builder", "smith"]   # these jobs only happen in person, so they are always out
+const FED_FIRST := ["guard", "builder", "smith"]   # these jobs only happen in person, so they are always out
 var _feed_timer := 0.0
 ## Where you are, so people far away needn't be drawn (set by main).
 var eye := Vector3.ZERO
@@ -51,6 +54,17 @@ var _found_key := []
 func load_data(d: Dictionary) -> void:
 	village.from_data(d)
 	_choose_who_is_out()
+
+
+var _redressed := -1
+
+
+## One model swap every few frames at most, so walking into a crowd never stutters.
+func may_redress() -> bool:
+	if Engine.get_process_frames() - _redressed < 4 and _redressed >= 0:
+		return false
+	_redressed = Engine.get_process_frames()
+	return true
 
 
 ## Village.structures_of, remembered for the rest of this frame.
@@ -109,6 +123,12 @@ func _work_indoors(dt: float) -> void:
 
 func to_data() -> Dictionary:
 	return village.to_data()
+
+
+## Everyone out and about throws their arms up.
+func celebrate() -> void:
+	for n in _nodes.values():
+		n.cheer()
 
 
 func totem_position() -> Vector3:
@@ -388,7 +408,7 @@ func bed_for(v: Dictionary) -> Dictionary:
 
 func _under_roof(p: Vector3) -> bool:
 	for s in state.structures:
-		if s["type"] == "roof" and BuildGrid.on_foundation(p, state.structure_position(s), 0.0):
+		if BuildPieces.ROOFS.has(s["type"]) and BuildGrid.on_foundation(p, state.structure_position(s), 0.0):
 			return true
 	return false
 

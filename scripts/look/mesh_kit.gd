@@ -4,7 +4,7 @@ extends RefCounted
 ## they catch the light, each part keeps its paint, gets a material pattern (planks, brick, stone, metal...)
 ## and may glow. One mesh means one draw call instead of dozens, which matters most on a phone.
 
-enum {PLAIN, WOOD, BRICK, STONE, METAL, THATCH, PLASTER}
+enum {PLAIN, WOOD, BRICK, STONE, METAL, THATCH, PLASTER, FUR, CLOTH, ROCK, HAIR, WINDOW}
 
 ## Paint colours that mean a material. A part matches when its hue and strength are close to one of these.
 static var _paints := [
@@ -117,6 +117,61 @@ static func arrays_of(mesh: Mesh, soft: float, most: float) -> Array:
 	return [a[Mesh.ARRAY_VERTEX], a[Mesh.ARRAY_NORMAL], a[Mesh.ARRAY_INDEX]]
 
 
+## Fills in a ring between each pair so a part curves instead of bending (a Catmull-Rom spline).
+static var _smoothed := {}
+
+
+static func smooth(rings: Array) -> Array:
+	if rings.size() < 4:
+		return rings
+	var key := hash(rings)
+	if _smoothed.has(key):
+		return _smoothed[key]
+	var out := []
+	for i in rings.size() - 1:
+		out.append(rings[i])
+		var a: Array = rings[maxi(i - 1, 0)]
+		var b: Array = rings[i]
+		var c: Array = rings[i + 1]
+		var d: Array = rings[mini(i + 2, rings.size() - 1)]
+		var mid := []
+		for k in 4:
+			var p := [a, b, c, d].map(func(r: Array) -> float: return float(r[k]) if r.size() > k else 0.0)
+			var v: float = (-p[0] + 9.0 * p[1] + 9.0 * p[2] - p[3]) / 16.0
+			mid.append(clampf(v, minf(p[1], p[2]) - absf(p[1] - p[2]) * 0.15, maxf(p[1], p[2]) + absf(p[1] - p[2]) * 0.15) if k > 0 else (p[1] + p[2]) * 0.5)
+		out.append(mid)
+	out.append(rings[-1])
+	_smoothed[key] = out
+	return out
+
+
+static var _blob: QuadMesh
+
+
+## A soft dark patch for the ground under a person or animal, so feet look planted.
+static func shade(width: float) -> MeshInstance3D:
+	if _blob == null:
+		_blob = QuadMesh.new()
+		_blob.orientation = PlaneMesh.FACE_Y
+		var sh := Shader.new()
+		sh.code = """shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, shadows_disabled;
+void fragment() {
+	ALBEDO = vec3(0.01, 0.015, 0.03);
+	ALPHA = smoothstep(0.5, 0.08, length(UV - 0.5)) * 0.42;
+}"""
+		var m := ShaderMaterial.new()
+		m.shader = sh
+		_blob.material = m
+	var mi := MeshInstance3D.new()
+	mi.name = "Shade"
+	mi.mesh = _blob
+	mi.scale = Vector3(width, 1.0, width)
+	mi.position.y = 0.04
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+
 static var _lofts := {}
 static var _shifted := {}
 
@@ -161,10 +216,15 @@ static func _loft(rings: Array, lengthways: bool, square: float, sides: int) -> 
 		tris.append([end + 1, end - sides + k, end - sides + (k + 1) % sides])
 	# Wind every triangle to face away from the middle line, then average for smooth shading.
 	var flip := false
+	# Judged where the shape runs furthest along, as hems and collars turn back on themselves.
+	var at := 0
+	for i in rings.size() - 1:
+		if absf(rings[i + 1][0] - rings[i][0]) > absf(rings[at + 1][0] - rings[at][0]):
+			at = i
 	var mid_ring := Vector3.ZERO
 	for k in sides:
-		mid_ring += v[sides + k] / sides
-	var t0: Array = tris[2 * sides]
+		mid_ring += v[at * sides + k] / sides
+	var t0: Array = tris[at * 2 * sides]
 	if tris.size() > 2 * sides and (v[t0[1]] - v[t0[0]]).cross(v[t0[2]] - v[t0[0]]).dot(v[t0[0]] - mid_ring) > 0.0:
 		flip = true
 	var n := PackedVector3Array()
@@ -248,7 +308,9 @@ static func bake(root: Node3D, soft := 0.2, most := 0.05, patterns := true) -> v
 		var c := m.albedo_color
 		var glow := m.emission_energy_multiplier if m.emission_enabled else 0.0
 		var k := PLAIN
-		if patterns and glow == 0.0 and not lofted:
+		if p.has_meta("kind"):
+			k = int(p.get_meta("kind"))
+		elif patterns and glow == 0.0 and not lofted:
 			var size := p.mesh.get_aabb().size
 			if maxf(size.x, maxf(size.y, size.z)) > 0.45:
 				k = kind_of(c)

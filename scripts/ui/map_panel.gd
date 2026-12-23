@@ -130,7 +130,7 @@ func _draw_map() -> void:
 			found.append_array(map.sites(c))
 	var font := get_theme_default_font()
 	for f in found:
-		if _zoom > 2 or (research != null and not research.is_done(WorldMap.SITE_NEEDS[f["kind"]])):
+		if _zoom > 2 or (research != null and WorldMap.SITE_NEEDS[f["kind"]] != "" and not research.is_done(WorldMap.SITE_NEEDS[f["kind"]])):
 			continue
 		var at := to_screen(f["pos"].x, f["pos"].z)
 		MapMarkers.draw(v, f["kind"], at, 18.0 if _zoom < 2 else 11.0)

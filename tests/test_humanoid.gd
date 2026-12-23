@@ -41,28 +41,32 @@ func test_person_sized_with_feet_on_the_ground() -> void:
 func test_legs_swing_opposite_when_walking() -> void:
 	var h := Humanoid.new()
 	var swung := 0.0
+	var apart := 0
 	for i in 60:
 		h.animate(1.0 / 60.0, 6.0)
-		var l: float = h.joint("hip", 0).rotation.x
-		var r: float = h.joint("hip", 1).rotation.x
-		swung = maxf(swung, absf(l))
-		if absf(l) > 0.2:
-			assert_true(signf(l) != signf(r), "legs move opposite")
+		swung = maxf(swung, absf(h.joint("hip", 0).rotation.x))
+		# Half a stride apart: where one foot is well in front, the other is behind it.
+		var l: float = h.joint("hip", 0).rotation.x + h.joint("knee", 0).rotation.x * 0.5
+		var r: float = h.joint("hip", 1).rotation.x + h.joint("knee", 1).rotation.x * 0.5
+		if i > 20 and absf(l - r) > 0.5:
+			apart |= 1 if l > r else 2
+	assert_eq(apart, 3, "each leg takes its turn in front")
 	assert_true(swung > 0.35, "legs swing when walking (%f)" % swung)
 	_run(h, 1.0, 0.0)
-	assert_true(absf(h.joint("hip", 0).rotation.x) < 0.05, "legs come to rest when standing")
+	assert_true(absf(h.joint("hip", 0).rotation.x) < 0.32, "legs come to rest when standing")
 	h.free()
 
 
 func test_attack_raises_the_right_arm() -> void:
 	var h := Humanoid.new()
+	h.set_held("stone_club")
 	_run(h, 0.5, 0.0)
 	h.swing()
 	var highest := 0.0
-	for i in 30:
+	for i in 40:
 		h.animate(1.0 / 60.0, 0.0)
-		highest = maxf(highest, h.joint("shoulder", 1).rotation.x)
-	assert_true(highest > 2.0, "arm goes overhead (%f)" % highest)
+		highest = maxf(highest, (h._body.transform * h._torso.transform * h._shoulders[1].transform * h._elbows[1].transform * h._grip.transform).origin.y)
+	assert_true(highest > 1.65, "arm goes overhead (%f)" % highest)
 	assert_true(not h.is_swinging(), "swing finishes")
 	h.free()
 

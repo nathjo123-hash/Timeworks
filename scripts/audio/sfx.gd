@@ -6,7 +6,7 @@ extends RefCounted
 const RATE := 22050
 const AMBIENT_RATE := 11025
 const NAMES := ["footstep", "chop", "mine", "pick", "splash", "swing", "hit", "thud", "hurt", "coin", "place", "remove",
-		"eat", "machine_start", "machine_done", "chime", "level_up", "age_up", "click", "bow", "shot", "launch"]
+		"eat", "machine_start", "machine_done", "chime", "level_up", "age_up", "click", "bow", "shot", "launch", "zap", "rumble", "glow"]
 const AMBIENCE := ["wind", "birds", "crickets", "water", "rain"]
 
 static var _cache := {}
@@ -185,6 +185,28 @@ static func _make(name: String) -> AudioStreamWAV:
 			for i in out.size():
 				var t := float(i) / RATE
 				out[i] = (sin(TAU * 880.0 * t) + 0.5 * sin(TAU * 1320.0 * t)) * exp(-t * 6.0)
+		"zap":   # a bolt leaving your hand
+			out = _buf(0.35)
+			var phase := 0.0
+			for i in out.size():
+				var t := float(i) / RATE
+				phase += TAU * lerpf(900.0, 160.0, t / 0.35) / RATE
+				out[i] = (sin(phase) * 0.6 + rng.randf_range(-1.0, 1.0) * 0.35) * exp(-t * 9.0) * minf(t * 120.0, 1.0)
+		"rumble":   # the ground, or thunder
+			out = _buf(0.9)
+			var lp := 0.0
+			for i in out.size():
+				var t := float(i) / RATE
+				lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.06
+				out[i] = (lp * 3.2 + sin(TAU * 48.0 * t) * 0.5) * exp(-t * 4.0) * minf(t * 60.0, 1.0)
+		"glow":   # a warm rising shimmer
+			out = _buf(0.8)
+			for i in out.size():
+				var t := float(i) / RATE
+				var v := 0.0
+				for k in 4:
+					v += sin(TAU * [330.0, 415.0, 495.0, 660.0][k] * t) * smoothstep(k * 0.09, k * 0.09 + 0.06, t)
+				out[i] = v * 0.25 * sin(PI * minf(t / 0.8, 1.0))
 		"chime":
 			out = _arpeggio([523.25, 659.25, 783.99], 0.11, 0.7, 7.0)
 		"level_up":

@@ -19,10 +19,12 @@ var active := false
 var piece := "foundation"
 var rot_index := 0
 var removing := false
+var colour := 1      # which of BuildPieces.PAINTS the brush holds
 
 var _ghost: MeshInstance3D
 var _good: StandardMaterial3D
 var _bad: StandardMaterial3D
+var _paint_mat: StandardMaterial3D
 var _plan_mat: StandardMaterial3D   # blue: you can't afford it, so it goes down as a ghost
 var _plan := {}        # {ok, pos, rot, reason} for placing, or {ok, structure} for removing
 ## Drawing a belt: the first tap sets where it starts, the second where it ends.
@@ -33,6 +35,7 @@ var _line: Array[MeshInstance3D] = []   # preview of the belt being drawn (two s
 func _ready() -> void:
 	_good = _ghost_material(Color(0.3, 1.0, 0.4, 0.4))
 	_bad = _ghost_material(Color(1.0, 0.3, 0.25, 0.4))
+	_paint_mat = _ghost_material(Color(1, 1, 1, 0.5))
 	_plan_mat = _ghost_material(Color(0.35, 0.65, 1.0, 0.4))
 	_ghost = MeshInstance3D.new()
 	_ghost.visible = false
@@ -63,6 +66,9 @@ func stop() -> void:
 
 
 func choose(id: String) -> void:
+	if id.begins_with("paint:"):
+		colour = int(id.substr(6))
+		id = "paint"
 	piece = id
 	removing = false
 	_cancel_belt()
@@ -109,7 +115,13 @@ func _process(_d: float) -> void:
 
 
 func _plan_place() -> void:
-	var snapped := BuildGrid.snap(piece, aim_point(), rot_index)
+	if piece == "paint":
+		_plan_paint()
+		return
+	var turn := rot_index
+	if int(BuildPieces.get_piece(piece).get("turns", 2)) == 4:   # furniture starts out facing you
+		turn = posmod(roundi(rig.yaw / (PI / 2.0)) + rot_index, 4)
+	var snapped := BuildGrid.snap(piece, aim_point(), turn)
 	var pos: Vector3 = snapped["pos"]
 	var rot: float = snapped["rot"]
 	var reason := ""
@@ -125,12 +137,21 @@ func _plan_place() -> void:
 		_ghost.rotation = Vector3.ZERO
 		_ghost.material_override = _good if piece == "town_zone" else _plan_mat
 		return
+	if BuildPieces.LAND_TOOLS.has(piece):
+		_plan_land(pos)
+		return
 	var y := ground_for(piece, pos)
+	if BuildPieces.get_piece(piece)["layer"] == "hang":
+		var out := hang_offset(pos, rot)
+		if out <= 0.0:
+			reason = "Hang it on a wall"
+		else:
+			pos += Vector3(0, 0, out).rotated(Vector3.UP, rot)
 	if is_nan(y):
 		reason = "A roof needs a floor under it"
 		y = chunks.ground_height(pos.x, pos.z)
 	pos.y = y
-	if reason == "" and chunks.ground_height(pos.x, pos.z) < WorldGen.SEA_LEVEL + 0.1:
+	if reason == "" and piece != "bridge" and y < WorldGen.SEA_LEVEL + 0.1:
 		reason = "Can't build in water"
 	if reason == "" and BuildPieces.NEEDS_WATER.has(piece) and not BuildPieces.near_water(chunks.ground_height, pos, WorldGen.SEA_LEVEL):
 		reason = "Build it beside the water"
@@ -148,6 +169,95 @@ func _plan_place() -> void:
 	_ghost.global_position = pos + _ghost_offset(piece)
 	_ghost.rotation = Vector3(0, rot, 0)
 	_ghost.material_override = _bad if reason != "" else (_plan_mat if as_ghost else _good)
+
+
+## Flatten or raise: shows the square, and why not when it can't be done.
+func _plan_land(pos: Vector3) -> void:
+	var level := chunks.ground_height(player.global_position.x, player.global_position.z)
+	var land := Land.plan(piece, pos, level, state.structures + state.ghosts, chunks.ground_height, chunks.gen.height)
+	var reason: String = land["reason"]
+	if reason == "" and not inventory.has_tool("hoe"):
+		reason = "You need a digging stick to shape the ground"
+	elif reason == "" and not BuildPieces.can_afford(piece, inventory):
+		reason = "It takes %s to raise a square" % BuildPieces.cost_text(piece).to_lower()
+	var y := level if piece == "flatten" and level >= Land.DRY else chunks.ground_height(pos.x, pos.z) + Land.RAISE
+	_plan = {"ok": reason == "", "pos": pos, "rot": 0.0, "reason": reason, "points": land["points"]}
+	_ghost.visible = true
+	_ghost.global_position = Vector3(pos.x, y + 0.05, pos.z)
+	_ghost.rotation = Vector3.ZERO
+	_ghost.material_override = _good if reason == "" else _bad
+
+
+func _shape_land() -> bool:
+	for item in BuildPieces.PIECES[piece]["cost"]:
+		inventory.remove(item, BuildPieces.PIECES[piece]["cost"][item])
+	chunks.shape(_plan["points"])
+	# Whoever was standing there comes up with the ground.
+	var p := player.global_position
+	var ground := chunks.ground_height(p.x, p.z)
+	if p.y < ground and p.y > ground - 3.0:
+		player.global_position.y = ground + 0.1
+	message.emit("Levelled to where you stand" if piece == "flatten" else "Raised the ground")
+	return true
+
+
+## Paint: the thing nearest where you point takes the colour on the brush.
+func _plan_paint() -> void:
+	var s := _nearest(state.structures, func(id: String) -> bool: return BuildPieces.can_paint(id))
+	_plan = {"ok": not s.is_empty(), "structure": s, "reason": "Point at a wall, floor, roof or piece of furniture"}
+	_ghost.visible = not s.is_empty()
+	if s.is_empty():
+		return
+	_set_ghost_mesh(s["type"])
+	_ghost.global_position = state.structure_position(s) + _ghost_offset(s["type"])
+	_ghost.rotation = Vector3(0, s.get("rot", 0.0), 0)
+	var c: Color = BuildPieces.PAINTS[colour][1]
+	_paint_mat.albedo_color = Color(c.r, c.g, c.b, 0.55)
+	_ghost.material_override = _paint_mat
+
+
+func _paint() -> bool:
+	var s: Dictionary = _plan["structure"]
+	if int(s.get("paint", 0)) == colour:
+		message.emit("It's already that colour")
+		return false
+	if colour == 0:
+		s.erase("paint")
+	else:
+		s["paint"] = colour
+	structures.refresh(s)
+	message.emit("Painted it %s" % BuildPieces.PAINTS[colour][0].to_lower() if colour > 0 else "Back to how it was")
+	return true
+
+
+## How far out from the middle of the wall at pos something hung there sits; 0 when there is no wall.
+func hang_offset(pos: Vector3, rot: float) -> float:
+	for s in state.structures:
+		if not BuildPieces.HANG_WALLS.has(s["type"]):
+			continue
+		var sp := state.structure_position(s)
+		if absf(sin(float(s.get("rot", 0.0)) - rot)) < 0.1 and BuildGrid.footprint(s["type"], sp, float(s.get("rot", 0.0))).grow(0.05).has_point(Vector2(pos.x, pos.z)) \
+				and absf(sp.y - player.global_position.y) < 3.0:
+			return BuildPieces.get_piece(s["type"])["size"].z * 0.5 + 0.02
+	return 0.0
+
+
+## The nearest built thing to where you point that passes ok (type), or {}.
+func _nearest(list: Array, ok: Callable) -> Dictionary:
+	var aim := aim_point()
+	var best := {}
+	var best_d := REMOVE_REACH
+	for s in list:
+		if not ok.call(s["type"]):
+			continue
+		var d := Gatherer._flat_dist(state.structure_position(s), aim)
+		# Roofs hang over the floor below them, so the floor wins unless you look up.
+		if BuildPieces.ROOFS.has(s["type"]):
+			d += 1.5 if rig.pitch < 0.1 else -2.0
+		if d < best_d:
+			best_d = d
+			best = s
+	return best
 
 
 func _plan_remove() -> void:
@@ -182,7 +292,7 @@ func ground_for(id: String, pos: Vector3) -> float:
 		var h := -INF
 		for c in [Vector2(-2, -2), Vector2(2, -2), Vector2(-2, 2), Vector2(2, 2), Vector2.ZERO]:
 			h = maxf(h, chunks.ground_height(pos.x + c.x, pos.z + c.y))
-		return h + 0.15
+		return maxf(h + 0.15, WorldGen.SEA_LEVEL + 0.6) if id == "bridge" else h + 0.15
 	if BuildPieces.is_path(id):
 		var top := -INF
 		for c in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1), Vector2.ZERO]:
@@ -190,11 +300,11 @@ func ground_for(id: String, pos: Vector3) -> float:
 		return top + 0.04
 	var floor_top := NAN
 	for s in state.structures:
-		if BuildPieces.is_floor(s["type"]) and BuildGrid.on_foundation(pos, state.structure_position(s), 0.3 if id != "roof" else 0.1):
+		if BuildPieces.is_floor(s["type"]) and BuildGrid.on_foundation(pos, state.structure_position(s), 0.3 if not BuildPieces.ROOFS.has(id) else 0.1):
 			var top := float(s["pos"][1])
 			if is_nan(floor_top) or top > floor_top:
 				floor_top = top
-	if id == "roof":
+	if BuildPieces.ROOFS.has(id):
 		return floor_top
 	return floor_top if not is_nan(floor_top) else chunks.ground_height(pos.x, pos.z)
 
@@ -212,6 +322,10 @@ func confirm() -> bool:
 	if not _plan.get("ok", false):
 		message.emit(_plan.get("reason", "Can't build here"))
 		return false
+	if BuildPieces.LAND_TOOLS.has(piece):
+		return _shape_land()
+	if piece == "paint":
+		return _paint()
 	if BuildPieces.is_zone(piece):
 		var p: Vector3 = _plan["pos"]
 		var kind := state.toggle_zone(p.x, p.z, BuildPieces.ZONES[piece], p.y)
@@ -359,6 +473,14 @@ func _remove() -> bool:
 	if BuildPieces.is_storage(s["type"]) and not _chest_empty(s):
 		message.emit("Empty it first")
 		return false
+	if BuildPieces.HANG_WALLS.has(s["type"]):   # what hangs on a wall comes down with it
+		var on := BuildGrid.footprint(s["type"], state.structure_position(s), float(s.get("rot", 0.0))).grow(0.12)
+		for h in state.structures.duplicate():
+			if BuildPieces.get_piece(h["type"]).get("layer", "") == "hang" and on.has_point(Vector2(h["pos"][0], h["pos"][2])) and absf(h["pos"][1] - s["pos"][1]) < 1.0:
+				for item in BuildPieces.PIECES[h["type"]]["cost"]:
+					inventory.add(item, BuildPieces.PIECES[h["type"]]["cost"][item])
+				structures.remove(h)
+				state.remove_structure(h)
 	var cost: Dictionary = BuildPieces.PIECES[s["type"]]["cost"].duplicate()
 	var riding := Conveyors.contents(s)   # whatever was on the belt comes back too
 	for item in riding:
@@ -381,7 +503,7 @@ static func _chest_empty(s: Dictionary) -> bool:
 
 func _set_ghost_mesh(id: String) -> void:
 	var size: Vector3 = BuildPieces.get_piece(id).get("size", Vector3.ONE)
-	if id == "roof":
+	if id in ["roof", "tile_roof"]:
 		var prism := PrismMesh.new()
 		prism.size = Vector3(4.5, 1.6, 4.5)
 		_ghost.mesh = prism
@@ -392,10 +514,12 @@ func _set_ghost_mesh(id: String) -> void:
 
 
 static func _ghost_offset(id: String) -> Vector3:
-	if id == "roof":
-		return Vector3(0, 3.8, 0)
+	if BuildPieces.ROOFS.has(id):
+		return Vector3(0, 3.8 if id != "flat_roof" else 3.2, 0)
 	if BuildPieces.is_floor(id):
 		return Vector3(0, -0.2, 0)
+	if BuildPieces.get_piece(id).get("layer", "") == "hang":
+		return Vector3(0, 1.7, 0.05)
 	var size: Vector3 = BuildPieces.get_piece(id).get("size", Vector3.ONE)
 	return Vector3(0, size.y * 0.5, 0)
 

@@ -6,7 +6,7 @@ extends RefCounted
 
 const BUILDING_FOR := {"kiln": "kiln", "furnace": "bellows furnace", "blast_furnace": "blast furnace", "anvil": "anvil",
 	"windmill": "windmill", "foundry": "foundry", "factory": "factory"}
-const PLACES := {"copper_rock": "copper rocks", "tin_rock": "tin rocks", "iron_rock": "iron rocks", "coal_rock": "coal rocks",
+const PLACES := {"copper_rock": "copper rocks, outside or in caves", "tin_rock": "tin rocks", "iron_rock": "iron rocks, or deep caves", "coal_rock": "coal rocks, or deep caves",
 	"ember_rock": "glowing ember rocks", "ruin": "old ruins", "clay_pit": "clay pits near water", "rock": "grey rocks",
 	"pine": "trees", "fishing_spot": "ripples by the shore", "berry_bush": "berry bushes", "stick": "the ground",
 	"flint": "the ground", "fiber": "the ground", "wild_wheat": "wild wheat"}

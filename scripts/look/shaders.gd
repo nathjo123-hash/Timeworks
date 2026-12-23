@@ -36,12 +36,16 @@ static func noise() -> ImageTexture:
 static func material(name: String) -> ShaderMaterial:
 	if not _cache.has(name):
 		var sh := Shader.new()
-		sh.code = {"ground": GROUND, "water": WATER, "grass": GRASS, "surface": SURFACE, "sky": SKY, "foliage": FOLIAGE,
-			"rain": RAIN, "birds": BIRDS, "butterflies": BUTTERFLIES}[name]
+		sh.code = {"ground": GROUND.replace("MEADOW", MEADOW), "water": WATER.replace("SWELL", SWELL), "grass": GRASS.replace("MEADOW", MEADOW), "surface": SURFACE, "hide": hide_code(), "sky": SKY, "foliage": FOLIAGE,
+			"evergreen": FOLIAGE, "leaves": LEAVES, "falls": FALLS, "stone": STONE, "shore": SHORE.replace("SWELL", SWELL), "fish": FISH, "leap": LEAP, "ripples": RIPPLES, "rain": RAIN, "birds": BIRDS, "butterflies": BUTTERFLIES}[name]
 		var m := ShaderMaterial.new()
 		m.shader = sh
-		if name in ["ground", "water", "sky", "grass", "foliage"]:
+		if name in ["stone", "ground", "water", "sky", "grass", "foliage", "evergreen", "falls"]:
 			m.set_shader_parameter("noise_tex", noise())
+		if name in ["foliage", "evergreen"]:
+			m.set_shader_parameter("leaf_tex", LeafArt.texture())
+		if name == "evergreen":
+			m.set_shader_parameter("evergreen", 1.0)
 		_cache[name] = m
 	return _cache[name]
 
@@ -50,19 +54,113 @@ static func material(name: String) -> ShaderMaterial:
 ## and where you stand (grass leans away from your feet).
 static func weather(light: float, cloud: float, rain: float, at: Vector3) -> void:
 	var shade := light * (1.0 - cloud) * 0.42
-	for id in ["ground", "grass", "foliage"]:
+	for id in ["ground", "grass", "foliage", "evergreen"]:
 		material(id).set_shader_parameter("shade", shade)
 	material("ground").set_shader_parameter("wet", rain)
 	material("ground").set_shader_parameter("light", light)
 	material("surface").set_shader_parameter("wet", rain)
 	material("surface").set_shader_parameter("rim", 0.05 + 0.2 * light * (1.0 - cloud * 0.6))
 	material("surface").set_shader_parameter("lamps", 1.0 + 1.6 * (1.0 - light))
+	material("hide").set_shader_parameter("wet", rain)
+	material("stone").set_shader_parameter("wet", rain)
+	material("stone").set_shader_parameter("light", light)
+	material("hide").set_shader_parameter("rim", 0.09 + 0.26 * light * (1.0 - cloud * 0.6))
 	material("water").set_shader_parameter("rain", rain)
 	material("water").set_shader_parameter("sparkle", light * (1.0 - cloud))
 	material("grass").set_shader_parameter("feet", at)
-	for id in ["grass", "foliage"]:
+	material("water").set_shader_parameter("feet", at)
+	material("water").set_shader_parameter("wind", 1.0 + rain * 0.8 + cloud * 0.4)
+	material("shore").set_shader_parameter("wind", 1.0 + rain * 1.2 + cloud * 0.4)
+	material("ripples").set_shader_parameter("light", light)
+	material("falls").set_shader_parameter("light", light)
+	for id in ["grass", "foliage", "evergreen"]:
 		material(id).set_shader_parameter("wind", 1.0 + rain * 1.2 + cloud * 0.4)
 
+
+## The time of year, as weights from 0 to 1: blossom in spring, gold in autumn, snow lying in winter.
+static func season(spring: float, autumn: float, winter: float) -> void:
+	for id in ["ground", "grass", "foliage", "evergreen", "stone", "shore"]:
+		material(id).set_shader_parameter("season", Vector3(spring, autumn, winter))
+
+
+## Animals wear the same paint as everything else, but their skin bends. So the patterns come from where each bit
+## of skin was before it moved (CUSTOM0), and a second colour (CUSTOM2) can be laid on in stripes, spots or patches.
+static func hide_code() -> String:
+	var s := SURFACE.replace("opos = VERTEX;", "opos = CUSTOM0.xyz;\n\tmark = vec2(CUSTOM0.w, CUSTOM1.w);\n\tcol2 = pow(CUSTOM2.rgb, vec3(2.2));")
+	s = s.replace("onrm = NORMAL;", "onrm = CUSTOM1.xyz;")
+	s = s.replace("varying flat vec2 kind;", "varying flat vec2 kind;\nvarying vec2 mark;\nvarying vec3 col2;\n" + HIDE_TOOLS)
+	s = s.replace("void fragment() {\n\tvec3 c = col;", "void fragment() {\n\tvec3 c = col;\n" + HIDE_MARKS)
+	return s.replace("\t\t// Contact shade", HIDE_KINDS + "\t\t// Contact shade")
+
+
+const HIDE_TOOLS := """
+float grain(vec3 p) {
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	vec2 a = i.xy + i.z * vec2(37.0, 17.0);
+	vec4 h = fract(sin(vec4(dot(a, vec2(12.9898, 78.233)), dot(a + vec2(1.0, 0.0), vec2(12.9898, 78.233)),
+		dot(a + vec2(0.0, 1.0), vec2(12.9898, 78.233)), dot(a + vec2(1.0), vec2(12.9898, 78.233)))) * 43758.5453);
+	a += vec2(37.0, 17.0);
+	vec4 g = fract(sin(vec4(dot(a, vec2(12.9898, 78.233)), dot(a + vec2(1.0, 0.0), vec2(12.9898, 78.233)),
+		dot(a + vec2(0.0, 1.0), vec2(12.9898, 78.233)), dot(a + vec2(1.0), vec2(12.9898, 78.233)))) * 43758.5453);
+	h = mix(h, g, f.z);
+	vec2 m = mix(h.xz, h.yw, f.x);
+	return mix(m.x, m.y, f.y);
+}
+"""
+
+const HIDE_MARKS := """
+	int mk = int(mark.x + 0.5);
+	if (mk > 0) {
+		float on = 0.0;
+		float n1 = grain(opos * 9.0 + 3.0);
+		if (mk == 1) {          // stripes that break up and run down the sides
+			float s = sin(opos.z * 46.0 + (n1 - 0.5) * 5.0 + abs(opos.x) * 7.0);
+			on = smoothstep(0.35, 0.62, s + (grain(opos * 21.0) - 0.5) * 0.7);
+		} else if (mk == 2) {   // pale spots in loose rows
+			vec2 q = vec2(opos.z, opos.y * 1.1 + abs(opos.x) * 0.9) / 0.095;
+			q.x += 0.5 * mod(floor(q.y), 2.0);
+			vec2 id = floor(q);
+			vec2 d = fract(q) - 0.5 - 0.22 * (vec2(hash(id), hash(id + 7.0)) - 0.5);
+			on = 1.0 - smoothstep(0.17, 0.25, length(d) * (0.85 + 0.5 * hash(id + 3.0)));
+		} else if (mk == 3) {   // big patches
+			on = smoothstep(0.5, 0.53, grain(opos * 3.6 + 11.7) * 0.8 + n1 * 0.2);
+		} else if (mk == 4) {   // dapples
+			on = smoothstep(0.45, 0.75, grain(opos * 15.0)) * 0.6;
+		}
+		c = mix(c, col2, clamp(on * mark.y, 0.0, 1.0));
+	}
+"""
+
+const HIDE_KINDS := """
+		if (k == 11) {           // scales, in rows that overlap
+			vec2 q = vec2(opos.z, an.y > 0.75 ? opos.x : opos.y) / vec2(0.036, 0.03);
+			q.y += 0.5 * mod(floor(q.x), 2.0);
+			vec2 f = fract(q) - 0.5;
+			float close = 1.0 - smoothstep(0.006, 0.02, w);
+			float s = smoothstep(0.62, 0.3, length(f + vec2(0.12, 0.0)));
+			c *= mix(1.0, (0.62 + 0.5 * s) * (0.88 + 0.24 * hash(floor(q))), close) * (0.9 + 0.2 * grain(opos * 8.0));
+			rough = 0.55;
+		} else if (k == 12) {    // fleece: tight curls
+			vec3 q = opos * 34.0;
+			float g = grain(q) * 0.6 + grain(q * 2.1) * 0.4;
+			c *= (0.74 + 0.42 * g) * (0.86 + 0.28 * grain(opos * 9.0));
+			rough = 1.0;
+		} else if (k == 13) {    // feathers, each with a dark edge
+			vec2 q = vec2(opos.z * 0.9 + opos.y * 0.4, an.y > 0.75 ? opos.x : opos.y) / vec2(0.034, 0.026);
+			q.y += 0.5 * mod(floor(q.x), 2.0);
+			vec2 f = fract(q) - 0.5;
+			float close = 1.0 - smoothstep(0.005, 0.016, w);
+			c *= mix(1.0, (0.7 + 0.42 * smoothstep(0.6, 0.35, length(f + vec2(-0.1, 0.0)))) * (0.92 + 0.16 * hash(floor(q))), close);
+			rough = 0.9;
+		} else if (k == 14) {    // wet and shining: eyes and noses
+			rough = 0.12;
+		} else if (k == 15) {    // horn: rings along it
+			c *= 0.9 + 0.12 * sin((opos.x + opos.y + opos.z) * 260.0) * near;
+			rough = 0.5;
+		}
+"""
 
 ## The land. Vertex colours give the biome; the shader adds patches and grain, bare rock on steep slopes,
 ## and wet sand along the waterline.
@@ -73,10 +171,11 @@ uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform float shade = 0.0;     // how strong the shadows of passing clouds are
 uniform float wet = 0.0;
 uniform float light = 1.0;
+uniform vec3 season = vec3(0.0);   // spring, autumn, winter
 varying vec3 col;
 varying vec3 wpos;
 varying vec3 wnrm;
-
+MEADOW
 void vertex() {
 	col = pow(COLOR.rgb, vec3(2.2));
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -90,22 +189,38 @@ void fragment() {
 	vec3 c = col;
 	// Meadows: wide sweeps of golden and deep green grass, with smaller patches inside them.
 	vec3 wide = texture(noise_tex, wpos.xz * 0.0047).rgb;
-	c = mix(c, c * vec3(1.75, 1.18, 0.62), smoothstep(0.48, 0.72, wide.r) * 0.55 * green);
-	c = mix(c, c * vec3(0.5, 0.78, 0.72), smoothstep(0.5, 0.74, wide.g) * 0.6 * green);
-	c = mix(c, c * vec3(1.4, 1.08, 0.66), smoothstep(0.5, 0.75, big.r) * 0.55 * green);
-	c = mix(c, c * vec3(0.55, 0.76, 0.62), smoothstep(0.5, 0.78, big.g) * 0.65 * green);
+	c = meadow(c, wide, big, green);
 	// Worn earth showing through here and there, with crumbly edges.
 	float worn = smoothstep(0.655, 0.72, big.r * 0.62 + wide.b * 0.12 + fine.g * 0.26) * green;
 	c = mix(c, vec3(0.23, 0.155, 0.085) * (0.75 + 0.5 * fine.r), worn * 0.8);
+	// In the shade of the grass standing on it, as far out as the grass goes.
+	c *= 1.0 - 0.2 * green * (1.0 - worn) * (1.0 - smoothstep(24.0, 52.0, -VERTEX.z)) * (1.0 - season.z);
 	// Tiny pebbles, close up.
 	float near = 1.0 - smoothstep(10.0, 26.0, -VERTEX.z);
 	if (near > 0.01) {
 		float peb = smoothstep(0.7, 0.8, textureLod(noise_tex, wpos.xz * 0.37, 0.0).b * 0.6 + textureLod(noise_tex, wpos.zx * 0.53, 0.0).b * 0.45);
 		c = mix(c, vec3(0.27, 0.25, 0.22), peb * near * (0.12 + 0.5 * worn) * step(0.0, wpos.y));
 	}
-	c = mix(c, vec3(dot(c, vec3(0.33))), 0.2 * green) * mix(vec3(1.0), vec3(0.74, 0.66, 0.7), green);
+	c = settle(c, green);
+	// Between the tufts: short turf, combed this way and that, and darker down among the roots.
+	if (near > 0.01) {
+		vec2 comb = wpos.xz + (big.rg - 0.5) * 1.4;
+		float turf = textureLod(noise_tex, comb * vec2(2.3, 0.7), 0.0).b * 0.55 + textureLod(noise_tex, comb.yx * vec2(1.9, 0.55) + 0.37, 0.0).b * 0.45;
+		c *= mix(1.0, 0.4 + 0.8 * turf, near * green * (1.0 - worn) * (1.0 - season.z));
+	}
 	c *= 0.78 + 0.44 * fine.b;
 	c *= 0.9 + 0.2 * fine.r;
+	// Autumn dries the grass and drops leaves in drifts; winter lays snow.
+	c = mix(c, c * vec3(1.35, 0.98, 0.62), season.y * 0.6 * green);
+	if (season.y > 0.01) {
+		vec3 lf = textureLod(noise_tex, wpos.xz * 0.61, 0.0).rgb;
+		float litter = smoothstep(0.6, 0.72, lf.b * 0.6 + big.b * 0.45) * green;
+		c = mix(c, mix(vec3(0.42, 0.13, 0.03), vec3(0.55, 0.33, 0.05), lf.r), litter * season.y * 0.75);
+	}
+	if (season.z > 0.01) {
+		float lay = smoothstep(0.75, 0.2, wide.g * 0.35 + big.r * 0.4 + fine.g * 0.25 - season.z * 0.42) * step(0.25, wpos.y);
+		c = mix(c, vec3(0.8, 0.86, 0.94) * (0.92 + 0.1 * fine.r), lay * season.z * 0.92 * smoothstep(0.6, 0.85, wnrm.y));
+	}
 	// Steep ground is bare earth and rock.
 	float steep = 1.0 - smoothstep(0.72, 0.86, wnrm.y + (fine.r - 0.5) * 0.12);
 	if (steep > 0.01) {
@@ -128,6 +243,137 @@ void fragment() {
 }
 """
 
+## Rock (see Stones). Grain, layers, cracks, lichen, moss and snow all come from where it stands in the world.
+const STONE := """
+shader_type spatial;
+render_mode diffuse_lambert, specular_schlick_ggx;
+uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
+uniform float wet = 0.0;
+uniform float light = 1.0;
+uniform vec3 season = vec3(0.0);
+varying vec3 col;
+varying vec3 wpos;
+varying vec3 wnrm;
+varying float low;
+varying flat float ore;
+varying flat float solid;
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+
+vec3 three(vec3 p, vec3 b) {
+	return texture(noise_tex, p.zy).rgb * b.x + texture(noise_tex, p.xz).rgb * b.y + texture(noise_tex, p.xy).rgb * b.z;
+}
+
+void vertex() {
+	col = pow(COLOR.rgb, vec3(2.2));
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wnrm = normalize(mat3(MODEL_MATRIX) * NORMAL);
+	low = VERTEX.y;
+	ore = UV.x;
+	solid = UV2.y;
+}
+
+void fragment() {
+	vec3 b = pow(abs(wnrm), vec3(4.0));
+	b /= b.x + b.y + b.z;
+	float far = -VERTEX.z;
+	float near = 1.0 - smoothstep(14.0, 34.0, far);
+	vec3 big = three(wpos * 0.13, b);
+	vec3 fine = three(wpos * 0.71 + 0.3, b);
+	vec3 c = col;
+	float rough = 0.92;
+	float metal = 0.0;
+	float h = big.r * 0.6 + fine.g * 0.35 + fine.b * 0.12;
+	vec3 glow = vec3(0.0);
+	int kind = int(ore + 0.5);
+	if (solid < 0.5) {
+		// Warm and cool patches, faint layers, and cracks that wander across.
+		c *= mix(vec3(0.8, 0.79, 0.78), vec3(1.25, 1.14, 0.98), smoothstep(0.32, 0.68, big.r));
+		float band = sin(wpos.y * 13.0 + big.g * 9.0 + wpos.x * 1.3);
+		c *= 1.0 + 0.09 * band * near;
+		c *= 0.78 + 0.44 * fine.b;
+		float crack = min(abs(big.g - 0.5) * 1.0, abs(fine.r - 0.52) * 1.7);
+		float line = 1.0 - smoothstep(0.004, 0.022, crack);
+		c *= 1.0 - 0.6 * line * near;
+		h -= line * 0.35;
+		// Lichen: pale rings and a few in mustard.
+		float spot = smoothstep(0.66, 0.7, fine.g * 0.7 + big.b * 0.35);
+		c = mix(c, mix(vec3(0.42, 0.45, 0.36), vec3(0.5, 0.36, 0.09), step(0.52, big.r)), spot * 0.6 * step(ore, 0.5) * near);
+		if (kind > 0 && UV.y > 0.0) {
+			// Seams of ore threading through the stone.
+			float seam = 1.0 - smoothstep(0.0, 0.05, abs(big.b * 0.55 + fine.r * 0.45 - 0.5));
+			seam *= smoothstep(0.42, 0.6, big.r + 0.12) * UV.y;
+			vec3 vein = kind == 1 ? vec3(0.66, 0.25, 0.08) : (kind == 2 ? vec3(0.62, 0.67, 0.74) : (kind == 3 ? vec3(0.42, 0.13, 0.05) : (kind == 4 ? vec3(0.018, 0.018, 0.022) : (kind == 5 ? vec3(1.0, 0.3, 0.03) : vec3(0.4, 0.62, 1.0)))));
+			if (kind == 1) { vein = mix(vein, vec3(0.1, 0.42, 0.31), smoothstep(0.5, 0.62, fine.g)); }
+			c = mix(c, vein, seam * 0.9);
+			metal = seam * (kind < 4 ? 0.5 : 0.0);
+			rough = mix(rough, 0.35, seam);
+			if (kind == 5) { glow += vein * seam * (1.5 + 0.6 * sin(TIME * 1.4 + wpos.x * 2.0)); }
+			if (kind == 6) { glow += vein * seam * 0.4; }
+		}
+		if (kind == 7) {     // flint: smooth and glassy where it has split
+			rough = 0.28;
+			h *= 0.25;
+		}
+	} else {
+		c *= 0.75 + 0.5 * fine.b;
+		rough = kind == 4 ? 0.22 : 0.3;
+		metal = kind < 4 ? 0.55 : 0.0;
+		if (kind == 1) { c = mix(c, vec3(0.12, 0.46, 0.34), smoothstep(0.5, 0.6, big.g * 0.4 + fine.g * 0.62)); }
+		if (kind == 3) { c = mix(c, vec3(0.5, 0.22, 0.05), smoothstep(0.45, 0.62, fine.g)); }
+		if (kind == 5) { glow += c * (1.7 + 0.5 * sin(TIME * 1.7 + wpos.z * 3.0)); }
+		if (kind == 6) { glow += c * 0.75; }
+		h *= 0.5;
+	}
+	// Now and then a face catches the light, so ore is easy to spot.
+	if (kind > 0 && kind < 5 && far < 45.0) {
+		vec3 cell = floor(wpos * 17.0);
+		float r = hash(cell.xz + cell.y * 7.3);
+		float wink = smoothstep(0.965, 1.0, sin(TIME * (0.7 + r) + r * 40.0 + dot(VIEW, vec3(9.0, 7.0, 5.0))));
+		glow += vec3(1.0, 0.95, 0.85) * wink * step(0.72, r) * (solid > 0.5 ? 0.85 : 0.0) * light;
+	}
+	// Moss gathers on top, in the cracks first; snow lies over everything in winter.
+	float top = wnrm.y + (big.r - 0.5) * 0.9 + (fine.g - 0.5) * 0.35;
+	float moss = smoothstep(0.5, 0.72, top) * UV2.x;
+	vec3 green = mix(vec3(0.06, 0.12, 0.022), vec3(0.17, 0.26, 0.05), fine.b);
+	c = mix(c, mix(green, green * vec3(1.5, 0.95, 0.5), season.y * 0.6), moss * 0.92);
+	h += moss * (0.15 + 0.3 * fine.b);
+	rough = mix(rough, 1.0, moss);
+	if (season.z > 0.01 && wpos.y > -50.0) {
+		float snow = smoothstep(0.52, 0.66, top + season.z * 0.12) * season.z;
+		c = mix(c, vec3(0.8, 0.86, 0.94), snow);
+		glow *= 1.0 - snow;
+		rough = mix(rough, 1.0, snow);
+		metal *= 1.0 - snow;
+	}
+	// Damp and dirty at the foot.
+	c *= mix(0.5, 1.0, smoothstep(-0.05, 0.32, low));
+	c *= 1.0 - 0.35 * wet;
+	// Relief, from how the pattern changes across the screen.
+	if (near > 0.01) {
+		vec3 dx = dFdx(VERTEX);
+		vec3 dy = dFdy(VERTEX);
+		vec3 r1 = cross(dy, NORMAL);
+		vec3 r2 = cross(NORMAL, dx);
+		float det = dot(dx, r1);
+		vec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2) * 0.16 * near;
+		NORMAL = normalize(abs(det) * NORMAL - grad);
+	}
+	ALBEDO = c;
+	ROUGHNESS = mix(rough, 0.25, wet * 0.7);
+	METALLIC = metal;
+	SPECULAR = 0.35;
+	EMISSION = glow;
+}
+"""
+
+## How the sea rises and falls, shared by the water and whatever floats on it.
+const SWELL := """
+float swell(vec2 p) {
+	return sin(p.x * 0.35 + TIME * 1.1) * 0.5 + sin(p.y * 0.28 - TIME * 0.9) * 0.5 + sin((p.x + p.y) * 0.71 + TIME * 1.7) * 0.22;
+}
+"""
+
 ## The sea. COLOR.r is how deep the water is there (0 at the shore, 1 at 6 m).
 const WATER := """
 shader_type spatial;
@@ -136,53 +382,194 @@ uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform float light = 1.0;
 uniform float sparkle = 1.0;
 uniform float rain = 0.0;
+uniform float wind = 1.0;
+uniform vec3 feet = vec3(0.0, 100.0, 0.0);
 varying float depth;
 varying vec3 wpos;
-
+varying float crest;
+SWELL
 void vertex() {
 	depth = COLOR.r;
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float a = min(depth * 3.0, 1.0);
-	VERTEX.y += (sin(wpos.x * 0.35 + TIME * 1.1) + sin(wpos.z * 0.28 - TIME * 0.9)) * 0.05 * a;
+	crest = swell(wpos.xz);
+	VERTEX.y += crest * mix(0.02, 0.11, min(depth * 2.0, 1.0)) * wind;
 }
 
 void fragment() {
-	vec2 uv = wpos.xz * 0.05;
-	vec2 a = texture(noise_tex, uv + vec2(TIME * 0.012, TIME * 0.008)).rg;
-	vec2 b = texture(noise_tex, uv * 2.3 - vec2(TIME * 0.018, -TIME * 0.011)).rg;
-	vec2 bump = (a + b - 1.0);
-	vec3 n = normalize(vec3(bump.x * 0.5, 1.0, bump.y * 0.5));
+	vec2 p = wpos.xz;
+	float far = -VERTEX.z;
+	// Slopes: the long swell, then two sheets of ripples sliding across each other.
+	vec2 slope = vec2(cos(p.x * 0.35 + TIME * 1.1) * 0.35, -cos(p.y * 0.28 - TIME * 0.9) * -0.28) * 0.12;
+	vec3 a = texture(noise_tex, p * 0.052 + vec2(TIME * 0.013, TIME * 0.008)).rgb;
+	vec3 b = texture(noise_tex, p * 0.121 - vec2(TIME * 0.021, -TIME * 0.013)).rgb;
+	vec3 e = texture(noise_tex, p * 0.37 + vec2(-TIME * 0.034, TIME * 0.027)).rgb;
+	slope += (a.rg + b.gr - 1.0) * 0.42 * wind + (e.rg - 0.5) * 0.4 * (1.0 - smoothstep(18.0, 60.0, far));
+	// Rings spreading from you as you wade.
+	vec2 off = p - feet.xz;
+	float r = length(off);
+	float wade = (1.0 - smoothstep(1.2, 4.2, r)) * step(feet.y, 0.06) * step(-3.0, feet.y);
+	float ring = sin(r * 7.5 - TIME * 6.5) * wade;
+	slope += off / max(r, 0.05) * ring * 0.35;
+	vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
-	vec3 shallow = vec3(0.10, 0.46, 0.46);
-	vec3 deep = vec3(0.012, 0.085, 0.20);
-	vec3 c = mix(shallow, deep, smoothstep(0.0, 0.6, depth));
-	c *= 0.85 + 0.5 * a.x * b.y;
-	// Foam: a line that breathes in and out at the shore, and a few flecks further out.
-	float edge = 0.035 + 0.02 * sin(TIME * 0.8 + wpos.x * 0.3 + wpos.z * 0.2);
-	float foam = 1.0 - smoothstep(edge * 0.5, edge + 0.03, depth + (a.r - 0.5) * 0.08);
-	foam = max(foam, smoothstep(0.66, 0.74, b.r * 0.6 + a.g * 0.5) * 0.35 * (1.0 - smoothstep(0.1, 0.5, depth)));
-	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
-	c = mix(c, vec3(0.42, 0.58, 0.72) * light, fres * 0.6);
+	if (!FRONT_FACING) { NORMAL = -NORMAL; }
+	// Turquoise over the sand, then blue, then nearly black.
+	vec3 c = mix(vec3(0.06, 0.31, 0.3), vec3(0.014, 0.16, 0.26), smoothstep(0.0, 0.38, depth));
+	c = mix(c, vec3(0.006, 0.055, 0.14), smoothstep(0.3, 1.0, depth));
+	c *= 0.82 + 0.4 * a.r;
+	c += vec3(0.0, 0.07, 0.055) * smoothstep(0.1, 0.9, crest) * smoothstep(0.1, 0.4, depth);     // light through the crests
+	// Foam: lines of surf rolling in, a lacy edge at the sand, and white horses out at sea when it blows.
+	float lace = smoothstep(0.5, 0.64, b.g * 0.5 + e.b * 0.55);
+	float roll = fract(depth * 5.5 + TIME * 0.13 + (a.g - 0.5) * 0.9);
+	float surf = smoothstep(0.0, 0.05, roll) * smoothstep(0.2, 0.05, roll) * smoothstep(0.2, 0.05, depth) * smoothstep(0.42, 0.6, a.b * 0.5 + b.r * 0.5) * smoothstep(0.004, 0.03, depth);
+	float edge = 1.0 - smoothstep(0.003, 0.016 + 0.006 * sin(TIME * 0.8 + p.x * 0.3 + p.y * 0.2), depth + (b.r - 0.5) * 0.02);
+	float horses = smoothstep(0.66, 0.74, a.b * 0.45 + b.r * 0.62) * smoothstep(0.25, 0.6, depth) * smoothstep(0.2, 0.8, crest) * (wind - 0.7);
+	float foam = clamp(max(surf * lace * 0.9, edge * (0.35 + 0.65 * lace)) + horses * lace * 0.8 + max(ring, 0.0) * wade * 0.3, 0.0, 1.0);
+	// The sky in it, more the lower you look.
+	vec3 v = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+	float fres = 0.02 + 0.98 * pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 5.0);
+	vec3 up = reflect(-v, n);
+	vec3 sky = mix(vec3(0.62, 0.73, 0.82), vec3(0.16, 0.36, 0.66), smoothstep(0.0, 0.55, up.y)) * (0.05 + 0.95 * light) * (1.0 - rain * 0.35);
 	// Rings from raindrops, and glints of sun on the ripples.
 	if (rain > 0.01) {
-		vec2 cell = floor(wpos.xz * 1.6);
-		float r = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
-		float t = fract(TIME * 1.1 + r * 7.0);
-		vec2 q = fract(wpos.xz * 1.6) - 0.3 - 0.4 * vec2(r, fract(r * 17.0));
-		c += vec3(0.35) * light * rain * (1.0 - t) * smoothstep(0.05, 0.0, abs(length(q) - t * 0.35));
+		vec2 cell = floor(p * 1.6);
+		float q = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+		float t = fract(TIME * 1.1 + q * 7.0);
+		vec2 at = fract(p * 1.6) - 0.3 - 0.4 * vec2(q, fract(q * 17.0));
+		c += vec3(0.35) * light * rain * (1.0 - t) * smoothstep(0.05, 0.0, abs(length(at) - t * 0.35));
 	}
-	vec3 g1 = texture(noise_tex, wpos.xz * 0.31 + TIME * 0.03).rgb;
-	vec3 g2 = texture(noise_tex, wpos.xz * 0.27 - TIME * 0.026).rgb;
-	c += vec3(1.0, 0.97, 0.86) * sparkle * smoothstep(0.42, 0.5, g1.b * g2.b) * 0.8;
-	ALBEDO = mix(c, vec3(0.9, 0.95, 0.96), foam);
-	ALPHA = clamp(mix(0.55, 0.95, smoothstep(0.0, 0.35, depth)) + foam * 0.4 + fres * 0.3, 0.0, 1.0);
-	ROUGHNESS = mix(0.12, 0.8, foam);
-	SPECULAR = 0.55;
+	vec3 g2 = texture(noise_tex, p * 0.27 - TIME * 0.026).rgb;
+	float glint = smoothstep(0.5, 0.56, e.b * g2.b) * sparkle;
+	ALBEDO = mix(c, vec3(0.92, 0.96, 0.97), foam);
+	EMISSION = sky * fres * 0.72 * (1.0 - foam) + vec3(1.0, 0.95, 0.82) * glint * 0.55;
+	ALPHA = clamp(mix(0.42, 0.96, smoothstep(0.0, 0.42, depth)) * smoothstep(-0.002, 0.012, depth + 0.004) + foam * 0.5 + fres * 0.5, 0.0, 1.0);
+	ROUGHNESS = mix(0.09, 0.85, foam);
+	SPECULAR = 0.5;
 }
 """
 
-## Grass tufts. COLOR (per tuft) is the ground's colour there; its alpha picks a flower (1 = none).
-## UV.y is height up the blade; UV.x = 1 marks the flower head, which only shows on flowering tufts.
+## Reeds, lily pads and water weed (see Shore).
+const SHORE := """
+shader_type spatial;
+render_mode diffuse_lambert, specular_disabled, cull_disabled;
+uniform float wind = 1.0;
+uniform vec3 season = vec3(0.0);
+varying vec3 col;
+SWELL
+void vertex() {
+	vec3 o = MODEL_MATRIX[3].xyz;
+	col = pow(COLOR.rgb, vec3(2.2));
+	float t = TIME * 1.6 + o.x * 0.5 + o.z * 0.4;
+	if (UV.x < 0.5) {
+		float up = UV.y * UV.y;
+		VERTEX += vec3(sin(t) * 0.09 + 0.05, 0.0, cos(t * 0.8) * 0.06) * up * wind;
+		col = mix(col, col * vec3(1.7, 1.15, 0.6), max(season.y, season.z) * 0.8);
+	} else if (UV.x < 1.5 || UV.x > 2.5) {
+		VERTEX.y += swell(o.xz) * 0.02 + 0.012 + sin(t * 1.3 + VERTEX.x * 5.0) * 0.006;
+		if (UV.x > 2.5) { VERTEX *= step(0.5, COLOR.a) * step(season.z, 0.4); }
+		VERTEX *= 1.0 - 0.9 * smoothstep(0.5, 0.9, season.z);
+	} else {
+		VERTEX += vec3(sin(t * 0.7 + VERTEX.y * 2.4), 0.0, cos(t * 0.6 + VERTEX.y * 2.0)) * 0.16 * UV.y;
+	}
+	NORMAL = vec3(0.0, 1.0, 0.0);
+}
+void fragment() {
+	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+	ALBEDO = col;
+	BACKLIGHT = col * 0.35;
+}
+"""
+
+## Shoals. COLOR of each fish: where it is in its circle, how wide the circle, how fast, and which sort it is.
+const FISH := """
+shader_type spatial;
+render_mode diffuse_lambert, cull_disabled;
+varying vec3 col;
+void vertex() {
+	vec4 me = COLOR;
+	float u = UV.x;
+	VERTEX.x += sin(TIME * 9.0 * (0.6 + abs(me.z)) + me.x * 9.0 - u * 4.5) * u * u * 0.055;
+	float a = TIME * me.z + me.x + sin(TIME * 0.3 + me.x) * 0.4;
+	float way = me.z > 0.0 ? 3.14159 : 0.0;
+	float turn = -a + way;
+	float c = cos(turn);
+	float s = sin(turn);
+	vec3 v = VERTEX;
+	VERTEX = vec3(v.x * c + v.z * s, v.y, v.z * c - v.x * s) + vec3(cos(a), sin(TIME * 0.5 + me.x * 3.0) * 0.06, sin(a)) * vec3(me.y, 1.0, me.y);
+	NORMAL = vec3(NORMAL.x * c + NORMAL.z * s, NORMAL.y, NORMAL.z * c - NORMAL.x * s);
+	vec3 tint = me.w < 0.4 ? vec3(0.75, 0.85, 0.9) : (me.w < 0.7 ? vec3(1.0, 0.45, 0.12) : vec3(0.95, 0.8, 0.25));
+	col = mix(vec3(0.1, 0.14, 0.16), vec3(0.85, 0.85, 0.78), UV.y) * tint;
+}
+void fragment() { ALBEDO = col; ROUGHNESS = 0.35; }
+"""
+
+const LEAP := """
+shader_type spatial;
+render_mode diffuse_lambert, cull_disabled;
+varying vec3 col;
+void vertex() {
+	vec3 o = MODEL_MATRIX[3].xyz;
+	float t = TIME * (0.21 + UV.y * 0.06) + UV.y * 0.47 + fract(o.x * 0.37 + o.z * 0.71);
+	float turn = floor(t) * 2.4 + UV.y * 2.0;
+	float u = fract(t) / 0.2;
+	float on = step(u, 1.0);
+	VERTEX *= 1.7;
+	VERTEX.x += sin(TIME * 22.0 - UV.x * 4.0) * UV.x * UV.x * 0.06;
+	float lean = cos(u * 3.14159) * 1.15;          // nose up, over, and down again
+	float y = VERTEX.y * cos(lean) - VERTEX.z * sin(lean);
+	float z = VERTEX.y * sin(lean) + VERTEX.z * cos(lean);
+	vec3 v = vec3(VERTEX.x, y + sin(u * 3.14159) * 0.85 - 0.15, z + (0.5 - u) * 1.3);
+	float c = cos(turn);
+	float s = sin(turn);
+	VERTEX = vec3(v.x * c + v.z * s, v.y, v.z * c - v.x * s) * on;
+	col = pow(COLOR.rgb, vec3(2.2)) * vec3(0.8, 0.95, 1.05);
+}
+void fragment() { ALBEDO = col; ROUGHNESS = 0.2; SPECULAR = 0.7; }
+"""
+
+const RIPPLES := """
+shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, shadows_disabled, cull_disabled;
+uniform float light = 1.0;
+void vertex() { VERTEX.y += 0.09; }
+void fragment() {
+	vec2 q = (UV - 0.5) * 2.0;
+	float r = length(q);
+	float a = 0.0;
+	for (int k = 0; k < 3; k++) {
+		float t = fract(TIME * 0.32 + float(k) / 3.0);
+		vec2 at = q - 0.16 * vec2(sin(float(k) * 2.1), cos(float(k) * 2.1));
+		a += smoothstep(0.035, 0.0, abs(length(at) - t * 0.85)) * (1.0 - t);
+	}
+	float bub = 0.0;
+	for (int k = 0; k < 5; k++) {
+		float t = fract(TIME * 0.8 + float(k) * 0.37);
+		vec2 at = q - 0.34 * vec2(sin(float(k) * 2.4 + floor(TIME * 0.8 + float(k) * 0.37)), cos(float(k) * 1.7));
+		bub += smoothstep(0.045 * t, 0.03 * t, length(at)) * (1.0 - t);
+	}
+	ALBEDO = vec3(0.86, 0.94, 0.98) * (0.12 + 0.88 * light);
+	ALPHA = clamp(a * 0.7 + bub * 0.6, 0.0, 0.85) * smoothstep(1.0, 0.7, r);
+}
+"""
+
+## The colours of open grassland, shared by the ground and the grass that stands on it so that one grows out of
+## the other: wide sweeps of gold and deep green, with smaller patches inside them.
+const MEADOW := """
+vec3 meadow(vec3 c, vec3 wide, vec3 big, float green) {
+	c = mix(c, c * vec3(1.75, 1.18, 0.62), smoothstep(0.48, 0.72, wide.r) * 0.55 * green);
+	c = mix(c, c * vec3(0.5, 0.78, 0.72), smoothstep(0.5, 0.74, wide.g) * 0.6 * green);
+	c = mix(c, c * vec3(1.4, 1.08, 0.66), smoothstep(0.5, 0.75, big.r) * 0.55 * green);
+	return mix(c, c * vec3(0.55, 0.76, 0.62), smoothstep(0.5, 0.78, big.g) * 0.65 * green);
+}
+vec3 settle(vec3 c, float green) {
+	return mix(c, vec3(dot(c, vec3(0.33))), 0.2 * green) * mix(vec3(1.0), vec3(0.74, 0.66, 0.7), green);
+}
+"""
+
+## Grass and wild flowers (see Grass). COLOR (per tuft) is the ground's colour there; its alpha picks a flower
+## (1 = none). VERTEX runs up the middle of each blade and NORMAL points sideways across it; UV2.x is how wide it is
+## there. UV.y is how far up; UV.x says what it is: 0 a blade, 0.25 a blade only seen close by, 0.5 a seed head,
+## 0.75 a petal, 1 the middle of a flower.
 const GRASS := """
 shader_type spatial;
 render_mode diffuse_lambert, specular_disabled, cull_disabled;
@@ -190,35 +577,53 @@ uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform float shade = 0.0;     // how strong the shadows of passing clouds are
 uniform float wind = 1.0;
 uniform vec3 feet = vec3(0.0);
+uniform vec3 season = vec3(0.0);
 varying vec3 col;
-
+varying float thin;
+MEADOW
 void vertex() {
 	vec3 origin = MODEL_MATRIX[3].xyz;
 	float far = distance(origin, CAMERA_POSITION_WORLD);
-	float keep = 1.0 - smoothstep(38.0, 52.0, far);
-	bool flower = COLOR.a < 0.95;
-	if (UV.x > 0.5 && !flower) { keep = 0.0; }
-	VERTEX *= keep;
-	float t = TIME * 1.7 + origin.x * 0.35 + origin.z * 0.27;
-	float gust = 0.6 + 0.4 * sin(TIME * 0.4 + origin.x * 0.05);
-	VERTEX.x += sin(t) * 0.11 * UV.y * UV.y * gust * keep * wind;
-	VERTEX.z += cos(t * 0.8) * 0.07 * UV.y * UV.y * gust * keep * wind;
+	float keep = 1.0 - smoothstep(38.0, 54.0, far);
+	float mine = fract(origin.x * 7.31 + origin.z * 3.17);      // each tuft a little different
+	if (UV.x > 0.2 && UV.x < 0.3) { keep *= 1.0 - smoothstep(11.0, 17.0, far); }
+	if (UV.x > 0.4 && UV.x < 0.6 && mine > 0.16) { keep = 0.0; }
+	if (UV.x > 0.4) { keep *= step(season.z, 0.5); }
+	// What is left further off is broader, so a field looks as full as it does at your feet.
+	float broad = UV.x < 0.3 ? 1.0 + 1.5 * smoothstep(8.0, 30.0, far) : 1.0;
+	VERTEX = (VERTEX + NORMAL * UV2.x * broad) * keep;
+	float up = UV.y * UV.y;
+	// Gusts roll across the field in long waves, and every blade shivers on its own.
+	float gust = textureLod(noise_tex, origin.xz * 0.011 - vec2(TIME * 0.055, TIME * 0.031), 0.0).r;
+	gust = smoothstep(0.35, 0.72, gust);
+	float t = TIME * 2.3 + origin.x * 0.6 + origin.z * 0.45 + UV2.y * 5.0;
+	vec3 blow = vec3(0.8, 0.0, 0.45) * (0.05 + 0.3 * gust) + vec3(sin(t), 0.0, cos(t * 0.83)) * (0.035 + 0.04 * gust);
 	// Leans away from your feet. (The tuft is turned, so turn the push back into its own space.)
 	vec2 away = origin.xz - feet.xz;
 	float push = (1.0 - smoothstep(0.25, 1.1, length(away))) * step(abs(origin.y - feet.y), 1.2);
-	vec3 lean = vec3(normalize(away + vec2(0.001)).x, 0.0, normalize(away + vec2(0.001)).y) * push * 0.45 * UV.y;
+	vec2 aside = normalize(away + vec2(0.001));
+	vec3 lean = blow * up * wind * keep * 0.8 + vec3(aside.x, 0.0, aside.y) * push * 0.4 * UV.y;
 	VERTEX += transpose(mat3(normalize(MODEL_MATRIX[0].xyz), normalize(MODEL_MATRIX[1].xyz), normalize(MODEL_MATRIX[2].xyz))) * lean;
-	VERTEX.y *= 1.0 - 0.45 * push;
+	VERTEX.y *= 1.0 - 0.5 * push - 0.18 * gust * UV.y * wind;
+	VERTEX.y *= 1.0 - 0.3 * season.z;
 	vec3 base = pow(COLOR.rgb, vec3(2.2));
-	// Matches the sweeps of gold and deep green in the ground under it.
 	vec3 wide = textureLod(noise_tex, origin.xz * 0.0047, 0.0).rgb;
 	vec3 big = textureLod(noise_tex, origin.xz * 0.021, 0.0).rgb;
-	base = mix(base, base * vec3(1.75, 1.18, 0.62), smoothstep(0.48, 0.72, wide.r) * 0.7);
-	base = mix(base, base * vec3(0.55, 0.8, 0.7), smoothstep(0.5, 0.74, wide.g) * 0.6);
-	base = mix(base, base * vec3(1.4, 1.05, 0.6), smoothstep(0.5, 0.75, big.r) * 0.5);
-	col = mix(base * 0.38, base * vec3(1.12, 1.0, 0.66), UV.y);
-	if (UV.x > 0.5) {
-		col = COLOR.a < 0.3 ? vec3(0.95, 0.72, 0.08) : (COLOR.a < 0.6 ? vec3(0.85, 0.85, 0.82) : (fract(origin.x * 3.7) < 0.5 ? vec3(0.62, 0.2, 0.62) : vec3(0.8, 0.12, 0.1)));
+	base = settle(meadow(base, wide, big, 1.0), 1.0);
+	base *= mix(vec3(0.86, 0.95, 0.9), vec3(1.2, 1.08, 0.85), mine) * (0.88 + 0.24 * UV2.y);
+	// Dark and cool among the roots, warm and bright where the light gets to it. Paler where a gust turns it over.
+	float lit = mix(UV.y, 0.55, smoothstep(20.0, 50.0, far));
+	col = mix(base * vec3(0.42, 0.5, 0.5), base * vec3(1.75, 1.62, 1.2), lit) * (1.0 + 0.32 * gust * UV.y);
+	col = mix(col, col * vec3(1.45, 0.98, 0.5), season.y * 0.65);
+	col = mix(col, mix(col * vec3(1.1, 1.0, 0.9), vec3(0.75, 0.82, 0.9), UV.y * 0.8), season.z * 0.8);
+	thin = UV.y;
+	if (UV.x > 0.4) {
+		float sort = floor(mine * 5.0 + COLOR.a * 3.0);
+		sort = mod(sort, 5.0);
+		vec3 petal = sort < 1.0 ? vec3(0.86, 0.86, 0.82) : (sort < 2.0 ? vec3(0.9, 0.62, 0.05) : (sort < 3.0 ? vec3(0.75, 0.07, 0.05) : (sort < 4.0 ? vec3(0.36, 0.2, 0.7) : vec3(0.85, 0.36, 0.55))));
+		vec3 heart = sort < 1.0 ? vec3(0.9, 0.6, 0.05) : (sort < 3.0 ? vec3(0.12, 0.07, 0.03) : vec3(0.92, 0.8, 0.3));
+		if (UV.x < 0.6) { col = mix(base * 1.2, vec3(0.52, 0.42, 0.2), UV.y); thin = 0.4; }
+		else { col = UV.x < 0.9 ? petal * (0.72 + 0.28 * UV2.y) : heart; thin = 0.2; }
 	}
 	col *= 1.0 - shade * smoothstep(0.47, 0.62, textureLod(noise_tex, origin.xz * 0.0031 + TIME * 0.0016, 0.0).r);
 	NORMAL = vec3(0.0, 1.0, 0.0);
@@ -227,6 +632,7 @@ void vertex() {
 void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 	ALBEDO = col;
+	BACKLIGHT = col * thin * 0.55;     // the low sun shines through the tips
 }
 """
 
@@ -257,6 +663,7 @@ void fragment() {
 	vec3 c = col;
 	float rough = 0.85;
 	float metal = 0.0;
+	float shine = 1.0;
 	int k = int(kind.x + 0.5);
 	if (k > 0) {
 		// Flatten the position onto the face we are looking at.
@@ -305,9 +712,51 @@ void fragment() {
 		} else if (k == 6) {     // plaster, concrete, cloth: a little mottling
 			float s = hash(floor(p * 14.0)) * 0.5 + hash(floor(p * 5.0)) * 0.5;
 			c *= mix(1.0, 0.93 + 0.14 * s, near);
+		} else if (k == 7) {     // fur: short strokes, in clumps
+			vec2 q = an.x > 0.5 ? opos.zy : (an.y > 0.5 ? opos.zx : opos.xy);
+			float close = 1.0 - smoothstep(0.003, 0.016, w);
+			q.x += sin(q.y * 37.0) * 0.006;
+			float col_ = floor(q.x / 0.011);
+			float along = q.y / 0.055 + hash(vec2(col_, 4.0)) * 5.0;
+			float tuft = hash(vec2(col_, floor(along)));
+			float across = abs(fract(q.x / 0.011) - 0.5) * 2.0;    // each tuft is dark at the root and pale at the tip
+			float clump = 0.5 + 0.5 * sin(q.x * 23.0 + sin(q.y * 17.0) * 2.0) * sin(q.y * 29.0 + q.x * 11.0);
+			c *= mix(1.0, (0.72 + 0.5 * (1.0 - fract(along))) * (1.08 - 0.22 * across) * (0.86 + 0.28 * tuft), close) * (0.87 + 0.24 * clump);
+			rough = 1.0;
+		} else if (k == 8) {     // cloth: a weave, and soft folds down it
+			float close = 1.0 - smoothstep(0.002, 0.009, w);
+			float weave = sin(p.x * 520.0) * sin(p.y * 520.0);
+			float fold = sin(atan(opos.x, opos.z) * 9.0 + sin(opos.y * 7.0) * 1.4);
+			c *= 1.0 + 0.1 * weave * close + 0.09 * fold * smoothstep(0.5, -0.3, opos.y);
+			rough = 0.95;
+		} else if (k == 9) {     // rough rock with cracks
+			vec2 cell = floor(p / 0.22);
+			float d1 = 9.0;
+			float d2 = 9.0;
+			for (int i = -1; i <= 1; i++) {
+				for (int j = -1; j <= 1; j++) {
+					vec2 o = vec2(float(i), float(j));
+					float d = distance(p / 0.22, cell + o + vec2(hash(cell + o), hash(cell + o + 9.0)));
+					if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) { d2 = d; }
+				}
+			}
+			c *= (0.82 + 0.36 * hash(floor(p * 9.0))) * mix(0.45, 1.0, smoothstep(0.02, 0.1 + w * 3.0, d2 - d1));
+			rough = 1.0;
+		} else if (k == 10) {    // hair: fine strands, with a band of sheen across the crown
+			float a = atan(opos.x, opos.z - 0.02);
+			float close = 1.0 - smoothstep(0.004, 0.02, w);
+			c *= 1.0 + 0.09 * sin(a * 46.0 + sin(opos.y * 30.0) * 1.2) * close + 0.07 * sin(a * 13.0 + opos.y * 17.0);
+			c *= 1.0 + 0.3 * smoothstep(0.2, 0.0, abs(onrm.y - 0.55));
+			rough = 0.6;
+		} else if (k == 11) {    // a window: sky in the glass by day, lamplight behind it by night
+			float lit = smoothstep(1.75, 2.35, lamps);
+			float streak = smoothstep(0.35, 0.5, fract((p.x + p.y * 0.8) * 0.9)) * (1.0 - smoothstep(0.62, 0.75, fract((p.x + p.y * 0.8) * 0.9)));
+			c = mix(vec3(0.07, 0.12, 0.18) + vec3(0.12, 0.17, 0.2) * streak, c, lit);
+			shine = 0.05 + 0.45 * lit;
+			rough = 0.15;
 		}
 		// Contact shade where things meet the ground.
-		c *= mix(0.68, 1.0, smoothstep(-0.05, 0.55, opos.y));
+		if (k < 7) c *= mix(0.68, 1.0, smoothstep(-0.05, 0.55, opos.y));
 	}
 	c *= 1.0 - 0.22 * wet;
 	float edge = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
@@ -315,7 +764,7 @@ void fragment() {
 	ROUGHNESS = mix(rough, 0.3, wet * 0.6);
 	METALLIC = metal;
 	SPECULAR = 0.4;
-	EMISSION = col * kind.y * lamps + (c * 0.7 + vec3(0.02, 0.03, 0.045)) * edge * rim;
+	EMISSION = col * kind.y * lamps * shine + (c * 0.7 + vec3(0.02, 0.03, 0.045)) * edge * rim;
 }
 """
 
@@ -327,6 +776,7 @@ uniform vec3 top : source_color = vec3(0.2, 0.45, 0.85);
 uniform vec3 horizon : source_color = vec3(0.7, 0.8, 0.9);
 uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0);
 uniform vec3 moon_dir = vec3(0.0, -1.0, 0.0);
+uniform float space = 0.0;
 uniform vec3 sun_col : source_color = vec3(1.0, 0.95, 0.8);
 uniform float day = 1.0;
 uniform float cloudy = 0.0;
@@ -358,7 +808,7 @@ void sky() {
 		// Fainter, closer stars gathered in a band across the sky.
 		float band = 1.0 - smoothstep(0.0, 0.42, abs(dot(EYEDIR, normalize(vec3(0.55, 0.35, -0.76)))));
 		float dust = texture(noise_tex, EYEDIR.xz * 0.9 + EYEDIR.y * 0.4).r * 0.7 + texture(noise_tex, EYEDIR.zx * 2.3).g * 0.5;
-		c += mix(vec3(0.12, 0.15, 0.32), vec3(0.42, 0.32, 0.5), dust) * band * smoothstep(0.35, 0.95, dust) * night * smoothstep(0.0, 0.25, h) * (1.0 - cloudy);
+		c += mix(vec3(0.12, 0.15, 0.32), vec3(0.42, 0.32, 0.5), dust) * band * (1.0 - space * 0.75) * smoothstep(0.35, 0.95, dust) * night * smoothstep(0.0, 0.25, h) * (1.0 - cloudy);
 		vec3 cell2 = floor(EYEDIR * 260.0);
 		float dim = step(0.982 - band * 0.012, hash(cell2)) * smoothstep(0.5, 0.15, length(fract(EYEDIR * 260.0) - 0.5));
 		c += vec3(0.7, 0.8, 1.0) * dim * 0.4 * night * smoothstep(0.05, 0.3, h) * (1.0 - cloudy);
@@ -366,7 +816,7 @@ void sky() {
 		c += vec3(0.85, 0.9, 1.0) * (smoothstep(0.9990, 0.9994, m) * 1.1 + pow(m, 60.0) * 0.12) * night;
 	}
 	// Clouds on a flat ceiling, fading out towards the horizon.
-	if (h > 0.02) {
+	if (h > 0.02 && space < 0.5) {
 		vec2 uv = EYEDIR.xz / (h + 0.16) * 0.06;
 		float a = texture(noise_tex, uv + TIME * 0.0009).r;
 		float b = texture(noise_tex, uv * 3.1 + TIME * 0.0016).g;
@@ -390,12 +840,18 @@ const FOLIAGE := """
 shader_type spatial;
 render_mode diffuse_lambert, specular_disabled, cull_disabled;
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
+uniform sampler2D leaf_tex : filter_linear_mipmap;
 uniform float shade = 0.0;     // how strong the shadows of passing clouds are
 uniform float wind = 1.0;
 varying vec3 col;
 varying vec3 opos;
 varying vec3 onrm;
 varying float leafy;
+varying float snowy;
+varying float card;
+varying float bare;
+uniform vec3 season = vec3(0.0);
+uniform float evergreen = 0.0;
 
 void vertex() {
 	vec3 origin = MODEL_MATRIX[3].xyz;
@@ -405,15 +861,26 @@ void vertex() {
 	leafy = clamp((COLOR.g - COLOR.r) * 12.0, 0.0, 1.0);
 	opos = VERTEX + origin * 0.37;
 	onrm = NORMAL;
+	bare = season.z * (1.0 - evergreen);
 	VERTEX.x += sin(t) * bend;
 	VERTEX.z += sin(t * 0.73 + 1.7) * bend * 0.6;
-	// Leaves shiver on their own.
-	VERTEX += NORMAL * sin(TIME * 3.1 + VERTEX.x * 5.0 + VERTEX.z * 4.0) * 0.018 * leafy * wind;
+	// Leaves shiver on their own, the edges of each spray most.
+	card = step(1.5, UV.x);
+	VERTEX += NORMAL * sin(TIME * 3.1 + VERTEX.x * 5.0 + VERTEX.z * 4.0) * (0.018 + 0.022 * card) * leafy * wind;
 	col = pow(COLOR.rgb, vec3(2.2));
 	float n = fract(sin(dot(origin.xz, vec2(12.9898, 78.233))) * 43758.5453);
 	float m = fract(n * 37.0);
 	vec3 tint = mix(vec3(0.72, 0.92, 0.85), vec3(1.45, 1.18, 0.62), n);
 	if (m > 0.93) { tint = vec3(2.9, 1.05, 0.35); }          // now and then one is turning gold
+	float leaves = leafy * (1.0 - evergreen);
+	// Some trees blossom in spring; most turn in autumn, each its own colour; winter thins and frosts them.
+	if (n > 0.55) { col = mix(col, vec3(0.82, 0.42, 0.52) * (0.6 + 0.5 * m), leaves * season.x * 0.85); tint = mix(tint, vec3(1.0), season.x); }
+	float g = dot(col, vec3(0.3, 0.6, 0.1));
+	vec3 fall = m < 0.34 ? vec3(5.2, 1.5, 0.35) : (m < 0.7 ? vec3(5.0, 2.7, 0.35) : vec3(3.4, 2.5, 0.6));
+	col = mix(col, g * fall, leaves * season.y * 0.88);
+	tint = mix(tint, vec3(1.0), season.y);
+	col = mix(col, col * vec3(0.95, 0.7, 0.55), leaves * season.z * 0.8);
+	snowy = season.z * (0.35 + 0.65 * leafy);
 	col *= mix(vec3(0.9 + 0.2 * n), tint, leafy);
 	col *= 1.0 - shade * smoothstep(0.47, 0.62, textureLod(noise_tex, origin.xz * 0.0031 + TIME * 0.0016, 0.0).r);
 }
@@ -424,14 +891,78 @@ void fragment() {
 	vec3 t = texture(noise_tex, p * 0.55).rgb;
 	float clump = t.b * 0.65 + t.r * 0.35;
 	vec3 c = col;
-	c *= mix(0.85 + 0.3 * t.b, 0.55 + 0.95 * clump, leafy);
+	// Bark runs in ridges up the trunk; leaves are cut from the picture.
+	float ridge = texture(noise_tex, vec2(p.x * 2.6, p.y * 0.32)).b;
+	c *= mix(0.62 + 0.72 * ridge, 0.75 + 0.5 * clump, leafy);
+	if (card > 0.5) {
+		vec2 leaf = texture(leaf_tex, UV - vec2(2.0, 0.0)).rg;
+		vec2 px = UV * 512.0;
+		float lod = max(0.0, 0.5 * log2(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px)))));
+		// Kept as full far off as close to; in winter the leaves thin out.
+		float a = texture(leaf_tex, UV - vec2(2.0, 0.0)).a * (1.0 + min(lod, 3.0) * 0.1);
+		if (a < 0.45 + 0.45 * bare * step(0.35, t.g)) { discard; }
+		c = col * (0.3 + 1.2 * leaf.r) * (0.88 + 0.26 * clump);
+	}
 	// Tops catch the sky; undersides sit in their own shade.
-	c *= mix(1.0, mix(0.5, 1.2, smoothstep(-0.7, 0.8, n.y)), leafy);
-	vec3 vn = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(n + (t - 0.5) * 0.9 * leafy, 0.0)).xyz);
+	c *= mix(1.0, mix(0.58, 1.18, smoothstep(-0.7, 0.8, n.y)), leafy);
+	c = mix(c, vec3(0.82, 0.88, 0.96), snowy * smoothstep(0.15, 0.75, n.y + (t.b - 0.5) * 0.7));
+	vec3 vn = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(n + (t - 0.5) * mix(0.35, 0.5, leafy), 0.0)).xyz);
 	NORMAL = vn;
 	ALBEDO = c;
 	BACKLIGHT = c * vec3(0.7, 0.75, 0.25) * leafy;
 	ROUGHNESS = 0.9;
+}
+"""
+
+## Autumn leaves drifting down round you.
+const LEAVES := """
+shader_type spatial;
+render_mode diffuse_lambert, specular_disabled, cull_disabled, shadows_disabled;
+varying vec3 col;
+float hash(float n) { return fract(sin(n * 91.345) * 47453.5453); }
+void vertex() {
+	float id = float(INSTANCE_ID);
+	vec3 box = vec3(34.0, 12.0, 34.0);
+	vec3 p = vec3(hash(id), hash(id + 31.0), hash(id + 77.0)) * box;
+	p.y -= TIME * (0.7 + 0.5 * hash(id + 5.0));
+	p.x += TIME * 0.6 + sin(TIME * 1.3 + id) * 0.7;
+	p.z += cos(TIME * 1.1 + id * 1.7) * 0.7;
+	p = mod(p - CAMERA_POSITION_WORLD, box) - box * 0.5 + CAMERA_POSITION_WORLD;
+	float a = TIME * 2.4 + id;
+	float b = sin(TIME * 1.9 + id * 2.0) * 1.2;
+	vec3 v = VERTEX * 0.15;
+	v = vec3(v.x * cos(a) - v.y * sin(a) * cos(b), v.y * sin(b), v.x * sin(a) + v.y * cos(a) * cos(b));
+	VERTEX = v + p;
+	float k = hash(id + 3.0);
+	col = k < 0.4 ? vec3(0.62, 0.16, 0.03) : (k < 0.75 ? vec3(0.75, 0.42, 0.05) : vec3(0.4, 0.2, 0.06));
+	NORMAL = vec3(0.0, 1.0, 0.0);
+}
+void fragment() {
+	if (length((UV - 0.5) * vec2(2.6, 2.0)) > 1.0) { discard; }
+	ALBEDO = col;
+}
+"""
+
+## A waterfall: white water racing down a sheet, thinner at the sides, foaming where it lands.
+const FALLS := """
+shader_type spatial;
+render_mode diffuse_lambert, specular_schlick_ggx, cull_disabled, shadows_disabled;
+uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
+uniform float light = 1.0;
+varying vec2 at;
+void vertex() {
+	at = vec2(COLOR.r, COLOR.g);           // across 0 to 1, and down 0 to 1
+	VERTEX.z += sin(at.x * 9.0 + TIME * 6.0) * 0.05 * at.y;
+}
+void fragment() {
+	float rush = texture(noise_tex, vec2(at.x * 0.9, at.y * 0.5 - TIME * 0.75)).r;
+	float thread = texture(noise_tex, vec2(at.x * 2.6, at.y * 0.35 - TIME * 1.1)).b;
+	float foam = smoothstep(0.38, 0.75, rush * 0.55 + thread * 0.55);
+	foam = max(foam, smoothstep(0.78, 1.0, at.y));
+	ALBEDO = mix(vec3(0.16, 0.42, 0.5), vec3(0.9, 0.95, 0.97), foam) * (0.35 + 0.65 * light);
+	float edge = smoothstep(0.0, 0.14, at.x) * smoothstep(1.0, 0.86, at.x);
+	ALPHA = clamp(edge * (0.55 + 0.45 * foam), 0.0, 1.0);
+	ROUGHNESS = 0.25;
 }
 """
 

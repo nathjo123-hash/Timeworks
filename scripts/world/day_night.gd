@@ -17,6 +17,8 @@ const FILL := Color(0.55, 0.72, 1.0)
 var time := 0.3
 var cloud := 0.0     # from Weather, 0 to 1
 var rain := 0.0
+var underground := false   # in a cave: no sun, no sky, a dim blue gloom
+var on_moon := false       # hard white sun, black sky, stars at noon
 var sun: DirectionalLight3D
 var moon: DirectionalLight3D
 var environment: Environment
@@ -31,12 +33,64 @@ static func daylight(t: float) -> float:
 	return smoothstep(-0.08, 0.3, sin(TAU * (t - 0.25)))
 
 
+func _apply_cave() -> void:
+	for l in [sun, moon]:
+		if l:
+			l.visible = false
+	var dark := Color(0.02, 0.02, 0.035)
+	if sky_material:
+		for k in ["top", "horizon"]:
+			sky_material.set_shader_parameter(k, dark)
+		sky_material.set_shader_parameter("day", 1.0)   # no stars
+		sky_material.set_shader_parameter("cloudy", 1.0)
+		sky_material.set_shader_parameter("glow", 0.0)
+		sky_material.set_shader_parameter("sun_dir", Vector3.DOWN)
+		sky_material.set_shader_parameter("moon_dir", Vector3.DOWN)
+	if environment:
+		environment.ambient_light_color = Color(0.4, 0.48, 0.8)
+		environment.ambient_light_energy = 0.2
+		environment.fog_light_color = dark
+
+
+func _apply_moon() -> void:
+	sun.visible = true
+	moon.visible = false
+	sun.rotation = Vector3(-0.62, 0.75, 0.0)
+	sun.light_color = Color(1.0, 0.98, 0.95)
+	sun.light_energy = 2.3
+	sun.shadow_enabled = true
+	sun.shadow_opacity = 1.0
+	var black := Color(0.004, 0.004, 0.01)
+	if sky_material:
+		for k in ["top", "horizon"]:
+			sky_material.set_shader_parameter(k, black)
+		sky_material.set_shader_parameter("day", 0.0)
+		sky_material.set_shader_parameter("space", 1.0)
+		sky_material.set_shader_parameter("cloudy", 0.0)
+		sky_material.set_shader_parameter("glow", 0.0)
+		sky_material.set_shader_parameter("sun_dir", Vector3.DOWN)
+		sky_material.set_shader_parameter("moon_dir", Vector3.DOWN)
+	if environment:
+		environment.ambient_light_color = Color(0.45, 0.55, 0.8)
+		environment.ambient_light_energy = 0.22
+		environment.fog_light_color = black
+
+
 func _process(delta: float) -> void:
 	time = fposmod(time + delta / DAY_LENGTH, 1.0)
 	apply()
 
 
 func apply() -> void:
+	if on_moon:
+		_apply_moon()
+		return
+	if underground:
+		_apply_cave()
+		return
+	if sun and not (sun.visible and moon.visible):
+		sun.visible = true
+		moon.visible = true
 	var e := sun_elevation(time)
 	var light := daylight(time)
 	# 1 while the sun is low in the sky, 0 by late morning and at night.
@@ -60,6 +114,7 @@ func apply() -> void:
 	horizon = horizon.lerp(grey.lightened(0.18), cloud * 0.7)
 	if sky_material:
 		sky_material.set_shader_parameter("cloudy", cloud)
+		sky_material.set_shader_parameter("space", 0.0)
 		sky_material.set_shader_parameter("glow", low * smoothstep(0.0, 0.12, light) * (1.0 - cloud))
 		sky_material.set_shader_parameter("top", top)
 		sky_material.set_shader_parameter("horizon", horizon)

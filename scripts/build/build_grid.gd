@@ -8,14 +8,20 @@ const SHRINK := 0.08
 ## Snaps a point to where a piece would go. rot_index 0 or 1 (0 deg or 90 deg); returns {pos, rot}.
 static func snap(id: String, p: Vector3, rot_index: int) -> Dictionary:
 	var piece := BuildPieces.get_piece(id)
-	var rot := (rot_index % 2) * PI / 2.0
+	var rot := (rot_index % int(piece.get("turns", 2))) * PI / 2.0
 	match piece.get("snap", "cell2"):
+		"cell1":
+			return {"pos": Vector3(_cell(p.x, 1.0), 0, _cell(p.z, 1.0)), "rot": rot}
 		"cell4":
 			return {"pos": Vector3(_cell(p.x, 4.0), 0, _cell(p.z, 4.0)), "rot": rot}
 		"edge4":
-			return _edge(p, 4.0, rot_index)
+			var w := _edge(p, 4.0, rot_index)
+			w["rot"] = rot
+			return w
 		"edge2":
-			return _edge(p, 2.0, rot_index)
+			var e := _edge(p, 2.0, rot_index)
+			e["rot"] = rot
+			return e
 	return {"pos": Vector3(_cell(p.x, 2.0), 0, _cell(p.z, 2.0)), "rot": rot}
 
 

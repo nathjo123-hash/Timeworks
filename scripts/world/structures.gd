@@ -42,6 +42,7 @@ var chunks: ChunkManager   # told where buildings stand, so grass doesn't grow t
 ## How long until a new rocket stands on the pad after a launch.
 const REBUILD_SECONDS := 45.0
 var _nodes := {}        # structure dict (by instance id) -> Node3D
+var _floors := {}       # where there is a floor, to tell a wall's inside from its outside
 var _refresh := 0.0
 var _wheels: Array = []   # spinning waterwheel nodes
 var _wires: Node3D        # cables between linked power poles and generators
@@ -170,6 +171,7 @@ func remove(s: Dictionary) -> void:
 		_nodes[id].queue_free()
 		_nodes.erase(id)
 		_cover(s, false)
+		_floors.erase(_cell(state.structure_position(s)))
 	if WIRE_TOPS.has(s["type"]):
 		update_power()
 
@@ -252,15 +254,7 @@ func update_crop(s: Dictionary) -> void:
 		return
 	crop = Node3D.new()
 	crop.name = "Crop"
-	var colour := SPROUT.lerp(RIPE, smoothstep(0.6, 1.0, p))
-	var h := lerpf(0.15, 1.0, p)
-	for i in 3:
-		for j in 3:
-			var stalk := MeshInstance3D.new()
-			stalk.mesh = _cone(0.08, h)
-			stalk.material_override = Player._flat(colour)
-			stalk.position = Vector3(-0.6 + i * 0.6, 0.12 + h * 0.5, -0.6 + j * 0.6)
-			crop.add_child(stalk)
+	Crops.build(crop, str(s["crop"]), p)
 	MeshKit.bake(crop)
 	n.add_child(crop)
 
@@ -367,6 +361,8 @@ func _fx(root: Node3D, kind: String, at: Vector3, only_working := false, scale :
 
 
 func _add(s: Dictionary) -> void:
+	if BuildPieces.get_piece(s["type"]).get("layer", "") == "floor":
+		_floors[_cell(state.structure_position(s))] = true
 	var root := _make(s)
 	add_child(root)
 	_nodes[_id(s)] = root
@@ -388,8 +384,46 @@ func _cover(s: Dictionary, on: bool) -> void:
 ## Builds the model for a structure (not yet added to the scene).
 func _make(s: Dictionary) -> Node3D:
 	var root := _assemble(s)
+	if DRESSED.has(s["type"]):
+		_dress(root, s)
+	if BuildPieces.is_furniture(s["type"]):
+		Furniture.build(root, s["type"])
+	Furniture.paint(root, int(s.get("paint", 0)))
 	MeshKit.bake(root)
 	return root
+
+
+## Pieces whose sides get timber, stonework and plants, and the colour of the part that takes the paint.
+const DRESSED := {"wall": WATTLE, "doorway": WATTLE, "window_wall": WATTLE, "stone_wall": STONE, "stone_window": STONE,
+	"concrete_wall": CONCRETE, "modern_window": CONCRETE, "castle_wall": STONE, "castle_tower": STONE}
+
+
+static func _seed(s: Dictionary) -> int:
+	var p: Array = s["pos"]
+	return absi(hash(Vector2i(roundi(float(p[0]) * 4.0), roundi(float(p[2]) * 4.0) + roundi(float(p[1]))))) % 100000
+
+
+func _dress(root: Node3D, s: Dictionary) -> void:
+	var main: Color = DRESSED[s["type"]]
+	for n in root.get_children():
+		if n is MeshInstance3D and n.material_override is StandardMaterial3D and (n.material_override as StandardMaterial3D).albedo_color.is_equal_approx(main):
+			n.set_meta("tint", 1)
+			n.set_meta("kind", MeshKit.kind_of(main))
+	var f := Facades.new(root, _seed(s))
+	if s["type"] == "castle_tower":
+		f.tower()
+		return
+	# Ivy and lanterns go on the side with no floor behind it: the outside.
+	var at := state.structure_position(s)
+	var way := Vector3(sin(root.rotation.y), 0, cos(root.rotation.y)) * 2.0
+	var ahead := _floors.has(_cell(at + way))
+	var behind := _floors.has(_cell(at - way))
+	f.wall(s["type"], 1.0, not ahead)
+	f.wall(s["type"], -1.0, not behind and ahead)
+
+
+static func _cell(p: Vector3) -> Vector3i:
+	return Vector3i(roundi(p.x / 2.0), roundi(p.y), roundi(p.z / 2.0))
 
 
 func _assemble(s: Dictionary) -> Node3D:
@@ -420,6 +454,13 @@ func _assemble(s: Dictionary) -> Node3D:
 			marker.position = Vector3(1.2, 1.2, -1.2)
 			root.add_child(marker)
 			_block(root, Vector3(0.5, 0.35, 0.1), Vector3(1.2, 2.2, -1.12), PAINT_RED, false)
+		"animal_pen":
+			Pens.build(root)
+			for q in [[Vector3(7.4, 1.4, 0.2), Vector3(0, 0.7, 3.6)], [Vector3(7.4, 1.4, 0.2), Vector3(0, 0.7, -3.6)], [Vector3(0.2, 1.4, 7.4), Vector3(3.6, 0.7, 0)], [Vector3(0.2, 1.4, 7.4), Vector3(-3.6, 0.7, 0)]]:
+				_collider(root, q[0], q[1])
+		"watchtower":
+			Raids.build_tower(root)
+			_collider(root, Vector3(2.6, 5.0, 2.6), Vector3(0, 2.5, 0))
 		"library":
 			_block(root, Vector3(3.6, 2.2, 3.4), Vector3(0, 1.1, 0), BRICK, true)
 			for k in 3:
@@ -816,13 +857,40 @@ func _assemble(s: Dictionary) -> Node3D:
 			_block(root, Vector3(1.3, 3, 0.3), Vector3(1.35, 1.5, 0), WATTLE, true)
 			_block(root, Vector3(1.4, 0.6, 0.3), Vector3(0, 2.7, 0), WATTLE, true)
 		"roof":
-			var roof := MeshInstance3D.new()
-			var prism := PrismMesh.new()
-			prism.size = Vector3(4.5, 1.6, 4.5)
-			roof.mesh = prism
-			roof.material_override = Player._flat(THATCH)
-			roof.position.y = 3.0 + 0.8
-			root.add_child(roof)
+			var f := Facades.new(root, _seed(s))
+			f.thatch()
+			f.gables(WATTLE, Facades.OAK)
+		"tile_roof":
+			var f := Facades.new(root, _seed(s))
+			f.tiles(Color(0.74, 0.36, 0.23))
+			f.gables(Facades.PLASTER, Facades.OAK)
+		"flat_roof":
+			_block(root, Vector3(4.1, 0.24, 4.1), Vector3(0, 3.13, 0), CONCRETE, true)
+			for x in [-1.98, 1.98]:
+				_block(root, Vector3(0.16, 0.4, 4.1), Vector3(x, 3.35, 0), CONCRETE.darkened(0.12), false)
+				_block(root, Vector3(4.1, 0.4, 0.16), Vector3(0, 3.35, x), CONCRETE.darkened(0.12), false)
+			_block(root, Vector3(1.2, 0.06, 0.8), Vector3(0.7, 3.45, -0.6), Color(0.12, 0.2, 0.38), false)
+			_block(root, Vector3(0.7, 0.4, 0.6), Vector3(-0.9, 3.42, 0.9), METAL, false)
+			if _seed(s) % 2 == 0:
+				Facades.new(root, _seed(s)).roof_garden()
+		"window_wall":
+			_window_wall(root, WATTLE, LOG, 0.3)
+			for x in [-1.03, 1.03]:   # shutters, folded back
+				_block(root, Vector3(0.42, 1.2, 0.06), Vector3(x, 1.65, 0.19), Color(0.35, 0.5, 0.35), false)
+				for y in [1.3, 1.65, 2.0]:
+					_block(root, Vector3(0.36, 0.05, 0.03), Vector3(x, y, 0.23), Color(0.28, 0.42, 0.29), false)
+			Facades.new(root, _seed(s)).flower_box(Vector3(0, 0.88, 0.3), 1.5, LOG)
+		"stone_window":
+			_window_wall(root, STONE, STONE_DARK, 0.4)
+		"modern_window":
+			_window_wall(root, CONCRETE, METAL_DARK, 0.3, 3.0, 1.9)
+		"bridge":
+			_block(root, Vector3(4, 0.2, 4), Vector3(0, -0.1, 0), FLOOR, true)
+			for x in [-1.9, 1.9]:
+				_block(root, Vector3(0.14, 0.12, 4.0), Vector3(x, 0.95, 0), LOG, false)
+				for z in [-1.85, 0.0, 1.85]:
+					_block(root, Vector3(0.18, 4.0, 0.18), Vector3(x, -1.0, z), LOG, false)
+				_collider(root, Vector3(0.16, 1.0, 4.0), Vector3(x, 0.5, 0))
 		"fence":
 			_block(root, Vector3(0.12, 1.1, 0.12), Vector3(-0.95, 0.55, 0), STICK, false)
 			_block(root, Vector3(0.12, 1.1, 0.12), Vector3(0.95, 0.55, 0), STICK, false)
@@ -833,9 +901,7 @@ func _assemble(s: Dictionary) -> Node3D:
 			_block(root, Vector3(1.0, 0.6, 0.7), Vector3(0, 0.3, 0), CHEST, true)
 			_block(root, Vector3(1.04, 0.16, 0.74), Vector3(0, 0.68, 0), CHEST.darkened(0.3), false)
 		"bed":
-			_block(root, Vector3(1.2, 0.25, 2.0), Vector3(0, 0.12, 0), CHEST, false)
-			_block(root, Vector3(1.1, 0.12, 1.5), Vector3(0, 0.3, 0.2), FUR, false)
-			_block(root, Vector3(0.8, 0.14, 0.35), Vector3(0, 0.32, -0.75), PAINT_WHITE, false)
+			Furniture.bed(root, age)
 		"belt":
 			for x in [-0.82, 0.82]:   # side rails, and legs down to the ground
 				_block(root, Vector3(0.14, 0.3, 2.0), Vector3(x, 0.25, 0), METAL_DARK, false)
@@ -887,7 +953,7 @@ func _assemble(s: Dictionary) -> Node3D:
 			_factory_glow(root, Vector3(0, 1.2, -0.95))
 			_fx(root, "sparks", Vector3(0, 2.4, -0.2), true, 0.6)
 		"home":
-			_home(root, str(s.get("style", "tent")))
+			_home(root, str(s.get("style", "tent")), _seed(s))
 		"dirt_path":
 			_block(root, Vector3(2, 0.6, 2), Vector3(0, -0.28, 0), PATH_DIRT, false)
 			for k in 3:   # a few pebbles
@@ -940,86 +1006,22 @@ func _assemble(s: Dictionary) -> Node3D:
 
 
 ## A villager home, door on local +z, drawn in its age's style.
-func _home(root: Node3D, style: String) -> void:
+func _home(root: Node3D, style: String, seed_ := 1) -> void:
 	_block(root, Vector3(4.2, 1.6, 4.2), Vector3(0, -0.72, 0), STONE_DARK if style != "tent" else DIRT, false)   # plinth, hides slopes
+	Facades.new(root, seed_).home(style)
 	match style:
 		"tent":
-			var c := MeshInstance3D.new()
-			c.mesh = _cone(1.7, 2.6)
-			c.material_override = Player._flat(HIDE)
-			c.position.y = 1.3
-			root.add_child(c)
-			for k in 3:   # poles poking out of the top
-				_block(root, Vector3(0.07, 0.7, 0.07), Vector3(-0.1 + k * 0.1, 2.75, 0), STICK, false)
-			_block(root, Vector3(0.7, 1.1, 0.1), Vector3(0, 0.55, 1.2), DOOR, false)
 			_collider(root, Vector3(2.2, 2.0, 2.2), Vector3(0, 1.0, 0))
 		"hut":
-			var w := MeshInstance3D.new()
-			w.mesh = _cylinder(1.8, 1.8)
-			w.material_override = Player._flat(MUD)
-			w.position.y = 0.9
-			root.add_child(w)
-			var r := MeshInstance3D.new()
-			r.mesh = _cone(2.3, 1.9)
-			r.material_override = Player._flat(THATCH)
-			r.position.y = 2.75
-			root.add_child(r)
-			_block(root, Vector3(0.8, 1.4, 0.2), Vector3(0, 0.7, 1.75), DOOR, false)
 			_collider(root, Vector3(3.2, 1.8, 3.2), Vector3(0, 0.9, 0))
 		"cottage":
-			_block(root, Vector3(3.6, 2.4, 3.0), Vector3(0, 1.2, 0), PAINT_WHITE, true)
-			for x in [-1.75, 1.75]:   # corner and middle beams
-				_block(root, Vector3(0.14, 2.4, 3.04), Vector3(x, 1.2, 0), BEAM, false)
-			_block(root, Vector3(3.64, 0.14, 3.04), Vector3(0, 2.35, 0), BEAM, false)
-			for side in [-1, 1]:   # a steep roof, two slopes
-				var slope := MeshInstance3D.new()
-				slope.mesh = _box(Vector3(3.9, 0.16, 2.3))
-				slope.material_override = Player._flat(THATCH.darkened(0.15))
-				slope.position = Vector3(0, 3.2, side * 0.8)
-				slope.rotation.x = side * deg_to_rad(48.0)
-				root.add_child(slope)
-			_block(root, Vector3(3.5, 1.2, 0.1), Vector3(0, 2.95, 0), PAINT_WHITE, false)   # gable fill
-			_block(root, Vector3(0.9, 1.7, 0.1), Vector3(0, 0.85, 1.52), DOOR, false)
-			for x in [-1.1, 1.1]:
-				_block(root, Vector3(0.6, 0.6, 0.08), Vector3(x, 1.4, 1.52), WINDOW_LIT.darkened(0.3), false)
+			_collider(root, Vector3(3.6, 2.4, 3.0), Vector3(0, 1.2, 0))
+			_fx(root, "smoke", Vector3(-1.35, 5.1, -1.2), false, 0.6)
 		"terrace":
-			_block(root, Vector3(4.0, 4.4, 3.4), Vector3(0, 2.2, 0), BRICK, true)
-			_block(root, Vector3(4.2, 0.3, 3.6), Vector3(0, 4.55, 0), SLATE, false)
-			for side in [-1, 1]:
-				var slope := MeshInstance3D.new()
-				slope.mesh = _box(Vector3(4.2, 0.14, 2.0))
-				slope.material_override = Player._flat(SLATE)
-				slope.position = Vector3(0, 5.15, side * 0.8)
-				slope.rotation.x = side * deg_to_rad(35.0)
-				root.add_child(slope)
-			_block(root, Vector3(0.5, 1.4, 0.5), Vector3(1.4, 5.6, -0.6), BRICK.darkened(0.2), false)   # chimney
-			_block(root, Vector3(0.9, 1.9, 0.1), Vector3(-1.1, 0.95, 1.72), DOOR, false)
-			var lit := _glow(WINDOW_LIT, 1.0)
-			for p in [Vector3(0.9, 1.3, 1.72), Vector3(-1.1, 3.3, 1.72), Vector3(0.9, 3.3, 1.72)]:
-				var wi := MeshInstance3D.new()
-				wi.mesh = _box(Vector3(0.9, 1.0, 0.06))
-				wi.material_override = lit
-				wi.position = p
-				wi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				root.add_child(wi)
+			_collider(root, Vector3(4.0, 4.4, 3.4), Vector3(0, 2.2, 0))
+			_fx(root, "smoke", Vector3(1.62, 6.9, -0.7), false, 0.6)
 		"flat":
-			_block(root, Vector3(4.0, 6.0, 3.6), Vector3(0, 3.0, 0), CONCRETE, true)
-			_block(root, Vector3(4.2, 0.3, 3.8), Vector3(0, 6.15, 0), CONCRETE.darkened(0.25), false)
-			_block(root, Vector3(1.0, 2.1, 0.1), Vector3(0, 1.05, 1.82), METAL_DARK, false)
-			var glass := _glass()
-			var lit := _glow(WINDOW_LIT, 1.1)
-			for floor_i in 2:
-				for k in 2:
-					if floor_i == 0 and k == 0:
-						continue
-					var wi := MeshInstance3D.new()
-					wi.mesh = _box(Vector3(1.4, 1.4, 0.06))
-					wi.material_override = lit if (floor_i + k) % 2 == 0 else glass
-					wi.position = Vector3(-1.0 + k * 2.0, 1.6 + floor_i * 2.9, 1.82)
-					wi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-					root.add_child(wi)
-			_block(root, Vector3(2.4, 0.15, 0.7), Vector3(0, 3.1, 2.15), CONCRETE.darkened(0.1), false)   # balcony
-			_block(root, Vector3(2.4, 0.6, 0.06), Vector3(0, 3.45, 2.48), METAL, false)
+			_collider(root, Vector3(4.0, 6.0, 3.6), Vector3(0, 3.0, 0))
 
 
 ## The town centre that replaces the totem from the Iron Age on.
@@ -1269,6 +1271,29 @@ func launch(s: Dictionary) -> bool:
 		rocket.visible = true
 		rocket.remove_meta("flying"))
 	return true
+
+
+## A wall with a hole in it, glazed and framed.
+func _window_wall(root: Node3D, c: Color, frame: Color, thick: float, wide := 1.5, tall := 1.2) -> void:
+	var low := 1.65 - tall * 0.5
+	var side := (4.0 - wide) * 0.5
+	for x in [-1.0, 1.0]:
+		_block(root, Vector3(side, 3, thick), Vector3(x * (wide + side) * 0.5, 1.5, 0), c, false)
+		_block(root, Vector3(0.1, tall + 0.2, thick + 0.08), Vector3(x * (wide * 0.5 + 0.0), 1.65, 0), frame, false)
+	_block(root, Vector3(wide, low, thick), Vector3(0, low * 0.5, 0), c, false)
+	_block(root, Vector3(wide, 3.0 - low - tall, thick), Vector3(0, (3.0 + low + tall) * 0.5, 0), c, false)
+	_block(root, Vector3(wide + 0.3, 0.1, thick + 0.16), Vector3(0, low, 0), frame, false)
+	_block(root, Vector3(wide + 0.2, 0.1, thick + 0.08), Vector3(0, low + tall, 0), frame, false)
+	_block(root, Vector3(0.06, tall, 0.08), Vector3(0, 1.65, 0), frame, false)
+	if wide < 2.0:
+		_block(root, Vector3(wide, 0.06, 0.08), Vector3(0, 1.65, 0), frame, false)
+	var pane := MeshInstance3D.new()
+	pane.mesh = _box(Vector3(wide, tall, 0.03))
+	pane.material_override = _glass()
+	pane.position.y = 1.65
+	pane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(pane)
+	_collider(root, Vector3(4, 3, thick), Vector3(0, 1.5, 0))
 
 
 ## See-through, slightly blue and shiny, for windows.

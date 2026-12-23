@@ -23,6 +23,12 @@ const TYPES := {
 	"stone_golem": {"name": "Stone golem", "temper": "hostile", "hp": 160, "hit": 18, "level": 26, "speed": 3.2,
 		"drops": {"rune_shard": 2}, "colour": Color(0.5, 0.5, 0.52), "size": 1.0},
 }
+## Others that turn up for their own reasons: raiders (see Raids), and what lives on the Moon.
+const FOES := {
+	"raider": {"name": "Raider", "temper": "hostile", "hp": 60, "hit": 11, "level": 16, "speed": 4.8, "drops": {"coin": 4}, "colour": Color(0.3, 0.2, 0.2), "size": 1.0},
+	"rogue_bot": {"name": "Rogue robot", "temper": "hostile", "hp": 85, "hit": 14, "level": 24, "speed": 4.2, "drops": {"copper_wire": 2}, "colour": Color(0.5, 0.52, 0.56), "size": 1.0},
+	"moon_crawler": {"name": "Moon crawler", "temper": "hostile", "hp": 140, "hit": 17, "level": 30, "speed": 4.4, "drops": {"moonstone": 2}, "colour": Color(0.75, 0.78, 0.85), "size": 0.8},
+}
 ## Which hostile guards each danger ring.
 const RING_GUARDIANS := {1: "dire_wolf", 2: "sabre_tooth", 3: "cave_bear"}
 
@@ -37,7 +43,10 @@ const RESPAWN := 300.0
 
 
 static func info(type: String) -> Dictionary:
-	return TYPES.get(type, {})
+	for table in [TYPES, Livestock.TYPES, FOES]:
+		if table.has(type):
+			return table[type]
+	return Bosses.info(type)
 
 
 static func is_hostile(type: String) -> bool:

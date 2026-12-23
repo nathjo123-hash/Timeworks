@@ -20,11 +20,32 @@ var rain := 0.0              # 0 dry, 1 pouring
 var cold := false
 var forced = null            # for tests and pictures: [cloud, rain]
 
+var forced_season = null     # for tests and pictures: Vector3
+
 var _drops: MultiMeshInstance3D
 var _birds: MultiMeshInstance3D
 var _flutter: MultiMeshInstance3D
 var _rng := RandomNumberGenerator.new()
 var _look := 0.0
+var _leaves: MultiMeshInstance3D
+var _season := ""
+
+## The year turns every 24 days: six of each season, easing from one into the next.
+const SEASON_DAYS := 6.0
+const SEASONS := ["Spring", "Summer", "Autumn", "Winter"]
+
+
+## How much of spring, autumn and winter there is on the game clock. A new world starts in early summer.
+static func season_at(clock: float) -> Vector3:
+	var year := fposmod(clock / DayNight.DAY_LENGTH / SEASON_DAYS + 1.1, 4.0)
+	var w := func(mid: float) -> float:
+		var d := absf(fposmod(year - mid + 2.0, 4.0) - 2.0)
+		return 1.0 - smoothstep(0.42, 0.62, d)
+	return Vector3(w.call(0.5), w.call(2.5), w.call(3.5))
+
+
+static func season_name(clock: float) -> String:
+	return SEASONS[int(fposmod(clock / DayNight.DAY_LENGTH / SEASON_DAYS + 1.1, 4.0))]
 
 
 ## How the sky is at a moment on the game clock: x is cloud, y is rain. Three slow waves, so it never
@@ -38,6 +59,7 @@ func _ready() -> void:
 	_drops = _swarm(_quad(), DROPS["medium"], Shaders.material("rain"))
 	_birds = _swarm(_wings(0.9, 0.34), BIRDS, Shaders.material("birds"))
 	_flutter = _swarm(_wings(0.13, 0.13), BUTTERFLIES, Shaders.material("butterflies"))
+	_leaves = _swarm(_quad(), 90, Shaders.material("leaves"))
 	set_quality(Settings.view_quality())
 	if player:
 		_send_birds(player.global_position)
@@ -58,7 +80,10 @@ func _process(delta: float) -> void:
 	if _look <= 0.0:
 		_look = 1.0
 		var h := gen.height(p.x, p.z)
-		cold = h > COLD_HEIGHT or gen._biome_at(p.x, p.z, h) == WorldGen.Biome.TUNDRA
+		var s := season_at(state.clock) if forced_season == null else forced_season as Vector3
+		Shaders.season(s.x, s.y, s.z)
+		_leaves.visible = s.y > 0.4 and h > WorldGen.SEA_LEVEL
+		cold = s.z > 0.5 or h > COLD_HEIGHT or gen._biome_at(p.x, p.z, h) == WorldGen.Biome.TUNDRA
 		_settle_butterflies(p)
 		if _birds.position.distance_to(p) > 170.0:
 			_send_birds(p)

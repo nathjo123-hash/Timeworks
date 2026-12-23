@@ -7,8 +7,8 @@ extends RefCounted
 const RULES := {
 	"stick": {"action": "Pick", "tool": "", "skill": "", "level": 1, "xp": 0, "item": "stick", "amount": [1, 1], "deplete": 1.0, "regrow": 90.0},
 	"flint": {"action": "Pick", "tool": "", "skill": "", "level": 1, "xp": 0, "item": "flint", "amount": [1, 2], "deplete": 1.0, "regrow": 90.0},
-	"fiber": {"action": "Pick", "tool": "", "skill": "", "level": 1, "xp": 0, "item": "fiber", "amount": [1, 2], "deplete": 1.0, "regrow": 90.0},
-	"wild_wheat": {"action": "Pick", "tool": "", "skill": "farming", "level": 1, "xp": 8, "item": "wheat_seeds", "amount": [1, 2], "deplete": 1.0, "regrow": 90.0},
+	"fiber": {"action": "Pick", "tool": "", "skill": "", "level": 1, "xp": 0, "item": "fiber", "amount": [1, 2], "deplete": 1.0, "regrow": 90.0, "extra": {"carrot_seeds": 0.07, "potato": 0.05}},
+	"wild_wheat": {"action": "Pick", "tool": "", "skill": "farming", "level": 1, "xp": 8, "item": "wheat_seeds", "amount": [1, 2], "deplete": 1.0, "regrow": 90.0, "extra": {"pumpkin_seeds": 0.08, "corn_seeds": 0.08}},
 	"berry_bush": {"action": "Pick", "tool": "", "skill": "farming", "level": 1, "xp": 5, "item": "berries", "amount": [2, 4], "deplete": 1.0, "regrow": 120.0, "left": "bush"},
 	"pine": {"action": "Chop", "tool": "axe", "skill": "woodcutting", "level": 1, "xp": 25, "item": "log", "amount": [1, 1], "deplete": 0.25, "regrow": 180.0, "left": "stump"},
 	"dead_tree": {"action": "Chop", "tool": "axe", "skill": "woodcutting", "level": 1, "xp": 20, "item": "log", "amount": [1, 1], "deplete": 0.35, "regrow": 180.0, "left": "stump"},
@@ -22,6 +22,13 @@ const RULES := {
 	"coal_rock": {"action": "Mine", "tool": "pick", "skill": "mining", "level": 22, "xp": 110, "item": "coal", "amount": [1, 3], "deplete": 0.4, "regrow": 500.0, "research": "coal_mining"},
 	"ruin": {"action": "Study", "tool": "", "skill": "arcana", "level": 1, "xp": 60, "item": "rune_shard", "amount": [1, 1], "deplete": 0.5, "regrow": 900.0, "research": "arcana_lore"},
 	"clay_pit": {"action": "Dig", "tool": "hoe", "skill": "", "level": 1, "xp": 0, "item": "clay", "amount": [1, 2], "deplete": 0.3, "regrow": 150.0},
+	# These open something instead of giving anything (see Gatherer).
+	"cave_mouth": {"action": "Enter", "tool": "", "skill": "", "level": 1, "xp": 0, "item": "stone", "amount": [0, 0], "deplete": 0.0, "regrow": 0.0, "opens": true},
+	"cave_exit": {"action": "Leave", "tool": "", "skill": "", "level": 1, "xp": 0, "item": "stone", "amount": [0, 0], "deplete": 0.0, "regrow": 0.0, "opens": true},
+	"treasure": {"action": "Open", "tool": "", "skill": "", "level": 1, "xp": 0, "item": "coin", "amount": [15, 40], "deplete": 1.0, "regrow": 2400.0, "extra": {"ember_shard": 0.8, "rune_shard": 0.6}, "left": "treasure_open"},
+	"glow_mushroom": {"action": "Pick", "tool": "", "skill": "farming", "level": 1, "xp": 6, "item": "berries", "amount": [1, 3], "deplete": 1.0, "regrow": 300.0},
+	"moon_rock": {"action": "Mine", "tool": "pick", "skill": "mining", "level": 20, "xp": 130, "item": "moonstone", "amount": [1, 2], "deplete": 0.35, "regrow": 900.0},
+	"ice_vent": {"action": "Dig", "tool": "hoe", "skill": "", "level": 1, "xp": 0, "item": "helium", "amount": [1, 2], "deplete": 0.4, "regrow": 700.0},
 	"fishing_spot": {"action": "Fish", "tool": "spear", "skill": "fishing", "level": 1, "xp": 20, "item": "raw_fish", "amount": [1, 1], "deplete": 0.0, "regrow": 0.0},
 }
 

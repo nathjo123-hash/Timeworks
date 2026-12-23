@@ -50,3 +50,33 @@ func test_volume_levels() -> void:
 	assert_near(AudioManager.level_gain("nonsense"), AudioManager.level_gain("medium"))
 	for q in Settings.AUDIO_LEVELS:
 		assert_true(AudioManager.LEVELS.has(q), q)
+
+
+func test_every_animal_has_a_voice() -> void:
+	for t in CreatureModel.HABITS:
+		assert_true(CreatureModel.SAYS.has(t), t)
+		for word in CreatureModel.SAYS[t]:
+			assert_true(Voices.has(word), "%s says %s" % [t, word])
+	for name in Voices.VOICES:
+		var s := Voices.make(name)
+		var top := 0.0
+		for v in s:
+			top = maxf(top, absf(v))
+		assert_true(top > 0.5 and top <= 1.0, "%s peak %.2f" % [name, top])
+		assert_true(absf(s[0]) < 0.05 and absf(s[-1]) < 0.05, name + " starts and ends quietly")
+
+
+func test_tunes_fill_their_bars_and_loop() -> void:
+	for name in Music.THEMES:
+		var t: Dictionary = Music.THEMES[name]
+		assert_eq(t["tune"].size(), t["chords"].size(), name)
+		for bar in t["tune"]:
+			var sum := 0.0
+			for w in str(bar).split(" "):
+				sum += float(w.split(":")[1])
+			assert_near(sum, float(t["beat"]), 0.01, "%s: %s" % [name, bar])
+	for age in Ages.AGES.size():
+		assert_true(Music.THEMES.has("age%d" % (age + 1)), "a tune for age %d" % (age + 1))
+	var s := Music.compose("boss")
+	assert_near(s.size() / float(Music.RATE), 16 * 4 * 60.0 / 132.0, 0.1)
+	assert_true(absf(s[0] - s[-1]) < 0.1, "no click where it loops")
