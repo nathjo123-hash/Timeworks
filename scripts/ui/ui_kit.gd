@@ -66,6 +66,17 @@ static func button(text: String, min_size: Vector2) -> Button:
 	return b
 
 
+## A button that offers something for watching an ad. It says so, and rests when there are none left.
+static func ad_button(text: String, action: Callable) -> Button:
+	var why := Ads.why_not()
+	var b := button("%s\n%s" % [text, "Watch an ad" if why == "" else why], Vector2(300, 92))
+	b.add_theme_font_size_override("font_size", 22)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.disabled = why != ""
+	b.pressed.connect(action)
+	return b
+
+
 ## Header row with a title and a Close button; returns [box, header label, content box].
 static func frame(owner: PanelContainer, on_close: Callable, scroll_size := Vector2(1180, 600)) -> Array:
 	owner.add_theme_stylebox_override("panel", panel_style())

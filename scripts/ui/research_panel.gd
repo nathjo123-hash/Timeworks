@@ -4,6 +4,8 @@ extends PanelContainer
 
 signal closed
 signal study(id: String)
+## Halve the time left by watching an ad (only offered when there are ads).
+signal hurry_ad
 
 var research: Research
 var inventory: Inventory
@@ -89,6 +91,10 @@ func _row(id: String) -> Control:
 		bar.value = research.fraction() * 100.0
 		bar.show_percentage = false
 		info.add_child(bar)
+		var left := research.seconds_left(scholars.call() if scholars.is_valid() else 0)
+		if Ads.supported() and left >= AdRewards.WORTH_IT and not missing_building:
+			info.add_child(UiKit.label("About %d min left" % ceili(left / 60.0), 22, Color(0.75, 0.75, 0.75)))
+			row.add_child(UiKit.ad_button("Halve the time left", func() -> void: hurry_ad.emit()))
 		return panel
 	var b := UiKit.button("Study", Vector2(170, 80))
 	b.disabled = research.can_start(id) != "" or missing_building or not Cost.have(node["cost"], inventory, state)

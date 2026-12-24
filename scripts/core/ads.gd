@@ -1,27 +1,80 @@
 class_name Ads
 extends RefCounted
 ## Reward ads: something extra for anyone who chooses to watch one. Nothing is ever forced, nothing in the
-## game needs one, and the buttons don't exist until an ad provider is plugged in, so a build without one
-## has no ads, no internet access and collects nothing.
+## game needs one, and the buttons don't exist until an ad provider is plugged in.
 ##
-## A provider is any object with ready() -> bool and show(rewarded: Callable), where rewarded is called only
-## after the ad has been watched to the end. See docs/playstore/STEPS.md.
+## A provider is any object with show(rewarded: Callable, failed: Callable). rewarded is called only after
+## the ad has been watched to the end; failed(why) when there was none to show. AdMob is the real one.
 
-const GAP := 180.0        # seconds between one ad and the next offer
+const GAP := 60.0         # seconds between one ad and the next
+const PER_DAY := 10       # then the buttons rest until tomorrow
+const PATH := "user://ads.cfg"
 
 static var provider: Object = null
+static var path := PATH
 static var _next := 0.0
+static var _day := ""
+static var _seen := -1
+
+
+## True when this build has ads at all, so there is something to offer.
+static func supported() -> bool:
+	return provider != null
 
 
 static func available() -> bool:
-	return provider != null and Time.get_ticks_msec() / 1000.0 >= _next and bool(provider.call("ready"))
+	return why_not() == ""
 
 
-## Shows an ad, then calls rewarded if it was watched. Returns false when there was none to show.
-static func show(rewarded: Callable) -> bool:
+## "" when an ad can be offered now, otherwise the reason it can't.
+static func why_not() -> String:
+	if provider == null:
+		return "No ads in this version"
+	if left_today() <= 0:
+		return "That's all for today. More tomorrow"
+	var wait := ceili(_next - _now())
+	return "Ready again in %d s" % wait if wait > 0 else ""
+
+
+static func left_today() -> int:
+	_load()
+	return maxi(0, PER_DAY - _seen)
+
+
+## Asks for an ad, then calls rewarded if it was watched. Returns false when none can be offered.
+static func show(rewarded: Callable, failed := Callable()) -> bool:
 	if not available():
 		return false
+	var paid := [false]
 	provider.call("show", func() -> void:
-		_next = Time.get_ticks_msec() / 1000.0 + GAP
-		rewarded.call())
+		if paid[0]:
+			return
+		paid[0] = true
+		_next = _now() + GAP
+		_load()
+		_seen += 1
+		_save()
+		rewarded.call(), failed)
 	return true
+
+
+static func _now() -> float:
+	return Time.get_ticks_msec() / 1000.0
+
+
+## The count belongs to the phone, not the world, so a new world doesn't start it again.
+static func _load() -> void:
+	var today := Time.get_date_string_from_system()
+	if _seen >= 0 and _day == today:
+		return
+	var cfg := ConfigFile.new()
+	cfg.load(path)
+	_day = today
+	_seen = int(cfg.get_value("ads", "seen", 0)) if str(cfg.get_value("ads", "day", "")) == today else 0
+
+
+static func _save() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("ads", "day", _day)
+	cfg.set_value("ads", "seen", _seen)
+	cfg.save(path)
