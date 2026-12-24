@@ -57,6 +57,7 @@ var quests := Quests.new()
 var kill_types := {}   # creature type -> how many you've killed (for hunting quests)
 var rockets := 0
 var adventure: Adventure     # bosses, pets and rides, raids, pens, islands and the Moon
+var trodden: Trodden
 var rng := RandomNumberGenerator.new()
 
 var _autosave := 0.0
@@ -79,6 +80,7 @@ func _ready() -> void:
 		world_seed = randi_range(1, 2_000_000_000)
 	gen = WorldGen.new(world_seed, bool(data.get("rivers", data.is_empty() or int(data.get("seed", 0)) == 0)))
 	inventory.from_data(data.get("inventory", []))
+	inventory.gear_from_data(data.get("gear", {}))
 	skills.from_data(data.get("skills", {}))
 	vitals.from_data(data.get("vitals", {}))
 	state.from_data(data.get("world", {}))
@@ -165,6 +167,13 @@ func _ready() -> void:
 	tribe.clear_ground = _clear_ground
 	add_child(tribe)
 	tribe.load_data(data.get("village", {}))
+	trodden = Trodden.new()
+	trodden.state = state
+	trodden.chunks = chunks
+	trodden.player = player
+	trodden.tribe = tribe
+	trodden.from_data(data.get("paths", {}))
+	add_child(trodden)
 	_place_wreck()
 	tribe.update_totem()
 	creatures = CreatureManager.new()
@@ -411,6 +420,7 @@ func _refresh_target() -> void:
 	player.hold(_held_item())
 	player.ground_speed = (BuildPieces.path_speed_at(state.structures, player.global_position) if cave == null else 1.0) * vitals.helped("quick", 1.2)
 	audio.snowing = weather.cold
+	trodden.outside = cave == null
 	player.mood = _mood()
 	weather.sheltered = tribe._under_roof(player.global_position)
 	hud.compass.show_from(player.global_position, rig.yaw, places(false))
@@ -860,10 +870,28 @@ func use_slot(slot: int) -> void:
 			hud.toasts.show_text("You're full of power already")
 	elif item.has("place"):
 		_place(slot, item["place"])
+	elif Inventory.gear_slot(s["id"]) != "":
+		_swap_gear(s["id"])
 	elif item.has("tool"):
 		hud.toasts.show_text("Tools are used automatically")
 	else:
 		hud.toasts.show_text(item.get("name", ""))
+
+
+## Tapping gear puts it on, or takes it off if you are already using it.
+func _swap_gear(id: String) -> void:
+	var slot := Inventory.gear_slot(id)
+	var name := ItemDB.item_name(id).to_lower()
+	if Combat.equipped(inventory, slot) == id:
+		inventory.take_off(slot)
+		hud.toasts.show_text("You put the %s away" % name if slot in ["weapon", "ranged"] else "You take off the %s" % name)
+	else:
+		inventory.put_on(id)
+		if slot == "ranged" and Combat.equipped(inventory, slot) != id:
+			hud.toasts.show_text("You need %s to use the %s" % [ItemDB.item_name(ItemDB.get_item(id)["ranged"]["ammo"]).to_lower() + "s", name])
+			return
+		hud.toasts.show_text("You're using the %s" % name if slot in ["weapon", "ranged"] else "You put on the %s" % name)
+	audio.play("pick", 0.6)
 
 
 func _place(slot: int, type: String) -> void:
@@ -1185,11 +1213,13 @@ func save_game() -> void:
 		"player": [p.x, p.y, p.z],
 		"time": day_night.time,
 		"inventory": inventory.to_data(),
+		"gear": inventory.gear.duplicate(),
 		"skills": skills.to_data(),
 		"vitals": vitals.to_data(),
 		"world": state.to_data(),
 		"spawn": [player.spawn_point.x, player.spawn_point.y, player.spawn_point.z],
 		"village": tribe.to_data(),
+		"paths": trodden.to_data(),
 		"age": age,
 		"research": research.to_data(),
 		"powers": powers.to_data(),

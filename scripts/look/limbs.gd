@@ -22,6 +22,20 @@ static func step(p: float, down: float, early := 1.0) -> Vector2:
 	return Vector2(lerpf(-1.0, 1.0, u * u * (3.0 - 2.0 * u)), sin(PI * pow(u, early)))
 
 
+## The same for a person's foot, but it never stops dead in the air: it trails on behind as it leaves the ground,
+## and is already coming back to meet the ground as it lands.
+static func stride(p: float, down: float, early := 1.0) -> Vector2:
+	p = fposmod(p, 1.0)
+	if p < down:
+		return Vector2(1.0 - 2.0 * p / down, 0.0)
+	var u := (p - down) / (1.0 - down)
+	var m := -2.0 * (1.0 - down) / down * 0.5
+	var u2 := u * u
+	var u3 := u2 * u
+	var x := -(2.0 * u3 - 3.0 * u2 + 1.0) + (u3 - 2.0 * u2 + u) * m + (3.0 * u2 - 2.0 * u3) + (u3 - u2) * m
+	return Vector2(x, sin(PI * pow(u, early)))
+
+
 ## Bends an arm so its hand reaches `to` (in the space the shoulder hangs in). out is the way the elbow points.
 static func reach(shoulder: Node3D, elbow: Node3D, a: float, b: float, to: Vector3, out: Vector3, k: float) -> void:
 	var from := shoulder.position

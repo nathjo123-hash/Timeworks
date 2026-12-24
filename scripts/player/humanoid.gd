@@ -173,7 +173,7 @@ func animate(delta: float, speed: float, airborne := false, swimming := false) -
 	var moving := clampf(_pace * 1.6, 0.0, 1.0)
 	var run := smoothstep(1.9, 4.6, _pace)
 	# Each foot stays where it lands while the body passes over it, then swings through to land in front.
-	var pace := 1.0 + 0.24 * _pace
+	var pace := 1.1 + 0.142 * _pace
 	var course_ := wrapf(heading, -PI, PI) if _pace > 0.3 and not swimming and riding == "" else 0.0
 	var way := 1.0
 	if absf(course_) > PI * 0.55:   # backing away: the same steps in reverse
@@ -181,15 +181,15 @@ func animate(delta: float, speed: float, airborne := false, swimming := false) -
 		course_ = wrapf(course_ + PI, -PI, PI)
 	_slant = lerpf(_slant, course_, clampf(delta * 14.0, 0.0, 1.0))
 	_phase = fposmod(_phase + delta * pace * minf(1.0, _pace * 4.0) * way, 1.0)
-	var down := lerpf(0.62, 0.36, run)
+	var down := lerpf(0.58, 0.3, run)
 	var stride := _pace * down / (2.0 * pace)
-	var high := lerpf(0.1, 0.3, run) * moving
-	var feet := [Limbs.step(_phase, down, lerpf(1.0, 0.72, run)), Limbs.step(_phase + 0.5, down, lerpf(1.0, 0.72, run))]
+	var high := lerpf(0.1, 0.34, run) * moving
+	var feet := [Limbs.stride(_phase, down, lerpf(0.9, 0.72, run)), Limbs.stride(_phase + 0.5, down, lerpf(0.9, 0.72, run))]
 	var fore := [feet[0].x * stride + 0.03 * run, feet[1].x * stride + 0.03 * run]
 	var lift := [feet[0].y * high, feet[1].y * high]
 	var s := cos(_phase * TAU) * moving
 	var bob := cos((_phase - down * 0.5) * TAU * 2.0) * moving
-	var drop := (lerpf(0.022, 0.075, run) - bob * lerpf(0.018, -0.042, run)) * moving
+	var drop := (lerpf(0.034, 0.085, run) - bob * lerpf(0.022, -0.046, run)) * moving
 	var ik := true
 	var leg := [0.0, 0.0]
 	var knee := [0.0, 0.0]
@@ -199,15 +199,20 @@ func animate(delta: float, speed: float, airborne := false, swimming := false) -
 			var part := fposmod(_phase + 0.5 * i, 1.0)
 			toe[i] = lerpf(-0.75, 0.32, smoothstep(down, down + (1.0 - down) * 0.75, part)) * moving
 		elif feet[i].x < -0.35:   # rolling off the ball of the foot
-			toe[i] = -(-feet[i].x - 0.35) * 0.65 * moving
+			toe[i] = -(-feet[i].x - 0.35) * 1.0 * moving
 	var crook := smoothstep(1.7, 3.4, _pace)      # elbows bend before you are really running
-	var arm := [-s * lerpf(0.42, 0.75, run) - 0.12 * crook + 0.2 * run, s * lerpf(0.42, 0.75, run) - 0.12 * crook + 0.2 * run]
-	var arm_z := [-0.09 - 0.05 * run, 0.09 + 0.05 * run]
-	var elbow := [0.18 + 0.2 * moving + 1.15 * crook + maxf(0.0, -s) * 0.25, 0.18 + 0.2 * moving + 1.15 * crook + maxf(0.0, s) * 0.25]
-	var pitch := (lerpf(-0.04 * moving, -0.2, run) - _rush) * way
+	# Arms go as far behind as in front, the elbow closing as the hand comes forward and opening as it goes back,
+	# and the hands come in towards the middle at the front.
+	var wide_swing := lerpf(0.46, 0.82, run)
+	var mid := -0.02 - 0.16 * crook - 0.06 * run
+	var arm := [-s * wide_swing + mid, s * wide_swing + mid]
+	var arm_z := [-0.08 - 0.05 * run - s * 0.14 * crook, 0.08 + 0.05 * run - s * 0.14 * crook]
+	var bend := 0.16 + 0.12 * moving + 1.2 * crook
+	var elbow := [bend - s * lerpf(0.16, 0.3, run), bend + s * lerpf(0.16, 0.3, run)]
+	var pitch := (lerpf(-0.045 * moving, -0.23, run) - _rush) * way
 	var sway := sin(_phase * TAU + (0.5 - down) * PI) * lerpf(0.026, 0.016, run) * moving
-	var hips := s * lerpf(0.11, 0.17, run)
-	var twist := -hips * 2.0
+	var hips := s * lerpf(0.13, 0.2, run)
+	var twist := -hips * 2.1
 	var tip := 0.0                                # the chest bowing over the hips
 	var look := 0.0
 	var nod := 0.0
@@ -217,13 +222,15 @@ func animate(delta: float, speed: float, airborne := false, swimming := false) -
 	var toil := []                                # where the hand and tool are as they strike (see Toil)
 	var limp := 0.0                              # how limp the legs are
 	var wide := 0.012 + 0.045 * (1.0 - moving)    # feet apart
-	var cant := 0.0                               # the hips tipping to one side
+	var cant := -sin(_phase * TAU + (0.5 - down) * PI) * lerpf(0.045, 0.03, run) * moving      # the hip dipping over the leg in the air
 	var hands_ := [null, null]                    # places for the hands to reach (see Gestures)
 	var p := {}                                   # what a gesture adds (see Gestures)
 	var both := 0.0                               # how firmly the left hand has the handle too
 	var kind: String = HeldItems.KINDS.get(_held_id, "")
 	var still := 1.0 - minf(_pace * 2.0, 1.0)
 	var free := not (swimming or airborne or sitting or lying or working or blocking or riding != "" or _swing_t >= 0.0 or _aim_t > 0.0 or roll > 0.0 or dead > 0.0 or raising)
+	if free and moving > 0.0:   # the whole body keeps time with the feet, with no lag
+		k = maxf(k, (1.0 - exp(-46.0 * delta)) * moving)
 	if still > 0.01:   # standing: breathing, weight moving from foot to foot, and eyes that wander
 		var breath := sin(t * 1.9)
 		tip += breath * 0.012 * still

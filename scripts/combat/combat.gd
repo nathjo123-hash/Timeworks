@@ -1,7 +1,7 @@
 class_name Combat
 extends RefCounted
 ## Combat maths: the weapon and armour you carry, hit chance, damage dealt and taken, danger rings.
-## Like tools, the best weapon and armour in the bag are used automatically.
+## The best weapon and armour in the bag are used by themselves, unless you choose (see Inventory.gear).
 
 const FISTS := {"id": "", "name": "Fists", "damage": 3.0, "reach": 1.6, "cooldown": 0.6}
 const ARMOUR_STEP := 0.03        # each armour point takes 3% off a hit
@@ -11,55 +11,65 @@ const XP_PER_DAMAGE := 4
 const RINGS := [150.0, 400.0, 800.0]   # distances from spawn where each danger ring starts
 
 
-## The best weapon in the bag (fists when there is none).
+## The weapon you chose, or else the best in the bag (fists when there is none, or you put it away).
 static func weapon(inv: Inventory) -> Dictionary:
-	var best := FISTS
-	for s in inv.slots:
-		if s == null:
-			continue
-		var w: Dictionary = ItemDB.get_item(s["id"]).get("weapon", {})
-		if not w.is_empty() and float(w["damage"]) > float(best["damage"]):
-			best = {"id": s["id"], "name": ItemDB.item_name(s["id"]), "damage": float(w["damage"]),
-				"reach": float(w["reach"]), "cooldown": float(w["cooldown"])}
-	return best
+	var id := equipped(inv, "weapon")
+	if id == "":
+		return FISTS
+	var w: Dictionary = ItemDB.get_item(id)["weapon"]
+	return {"id": id, "name": ItemDB.item_name(id), "damage": float(w["damage"]), "reach": float(w["reach"]), "cooldown": float(w["cooldown"])}
 
 
-## The best bow or gun in the bag that has ammo for it, by damage per second; {} when there is none.
+## The bow or gun you chose, or else the best in the bag that has ammo, by damage per second; {} when there is none.
 ## {id, name, damage, range, cooldown, ammo}
 static func ranged(inv: Inventory) -> Dictionary:
-	var best := {}
-	var best_dps := 0.0
+	var id := equipped(inv, "ranged")
+	if id == "":
+		return {}
+	var r: Dictionary = ItemDB.get_item(id)["ranged"]
+	return {"id": id, "name": ItemDB.item_name(id), "damage": float(r["damage"]), "range": float(r["range"]), "cooldown": float(r["cooldown"]), "ammo": str(r["ammo"])}
+
+
+## What is in use in a gear slot (see Inventory.GEAR): your own choice while you carry it, or else the best.
+static func equipped(inv: Inventory, slot: String) -> String:
+	var choice: String = inv.gear.get(slot, "?")
+	if choice == "":
+		return ""
+	var best := ""
+	var most := 0.0
 	for s in inv.slots:
-		if s == null:
+		if s == null or Inventory.gear_slot(s["id"]) != slot:
 			continue
-		var r: Dictionary = ItemDB.get_item(s["id"]).get("ranged", {})
-		if r.is_empty() or inv.count(r["ammo"]) <= 0:
-			continue
-		var dps := float(r["damage"]) / float(r["cooldown"])
-		if dps > best_dps:
-			best_dps = dps
-			best = {"id": s["id"], "name": ItemDB.item_name(s["id"]), "damage": float(r["damage"]),
-				"range": float(r["range"]), "cooldown": float(r["cooldown"]), "ammo": str(r["ammo"])}
+		var worth := _worth(inv, s["id"], slot)
+		if worth > 0.0 and s["id"] == choice:
+			return choice
+		if worth > most:
+			most = worth
+			best = s["id"]
 	return best
+
+
+static func _worth(inv: Inventory, id: String, slot: String) -> float:
+	var item := ItemDB.get_item(id)
+	match slot:
+		"weapon":
+			return maxf(0.0, float(item["weapon"]["damage"]) - (0.0 if inv.gear.get(slot, "?") == id else float(FISTS["damage"])))
+		"ranged":
+			return float(item["ranged"]["damage"]) / float(item["ranged"]["cooldown"]) if inv.count(item["ranged"]["ammo"]) > 0 else 0.0
+	return float(item["armour"])
 
 
 static func is_gun(id: String) -> bool:
 	return ItemDB.get_item(id).get("ranged", {}).get("ammo", "") in ["musket_ball", "cartridge"]
 
 
-## Total armour from the best piece carried for each slot.
+## Total armour from what you are wearing.
 static func armour(inv: Inventory) -> int:
-	var by_slot := {}
-	for s in inv.slots:
-		if s == null:
-			continue
-		var item := ItemDB.get_item(s["id"])
-		if item.has("armour"):
-			var slot: String = item.get("slot", "body")
-			by_slot[slot] = maxi(int(by_slot.get(slot, 0)), int(item["armour"]))
 	var total := 0
-	for k in by_slot:
-		total += int(by_slot[k])
+	for slot in ["head", "body", "legs"]:
+		var id := equipped(inv, slot)
+		if id != "":
+			total += int(ItemDB.get_item(id)["armour"])
 	return total
 
 
