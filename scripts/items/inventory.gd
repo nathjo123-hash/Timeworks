@@ -7,7 +7,12 @@ signal changed
 const SIZE := 24
 const HOTBAR := 6
 
+## What you can wear or wield, one of each.
+const GEAR := {"weapon": "Weapon", "ranged": "Bow or gun", "head": "Head", "body": "Body", "legs": "Legs"}
+
 var slots: Array = []
+## Your own choice for a gear slot: an item, or "" for nothing at all. A slot not in here uses the best you carry.
+var gear := {}
 
 
 func _init() -> void:
@@ -151,6 +156,33 @@ func tool_power(tool: String) -> float:
 	return best
 
 
+## Which gear slot an item goes in, or "" if it isn't gear.
+static func gear_slot(id: String) -> String:
+	var item := ItemDB.get_item(id)
+	for k in ["weapon", "ranged"]:
+		if item.has(k):
+			return k
+	return item.get("slot", "body") if item.has("armour") else ""
+
+
+## Uses this item in its slot, whatever else is in the bag.
+func put_on(id: String) -> void:
+	gear[gear_slot(id)] = id
+	changed.emit()
+
+
+## Leaves a gear slot empty until you put something in it.
+func take_off(slot: String) -> void:
+	gear[slot] = ""
+	changed.emit()
+
+
+## Goes back to using the best you carry.
+func wear_best(slot: String) -> void:
+	gear.erase(slot)
+	changed.emit()
+
+
 ## Id of the best tool of this kind you carry, or "" (used to show it in your hand).
 func best_tool(tool: String) -> String:
 	var best := ""
@@ -176,6 +208,16 @@ func to_data() -> Array:
 	for s in slots:
 		out.append(null if s == null else {"id": s["id"], "count": s["count"]})
 	return out
+
+
+## Your gear choices, read back from a save.
+func gear_from_data(d: Variant) -> void:
+	gear = {}
+	if d is Dictionary:
+		for k in d:
+			if GEAR.has(k) and (str(d[k]) == "" or gear_slot(str(d[k])) == k):
+				gear[k] = str(d[k])
+	changed.emit()
 
 
 func from_data(a: Array) -> void:

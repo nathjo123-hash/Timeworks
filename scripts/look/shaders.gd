@@ -168,6 +168,8 @@ const GROUND := """
 shader_type spatial;
 render_mode diffuse_lambert, specular_disabled;
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
+uniform sampler2D worn_tex : filter_linear, repeat_enable;     // where feet have worn the grass away (see Trodden)
+uniform vec2 worn_mid = vec2(0.0);
 uniform float shade = 0.0;     // how strong the shadows of passing clouds are
 uniform float wet = 0.0;
 uniform float light = 1.0;
@@ -176,6 +178,10 @@ varying vec3 col;
 varying vec3 wpos;
 varying vec3 wnrm;
 MEADOW
+float trodden(vec2 p) {
+	vec2 off = abs(p - worn_mid);
+	return textureLod(worn_tex, p / 256.0, 0.0).r * (1.0 - smoothstep(100.0, 112.0, max(off.x, off.y)));
+}
 void vertex() {
 	col = pow(COLOR.rgb, vec3(2.2));
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -193,6 +199,16 @@ void fragment() {
 	// Worn earth showing through here and there, with crumbly edges.
 	float worn = smoothstep(0.655, 0.72, big.r * 0.62 + wide.b * 0.12 + fine.g * 0.26) * green;
 	c = mix(c, vec3(0.23, 0.155, 0.085) * (0.75 + 0.5 * fine.r), worn * 0.8);
+	// Paths: pale trampled turf at the edges, packed earth in the middle.
+	float feet = trodden(wpos.xz);
+	if (feet > 0.02) {
+		float rag = feet + (fine.g - 0.5) * 0.3 + (big.r - 0.5) * 0.2;
+		c = mix(c, c * vec3(1.35, 1.12, 0.75), smoothstep(0.1, 0.4, rag) * green * 0.7);
+		float path = smoothstep(0.42, 0.62, rag) * green;
+		vec3 earth = mix(vec3(0.27, 0.19, 0.115), vec3(0.36, 0.27, 0.17), smoothstep(0.55, 0.95, rag)) * (0.82 + 0.36 * fine.r);
+		c = mix(c, earth, path * 0.92);
+		worn = max(worn, path);
+	}
 	// In the shade of the grass standing on it, as far out as the grass goes.
 	c *= 1.0 - 0.2 * green * (1.0 - worn) * (1.0 - smoothstep(24.0, 52.0, -VERTEX.z)) * (1.0 - season.z);
 	// Tiny pebbles, close up.
@@ -201,7 +217,7 @@ void fragment() {
 		float peb = smoothstep(0.7, 0.8, textureLod(noise_tex, wpos.xz * 0.37, 0.0).b * 0.6 + textureLod(noise_tex, wpos.zx * 0.53, 0.0).b * 0.45);
 		c = mix(c, vec3(0.27, 0.25, 0.22), peb * near * (0.12 + 0.5 * worn) * step(0.0, wpos.y));
 	}
-	c = settle(c, green);
+	c = settle(c, green * (1.0 - worn * 0.7));
 	// Between the tufts: short turf, combed this way and that, and darker down among the roots.
 	if (near > 0.01) {
 		vec2 comb = wpos.xz + (big.rg - 0.5) * 1.4;
@@ -574,6 +590,8 @@ const GRASS := """
 shader_type spatial;
 render_mode diffuse_lambert, specular_disabled, cull_disabled;
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
+uniform sampler2D worn_tex : filter_linear, repeat_enable;     // where feet have worn the grass away (see Trodden)
+uniform vec2 worn_mid = vec2(0.0);
 uniform float shade = 0.0;     // how strong the shadows of passing clouds are
 uniform float wind = 1.0;
 uniform vec3 feet = vec3(0.0);
@@ -581,6 +599,10 @@ uniform vec3 season = vec3(0.0);
 varying vec3 col;
 varying float thin;
 MEADOW
+float trodden(vec2 p) {
+	vec2 off = abs(p - worn_mid);
+	return textureLod(worn_tex, p / 256.0, 0.0).r * (1.0 - smoothstep(100.0, 112.0, max(off.x, off.y)));
+}
 void vertex() {
 	vec3 origin = MODEL_MATRIX[3].xyz;
 	float far = distance(origin, CAMERA_POSITION_WORLD);
@@ -589,6 +611,10 @@ void vertex() {
 	if (UV.x > 0.2 && UV.x < 0.3) { keep *= 1.0 - smoothstep(11.0, 17.0, far); }
 	if (UV.x > 0.4 && UV.x < 0.6 && mine > 0.16) { keep = 0.0; }
 	if (UV.x > 0.4) { keep *= step(season.z, 0.5); }
+	// Trodden down along the edges of paths, and gone where most feet go.
+	float trod = trodden(origin.xz);
+	keep *= 1.0 - smoothstep(0.3, 0.42, trod + (mine - 0.5) * 0.16);
+	if (UV.x > 0.4) { keep *= step(trod, 0.12); }
 	// What is left further off is broader, so a field looks as full as it does at your feet.
 	float broad = UV.x < 0.3 ? 1.0 + 1.5 * smoothstep(8.0, 30.0, far) : 1.0;
 	VERTEX = (VERTEX + NORMAL * UV2.x * broad) * keep;
@@ -606,6 +632,7 @@ void vertex() {
 	VERTEX += transpose(mat3(normalize(MODEL_MATRIX[0].xyz), normalize(MODEL_MATRIX[1].xyz), normalize(MODEL_MATRIX[2].xyz))) * lean;
 	VERTEX.y *= 1.0 - 0.5 * push - 0.18 * gust * UV.y * wind;
 	VERTEX.y *= 1.0 - 0.3 * season.z;
+	VERTEX.y *= 1.0 - 0.65 * smoothstep(0.05, 0.36, trod);
 	vec3 base = pow(COLOR.rgb, vec3(2.2));
 	vec3 wide = textureLod(noise_tex, origin.xz * 0.0047, 0.0).rgb;
 	vec3 big = textureLod(noise_tex, origin.xz * 0.021, 0.0).rgb;

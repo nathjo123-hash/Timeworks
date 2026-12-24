@@ -87,7 +87,7 @@ func _fill_bag() -> void:
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 16)
 	var hint := "Tap a stack, then the slot to move it to. The top six are your hotbar." if _moving \
-		else "Tap food to eat it, a campfire or farm plot to place it, or a boat or car to keep it."
+		else "Tap food to eat it, gear to put it on or take it off, and other things to place them."
 	if _moving and _picked >= 0:
 		hint = "Now tap where the %s should go." % ItemDB.item_name(inventory.slots[_picked]["id"]).to_lower() if inventory.slots[_picked] != null else hint
 	var l := _label(hint, 24, Color(1.0, 0.85, 0.4) if _moving else Color(0.8, 0.8, 0.8))
@@ -111,6 +111,8 @@ func _fill_bag() -> void:
 		refresh())
 	top.add_child(mv)
 	_content.add_child(top)
+	if not _moving:
+		_content.add_child(_gear_row())
 	var grid := GridContainer.new()
 	grid.columns = 6
 	grid.add_theme_constant_override("h_separation", 10)
@@ -129,10 +131,75 @@ func _fill_bag() -> void:
 				sb.set_border_width_all(2)
 			b.add_theme_stylebox_override("normal", sb)
 			ItemIcons.fill_slot(b, s["id"], s["count"], 18)
+			var kind := Inventory.gear_slot(s["id"])
+			if kind != "" and Combat.equipped(inventory, kind) == s["id"]:
+				_mark_on(b)
 		elif not _moving:
 			b.disabled = true
 		b.pressed.connect(_tap_slot.bind(i))
 		grid.add_child(b)
+
+
+## What you are using, one box for each kind. Tap a full one to take it off, an empty one to use your best.
+func _gear_row() -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	for slot in Inventory.GEAR:
+		var id := Combat.equipped(inventory, slot)
+		var b := _button("", Vector2(170, 118))
+		b.name = "Gear_" + slot
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.2, 0.27, 0.2) if id != "" else Color(0.15, 0.14, 0.13)
+		sb.border_color = Color(0.45, 0.8, 0.45, 0.8) if id != "" else Color(1, 1, 1, 0.15)
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(10)
+		for state in ["normal", "hover"]:
+			b.add_theme_stylebox_override(state, sb)
+		var title := _label(Inventory.GEAR[slot], 20, Color(0.75, 0.75, 0.72), false)
+		title.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+		title.offset_top = 4
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(title)
+		if id != "":
+			var pic := ItemIcon.new()
+			pic.id = id
+			pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			pic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			pic.offset_top = 30
+			pic.offset_bottom = -28
+			b.add_child(pic)
+		var note := _label("Take off" if id != "" else ("Put on best" if inventory.gear.get(slot, "?") == "" else "None"), 18, Color(1.0, 0.85, 0.4) if id != "" or inventory.gear.get(slot, "?") == "" else Color(0.5, 0.5, 0.48), false)
+		note.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+		note.offset_top = -28
+		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(note)
+		b.pressed.connect(func() -> void:
+			if id != "":
+				inventory.take_off(slot)
+			else:
+				inventory.wear_best(slot))
+		row.add_child(b)
+	var total := _label("Armour\n%d" % Combat.armour(inventory), 24, Color.WHITE, false)
+	total.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	total.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(total)
+	return row
+
+
+## A green edge and a tick word on gear in use.
+func _mark_on(b: Button) -> void:
+	var sb := (b.get_theme_stylebox("normal") as StyleBoxFlat).duplicate() as StyleBoxFlat
+	sb.border_color = Color(0.45, 0.85, 0.45)
+	sb.set_border_width_all(4)
+	b.add_theme_stylebox_override("normal", sb)
+	var l := _label("On", 20, Color(0.6, 1.0, 0.6), false)
+	l.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	l.offset_left = -40
+	l.offset_top = 4
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(l)
 
 
 func _throw_away() -> void:
