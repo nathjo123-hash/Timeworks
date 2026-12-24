@@ -48,8 +48,10 @@ func _process(delta: float) -> bool:
 		1:
 			if _t < 6.0:
 				return false
-			_check(m.audio._layers.size() == Sfx.AMBIENCE.size(), "all four ambience layers built")
-			_check(m.audio.layer_level("birds") > 0.1, "birds sing at midday (%.2f)" % m.audio.layer_level("birds"))
+			_check(m.audio._layers.size() == Sfx.AMBIENCE.size(), "all the ambience layers built")
+			m.audio._bird_wait = 0.0
+			m.audio._birdsong(0.01)
+			_check(m.audio._bird_wait >= 40.0, "a bird sings at midday, then rests %.0f s" % m.audio._bird_wait)
 			_check(m.audio.layer_level("crickets") < 0.05, "no crickets at midday")
 			for name in Voices.VOICES:
 				_check(Voices.stream(name) != null, "%s is ready" % name)
@@ -64,7 +66,9 @@ func _process(delta: float) -> bool:
 			if _t < 5.0:
 				return false
 			_check(m.audio.layer_level("crickets") > 0.1, "crickets chirp at night (%.2f)" % m.audio.layer_level("crickets"))
-			_check(m.audio.layer_level("birds") < 0.05, "no birds at night")
+			m.audio._bird_wait = 0.0
+			m.audio._birdsong(0.01)
+			_check(m.audio._bird_wait <= 0.0, "no birds at night")
 			_check(m.audio.tune() == "", "the music stops when it is turned off")
 			Settings.set_choice("music", "on")
 			m.audio.set_level("off")

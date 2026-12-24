@@ -118,7 +118,7 @@ func test_both_hands_hold_the_tool() -> void:
 			h.animate(DT, 0.0)
 			if i > 60:
 				var hand := _at(h._elbows[0], h, Vector3(0, -Humanoid.ARM_B, 0))
-				var on := _at(h._grip, h, Vector3(0, 0, Humanoid.BOTH[HeldItems.KINDS[pair[0]]]))
+				var on := _at(h._grip, h, Vector3(0, 0, Toil.BUTT if pair[1] == "chop" else Humanoid.BOTH[HeldItems.KINDS[pair[0]]]))
 				worst = maxf(worst, hand.distance_to(on))
 		assert_true(worst < 0.16, "%s: left hand strays %.2f m" % [pair[1], worst])
 		h.free()
@@ -292,3 +292,39 @@ func test_many_legged_bosses_plant_their_feet() -> void:
 		var mesh := (m._pelt.skeleton.get_child(0) as MeshInstance3D).mesh as ArrayMesh
 		assert_true(mesh.surface_get_array_index_len(0) / 3 < 17000, "%s has %d triangles" % [t, mesh.surface_get_array_index_len(0) / 3])
 		m.free()
+
+
+func test_the_axe_and_pick_stop_on_what_they_hit() -> void:
+	for job in [["steel_axe", "chop", ["pine", "oak", "palm", "dead_tree"]], ["steel_pick", "mine", ["rock", "copper_rock", "coal_rock", "ember_rock", "moon_rock"]]]:
+		for type in job[2]:
+			for size in [0.8, 1.0, 1.3]:
+				var prop := {"type": type, "pos": Vector3(3, 0, 2), "rot": 0.7, "scale": size}
+				var mark := Toil.contact(job[1], prop, 0, Vector3(4.5, 0, 3.0))
+				var spot := Toil.place(job[1], mark)
+				var wide: float = float(PropMeshes.COLLIDERS[type][0]) * float(size)
+				var gap := Vector2(spot[0].x - 3.0, spot[0].z - 2.0).length()
+				assert_true(gap > wide + 0.38 or type == "moon_rock" or size > 1.2, "%s x%.1f: there is room to stand (%.2f from the middle, needs %.2f)" % [type, size, gap, wide + 0.4])
+				var h := Humanoid.new()
+				h.position = Vector3(spot[0].x, 0, spot[0].z)
+				h.rotation.y = spot[1]
+				h.set_held(job[0])
+				h.working = true
+				h.work_kind = job[1]
+				h.mark = mark
+				var hits := []
+				var deepest := 0.0
+				h.struck.connect(func(_at: Vector3) -> void: hits.append(true))
+				for i in 260:
+					h.animate(DT, 0.0)
+					var held: Vector2 = Toil.HEAD[job[1]]
+					var edge := h.transform * _at(h._grip, h, Vector3(0, -held.y, -held.x))
+					var u := fposmod(h._work_t / Toil.PERIOD, 1.0)
+					if u < 0.1 or u > 0.78:
+						deepest = maxf(deepest, -(edge - (mark["at"] as Vector3)).dot(mark["out"]))
+					if hits.size() == 2:
+						hits.append(false)
+						var off := edge.distance_to(mark["at"])
+						assert_true(off < 0.09, "%s x%.1f: the edge lands %.2f m from the mark" % [type, size, off])
+				assert_true(hits.size() >= 3, "%s: blows land" % type)
+				assert_true(deepest < 0.12, "%s x%.1f: goes %.2f m in" % [type, size, deepest])
+				h.free()

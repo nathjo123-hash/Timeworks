@@ -40,6 +40,8 @@ var rng := RandomNumberGenerator.new()
 var busy := false
 var target := {}
 var _timer := 0.0
+## Seconds left of finishing the last stroke after the tree or rock has gone.
+var settling := 0.0
 ## The cave you are in, or null on the surface.
 var cave: Cave = null
 
@@ -199,6 +201,13 @@ func start(t: Dictionary) -> void:
 	target = t
 	busy = true
 	_timer = 0.0
+	player.mark = {}
+	var kind := work_kind(t)
+	if Toil.strikes(kind):      # stand where the tool will reach, and let the blows do the rest
+		var home = _place(t["chunk"])
+		player.mark = Toil.contact(kind, home.props[t["id"]], t["id"], player.global_position)
+		var spot := Toil.place(kind, player.mark)
+		player.step_to(spot[0], spot[1])
 	changed.emit()
 
 
@@ -209,15 +218,29 @@ func stop() -> void:
 		changed.emit()
 
 
+## An axe or pick has landed: that is the moment something comes away.
+func land_blow() -> void:
+	if busy and target.get("kind", "") == "prop" and Toil.strikes(work_kind(target)):
+		_timer = 0.0
+		_gather()
+		if not busy:
+			settling = 0.3
+
+
 func _process(delta: float) -> void:
+	settling = maxf(0.0, settling - delta)
 	if not busy:
 		return
 	if player.move_input.length() > 0.2 or not _still_valid():
 		stop()
 		return
+	if player.is_stepping():
+		return
 	_timer += delta
-	if _timer >= TICK:
-		_timer -= TICK
+	# Blows do their own counting (see land_blow); this is only in case one never lands.
+	var every := TICK * 2.0 if Toil.strikes(work_kind(target)) else TICK
+	if _timer >= every:
+		_timer -= every
 		if target["kind"] == "prop":
 			_gather()
 		else:

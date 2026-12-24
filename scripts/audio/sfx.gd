@@ -6,8 +6,8 @@ extends RefCounted
 const RATE := 22050
 const AMBIENT_RATE := 11025
 const NAMES := ["footstep", "chop", "mine", "pick", "splash", "swing", "hit", "thud", "hurt", "coin", "place", "remove",
-		"eat", "machine_start", "machine_done", "chime", "level_up", "age_up", "click", "bow", "shot", "launch", "zap", "rumble", "glow"]
-const AMBIENCE := ["wind", "birds", "crickets", "water", "rain"]
+		"eat", "machine_start", "machine_done", "chime", "level_up", "age_up", "click", "bow", "shot", "launch", "zap", "rumble", "glow", "song1", "song2", "song3", "song4"]
+const AMBIENCE := ["wind", "crickets", "water", "rain"]
 
 static var _cache := {}
 
@@ -35,11 +35,37 @@ static func peak(s: AudioStreamWAV) -> float:
 	return float(best) / 32767.0
 
 
+## Birdsong: each a short phrase from a different bird, as [start, from Hz, to Hz, seconds].
+const SONGS := {
+	"song1": [[0.0, 2300.0, 2500.0, 0.2], [0.3, 1950.0, 1850.0, 0.32]],
+	"song2": [[0.0, 2100.0, 2700.0, 0.14], [0.19, 2700.0, 2200.0, 0.16], [0.42, 2300.0, 2900.0, 0.12], [0.6, 2500.0, 1900.0, 0.3]],
+	"song3": [[0.0, 430.0, 470.0, 0.28], [0.36, 500.0, 480.0, 0.5], [0.98, 450.0, 430.0, 0.3], [1.4, 440.0, 425.0, 0.34]],
+	"song4": [[0.0, 2700.0, 2500.0, 0.11], [0.26, 2700.0, 2500.0, 0.11], [0.52, 2600.0, 2100.0, 0.24]],
+}
+
+
+static func _song(notes: Array) -> PackedFloat32Array:
+	var last: Array = notes[-1]
+	var out := PackedFloat32Array()
+	out.resize(int((float(last[0]) + float(last[3]) + 0.05) * RATE))
+	for c in notes:
+		var from := int(float(c[0]) * RATE)
+		var n := int(float(c[3]) * RATE)
+		var phase := 0.0
+		for j in n:
+			var u := float(j) / n
+			phase += TAU * lerpf(c[1], c[2], u) * (1.0 + 0.012 * sin(TAU * 24.0 * u * float(c[3]))) / RATE
+			out[from + j] += (sin(phase) + 0.12 * sin(phase * 2.0)) * pow(sin(PI * u), 1.4) * 0.45
+	return out
+
+
 static func _make(name: String) -> AudioStreamWAV:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(name)
 	var out: PackedFloat32Array
 	match name:
+		"song1", "song2", "song3", "song4":
+			out = _song(SONGS[name])
 		"footstep":
 			out = _buf(0.14)
 			var lp := 0.0
@@ -279,23 +305,6 @@ static func _make_ambience(name: String) -> AudioStreamWAV:
 				lp += (rng.randf_range(-1.0, 1.0) - lp) * a
 				lp2 += (lp - lp2) * a * 2.0
 				out[i] = lp2 * gust * 6.0
-		"birds":
-			var n := rate * 8
-			out = PackedFloat32Array()
-			out.resize(n)
-			var calls := [[0.5, 2600.0, 3600.0, 0.16], [0.75, 3000.0, 4200.0, 0.1], [2.4, 2200.0, 3000.0, 0.22], [2.7, 2200.0, 3000.0, 0.22],
-					[4.6, 3400.0, 2600.0, 0.18], [5.9, 2800.0, 4000.0, 0.12], [6.1, 3000.0, 4300.0, 0.12], [6.3, 3200.0, 4500.0, 0.12]]
-			for c in calls:
-				var start := int(float(c[0]) * rate)
-				var len := int(float(c[3]) * rate)
-				var phase := 0.0
-				for j in len:
-					if start + j >= n:
-						break
-					var u := float(j) / len
-					var f := lerpf(float(c[1]), float(c[2]), u) + sin(TAU * 38.0 * u * float(c[3])) * 140.0
-					phase += TAU * f / rate
-					out[start + j] += sin(phase) * sin(PI * u) * 0.8
 		"crickets":
 			var n := rate * 5
 			out = PackedFloat32Array()

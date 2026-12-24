@@ -4,6 +4,9 @@ extends Node3D
 ## Faces -z, feet at y = 0, about 1.8 m tall. Call animate() every frame; the flags below
 ## and swing() change the pose.
 
+## An axe or pick has just landed, at this spot in the world.
+signal struck(at: Vector3)
+
 const HIP_HEIGHT := 0.9
 const SWING_TIME := 0.46
 const AIM_TIME := 0.5
@@ -29,6 +32,7 @@ const PLAYER_STYLE := {
 var blocking := false
 var raising := false
 var working := false
+var mark := {}                # the spot to chop or mine, out in the world (see Toil.contact)
 var work_kind := "hammer"     # chop, mine, dig, hoe, forage, fish, stir or hammer
 var riding := ""              # "saddle" or "seat"
 var sitting := false
@@ -51,6 +55,8 @@ var _hips: Array[Node3D] = []
 var _knees: Array[Node3D] = []
 var _grip: Node3D               # in the right hand
 var _held_id := ""
+var _spot := [Vector3(0.3, 0.92, -0.94), Vector3(0.866, 0, 0.5)]    # what is being struck, seen from the body
+var _took_up := 0.0          # easing into the first blow
 var _simple := false            # fewer sides and no fine detail, for people further off
 var _phase := 0.0
 var _pace := 0.0             # smoothed speed
@@ -208,6 +214,7 @@ func animate(delta: float, speed: float, airborne := false, swimming := false) -
 	var wrist := -0.6
 	var cutting := 0.0                            # how far the weapon is following its path
 	var course := 0.0
+	var toil := []                                # where the hand and tool are as they strike (see Toil)
 	var limp := 0.0                              # how limp the legs are
 	var wide := 0.012 + 0.045 * (1.0 - moving)    # feet apart
 	var cant := 0.0                               # the hips tipping to one side
@@ -426,33 +433,45 @@ func animate(delta: float, speed: float, airborne := false, swimming := false) -
 		_work_t += delta
 		var w := _work_t * 5.2
 		var beat := fposmod(w / TAU, 1.0)
+		var blows := Toil.strikes(work_kind) and _held_id != ""
+		if blows:
+			if _work_t <= delta:
+				_work_t = Toil.FIRST * Toil.PERIOD + delta
+				_took_up = 0.0
+			_took_up = minf(1.0, _took_up + delta * 5.0)
+			var round_ := _work_t / Toil.PERIOD
+			beat = fposmod(round_, 1.0)
+			_spot = _aim_spot()
+			if floorf(round_) > floorf((_work_t - delta) / Toil.PERIOD):
+				struck.emit(mark.get("at", Vector3.ZERO))
 		# Up slowly, down fast, and a moment stuck in the wood or stone.
 		var hit := smoothstep(0.18, 0.74, beat) * (1.0 - smoothstep(0.84, 0.95, beat))
-		var jar := exp(-fposmod(beat - 0.93, 1.0) * 26.0)
+		var jar := exp(-fposmod(beat - (0.0 if blows else 0.93), 1.0) * 26.0)
 		look = 0.0
 		twist = 0.0
 		both = 1.0
 		match work_kind:
-			"chop":     # round from the side, off the back foot
-				arm = [1.15, 1.2 + hit * 0.5]
-				elbow = [0.6, 0.65 + hit * 0.5]
-				arm_z = [0.45, -0.15 + hit * 0.12]
-				twist = lerpf(0.5, -1.0, hit) + jar * 0.05
-				hips = lerpf(0.2, -0.3, hit)
-				wrist = lerpf(-1.5, -1.1, hit)
-				pitch = -0.12
+			"chop":     # round from the side, off the back foot, into the trunk
+				var up := Toil.raised(beat)
+				twist = lerpf(0.32, -1.05, up) + jar * 0.04
+				hips = lerpf(0.18, -0.35, up)
+				tip = lerpf(-0.3, -0.04, up) - jar * 0.03
+				pitch = -0.08
 				fore = [0.24, -0.2]
-				drop = 0.07 - 0.03 * hit + jar * 0.02
-				sway = lerpf(-0.05, 0.05, hit)
-			"mine":     # over the head and down
-				arm = [2.0, lerpf(0.95, 2.95, hit)]
-				elbow = [0.5, lerpf(0.25, 0.95, hit)]
-				arm_z = [0.28, -0.2]
-				tip = lerpf(-0.5, 0.16, hit) - jar * 0.05
-				pitch = lerpf(-0.12, 0.04, hit)
-				wrist = lerpf(-0.75, -0.3, hit)
-				fore = [0.26, -0.16]
-				drop = lerpf(0.13, 0.03, hit) + jar * 0.015
+				drop = 0.1 - 0.06 * up + jar * 0.015
+				sway = lerpf(-0.05, 0.05, up)
+				nod = -0.06
+				toil = Toil.stroke("chop", beat, _spot[0], _spot[1])
+			"mine":     # over the head and down onto the rock
+				var up := Toil.raised(beat)
+				var low := clampf(1.05 - _spot[0].y, 0.0, 0.85)
+				twist = lerpf(0.12, -0.2, up)
+				tip = lerpf(-0.22 - low * 0.62, 0.1, up) - jar * 0.03
+				pitch = lerpf(-0.1 - low * 0.12, 0.02, up)
+				fore = [0.27, -0.18]
+				drop = lerpf(0.1 + low * 0.24, 0.02, up) + jar * 0.015
+				nod = lerpf(-0.1, 0.12, up)
+				toil = Toil.stroke("mine", beat, _spot[0], _spot[1])
 			"dig":      # bent low, pushing in and turning it over
 				arm = [0.9, 0.95 + hit * 0.5]
 				elbow = [0.4, 0.55 + hit * 0.35]
@@ -868,7 +887,9 @@ func animate(delta: float, speed: float, airborne := false, swimming := false) -
 			_grip.rotation.x = lerp_angle(_grip.rotation.x, wrist, k)
 		if p.has("wheel"):
 			_grip.rotation.x = -0.6 + float(p["wheel"])
-	if cutting > 0.0:
+	if not toil.is_empty() and _grip != null and _held_id != "":
+		_strike_with(toil, _took_up)
+	elif cutting > 0.0:
 		_follow(course, cutting)
 	elif _grip != null and not p.has("point") and not p.has("blade") and (_grip.rotation.y != 0.0 or _grip.rotation.z != 0.0):
 		_grip.rotation.y = lerp_angle(_grip.rotation.y, 0.0, k)
@@ -883,6 +904,8 @@ func animate(delta: float, speed: float, airborne := false, swimming := false) -
 	_both = lerpf(_both, both if kind == "bow" or BOTH.has(kind) else 0.0, clampf(delta * 16.0, 0.0, 1.0))
 	if _both > 0.02 and _grip != null:
 		var on := Vector3(0, 0, _string) if kind == "bow" else Vector3(0, 0, BOTH.get(kind, -0.3))
+		if not toil.is_empty() and work_kind == "chop":
+			on.z = Toil.BUTT      # the left hand at the end of the handle
 		var to := _shoulders[1].transform * (_elbows[1].transform * (_grip.transform * on))
 		Limbs.reach(_shoulders[0], _elbows[0], ARM_A, ARM_B, to, Vector3(-0.7, -0.8, 0.35), _both)
 	if kind == "rod" and _grip.get_child_count() > 0 and _grip.get_child(-1).has_node("Line"):
@@ -1049,6 +1072,22 @@ func _follow(u: float, how: float) -> void:
 	var want := Basis(y.cross(-way), y, -way).orthonormalized()
 	var arm := (chest * _shoulders[1].transform * _elbows[1].transform).basis.orthonormalized()
 	_grip.quaternion = _grip.quaternion.slerp(Quaternion(arm.inverse() * want), how)
+
+
+## The thing being struck, from where the body stands: [the spot, which way its surface faces].
+func _aim_spot() -> Array:
+	if mark.is_empty():
+		return Toil.natural(work_kind)
+	var back := (global_transform if is_inside_tree() else transform).affine_inverse()
+	return [back * (mark["at"] as Vector3), (back.basis * (mark["out"] as Vector3)).normalized()]
+
+
+## Puts the hand and the tool exactly where a stroke wants them, after the body has moved.
+func _strike_with(held: Array, how: float) -> void:
+	var chest := _body.transform * _torso.transform
+	Limbs.reach(_shoulders[1], _elbows[1], ARM_A, ARM_B, chest.affine_inverse() * (held[0] as Vector3), Vector3(0.8, -0.6, 0.25), how)
+	var arm := (chest * _shoulders[1].transform * _elbows[1].transform).basis.orthonormalized()
+	_grip.quaternion = _grip.quaternion.slerp(Quaternion(arm.inverse() * (held[1] as Basis)), how)
 
 
 ## One arm's trip round in the front crawl: quick over the top, slower through the water.

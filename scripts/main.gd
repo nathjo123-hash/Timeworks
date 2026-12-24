@@ -311,12 +311,13 @@ func _ready() -> void:
 	hud.menu.volume_changed.connect(_on_volume_changed)
 	tribe.arrived.connect(func(_v: Dictionary) -> void: audio.play("chime", 0.8, 0.0))
 	gatherer.xp_gained.connect(_on_xp_sound)
+	player.struck.connect(_on_struck)
 	gatherer.xp_gained.connect(func(skill: String, _x: int) -> void:
 		var at: Vector3 = gatherer.target.get("pos", player.global_position + player.facing())
 		if skill == "fishing":
 			PixelFx.play(self, "splash", at, 1.2)
-		else:
-			PixelFx.play(self, "hit" if skill in ["mining", "woodcutting"] else "collect", at + Vector3(0, 0.9, 0), 1.1))
+		elif skill not in ["mining", "woodcutting"]:
+			PixelFx.play(self, "collect", at + Vector3(0, 0.9, 0), 1.1))
 	hud.menu.save_requested.connect(func() -> void:
 		save_game()
 		hud.menu.set_status("Saved"))
@@ -470,7 +471,7 @@ func _physics_process(delta: float) -> void:
 		v = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 	player.move_input = v
 	player.blocking = hud.is_held("block") and not hud.blocked
-	player.working = gatherer.busy
+	player.working = (gatherer.busy and not player.is_stepping()) or (gatherer.settling > 0.0 and v == Vector2.ZERO)
 	if gatherer.busy:
 		player.work_kind = Gatherer.work_kind(gatherer.target)
 	player.frozen = not chunks.is_loaded(ChunkManager.chunk_coord(player.global_position))
@@ -791,6 +792,8 @@ func _dust(s: Dictionary) -> void:
 
 ## What the player holds: the tool for the job while gathering, otherwise the best weapon.
 func _held_item() -> String:
+	if gatherer.settling > 0.0 and not gatherer.busy:
+		return player.held()
 	if gatherer.busy:
 		if gatherer.target.get("kind", "") == "prop" and gatherer.target["rule"]["tool"] != "":
 			return inventory.best_tool(gatherer.target["rule"]["tool"])
@@ -1582,13 +1585,21 @@ func _clear_ground(area: Rect2) -> void:
 				ch.rebuild_props()
 
 
+## The axe or pick lands: a knock, and chips flying back at you.
+func _on_struck(at: Vector3) -> void:
+	if player.mark.is_empty():
+		return
+	var wood := player.work_kind == "chop"
+	audio.play("chop" if wood else "mine", 0.85)
+	gatherer.land_blow()
+	Effects.burst(self, "chips" if wood else "grit", at, player.mark.get("out", Vector3.UP))
+
+
 ## One sound for each kind of work, played when a gather or craft pays out XP.
 func _on_xp_sound(skill: String, _amount: int) -> void:
 	match skill:
-		"woodcutting":
-			audio.play("chop", 0.9)
-		"mining":
-			audio.play("mine", 0.9)
+		"woodcutting", "mining":
+			pass      # heard as each blow lands
 		"fishing":
 			audio.play("splash", 0.6)
 		_:
