@@ -72,8 +72,12 @@ jobs:
           case "$VERSION_NAME" in *[!0-9.]*|"") echo "::error::Use numbers and dots only"; exit 1;; esac
           sed -i "s/^version\/code=.*/version\/code=$((1000 + ${{ github.run_number }}))/; s/^version\/name=.*/version\/name=\"$VERSION_NAME\"/" export_presets.cfg
           mkdir -p build
+          if grep -qE '^(app_id|rewarded_id)=""' project.godot; then
+            echo "::warning::This build shows Google's test ads, which earn nothing. Fine for testing; add the real AdMob IDs before going public."
+          fi
           ~/godot/godot --headless --install-android-build-template --export-release "Android Play" build/timeworks.aab
           test -s build/timeworks.aab
+          unzip -l build/timeworks.aab | grep -q classes
           "$JAVA_HOME_17_X64/bin/jarsigner" -verify build/timeworks.aab
           rm -f "$RUNNER_TEMP/release.keystore"
 

@@ -5,10 +5,13 @@ extends PanelContainer
 signal closed
 signal start(recipe: String)
 signal collect
+## Double speed for every workshop by watching an ad (only offered when there are ads).
+signal rush_ad
 
 var machine: Dictionary
 var inventory: Inventory
 var skills: Skills
+var rush := Callable()   # () -> seconds of double speed left
 
 var _header: Label
 var _content: VBoxContainer
@@ -56,6 +59,17 @@ func refresh() -> void:
 		bar.value = Machine.fraction(machine) * 100.0
 		bar.show_percentage = false
 		_content.add_child(bar)
+	var fast: float = rush.call() if rush.is_valid() else 0.0
+	if fast > 0.0:
+		_content.add_child(UiKit.label("Double speed for another %d min" % ceili(fast / 60.0), 24, Color(0.6, 0.9, 1.0)))
+	elif Ads.supported():
+		var offer := HBoxContainer.new()
+		offer.add_theme_constant_override("separation", 16)
+		var said := UiKit.label("Every workshop at double speed for %d minutes" % int(AdRewards.RUSH / 60.0), 24, Color(0.85, 0.85, 0.85), 700.0)
+		said.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		offer.add_child(said)
+		offer.add_child(UiKit.ad_button("Double speed", func() -> void: rush_ad.emit()))
+		_content.add_child(offer)
 	_content.add_child(UiKit.label("Inputs come from your bag. You earn the skill XP when you collect.", 22, Color(0.75, 0.75, 0.75)))
 	for id in Smelting.for_machine(type):
 		_content.add_child(_row(id))

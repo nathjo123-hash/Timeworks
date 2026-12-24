@@ -1,6 +1,6 @@
 class_name BagPanel
 extends PanelContainer
-## Bag, crafting, skills and powers, in four tabs.
+## Bag, crafting, skills and powers, with a fifth tab for supplies when the game has ads.
 
 signal use_slot(slot: int)
 signal craft(recipe_id: String, times: int)
@@ -9,6 +9,8 @@ signal closed
 signal power_picked(id: String)
 ## Fill up on power by watching an ad (only offered when there are ads).
 signal power_ad
+## Supplies to earn by watching an ad: a crate ("building", "goods", "food"), "plan" or "rush".
+signal supply_ad(kind: String)
 
 var inventory: Inventory
 var skills: Skills
@@ -18,6 +20,8 @@ var near_campfire: Callable
 
 var powers: Powers
 var age := 1
+var plan := Callable()   # () -> the nearest unfinished building, or {}
+var rush := Callable()   # () -> seconds of double speed left
 
 var _tab := "bag"
 ## Move mode: tap a stack, then the slot it should go to (the first six are the hotbar).
@@ -36,8 +40,11 @@ func _ready() -> void:
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 10)
 	box.add_child(tabs)
-	for t in ["bag", "craft", "skills", "powers"]:
-		var b := _button(t.capitalize(), Vector2(200, 76))
+	var names := ["bag", "craft", "skills", "powers"]
+	if Ads.supported():
+		names.append("supplies")
+	for t in names:
+		var b := _button(t.capitalize(), Vector2(200 if names.size() == 4 else 170, 76))
 		b.toggle_mode = true
 		b.pressed.connect(show_tab.bind(t))
 		tabs.add_child(b)
@@ -81,6 +88,8 @@ func refresh() -> void:
 			_fill_skills()
 		"powers":
 			_fill_powers()
+		"supplies":
+			_fill_supplies()
 
 
 func _fill_bag() -> void:
@@ -273,6 +282,43 @@ func _fill_craft() -> void:
 				all.pressed.connect(func() -> void: craft.emit(r["id"], many))
 				row.add_child(all)
 		_content.add_child(row)
+
+
+## Everything an ad can bring, each saying exactly what it gives.
+func _fill_supplies() -> void:
+	_content.add_child(_label("Want a hand? Watch a short ad and something turns up. It's always your choice, and you never need to. %d left today." % Ads.left_today(),
+		24, Color(0.85, 0.85, 0.85)))
+	var g: Dictionary = plan.call() if plan.is_valid() else {}
+	if not g.is_empty():
+		var help := AdRewards.building_help(g)
+		_content.add_child(_offer("Help with your %s" % BuildPieces.PIECES[g["type"]]["name"].to_lower(),
+			"Half of what it still needs: %s" % AdRewards.text(help), "plan", {}))
+	for kind in AdRewards.CRATES:
+		var items := AdRewards.crate(kind, age)
+		_content.add_child(_offer(AdRewards.CRATES[kind], AdRewards.text(items), kind, items))
+	var fast: float = rush.call() if rush.is_valid() else 0.0
+	if fast > 0.0:
+		_content.add_child(_label("Your workshops are at double speed for another %d min." % ceili(fast / 60.0), 24, Color(0.6, 0.9, 1.0)))
+	else:
+		_content.add_child(_offer("Busy workshops", "Every workshop at double speed for %d minutes" % int(AdRewards.RUSH / 60.0), "rush", {}))
+
+
+func _offer(title: String, gives: String, kind: String, items: Dictionary) -> Control:
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", UiKit.row_style())
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	panel.add_child(row)
+	var info := VBoxContainer.new()
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(info)
+	info.add_child(UiKit.label(title, 28, Color.WHITE, 640.0))
+	info.add_child(UiKit.label(gives, 22, Color(1.0, 0.9, 0.55), 640.0))
+	if not items.is_empty() and not inventory.fits(items):
+		row.add_child(UiKit.label("Make room in\nyour bag first", 22, Color(1.0, 0.7, 0.5), 200.0))
+	else:
+		row.add_child(UiKit.ad_button("Get it", func() -> void: supply_ad.emit(kind)))
+	return panel
 
 
 func _fill_powers() -> void:

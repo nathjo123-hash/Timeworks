@@ -27,6 +27,8 @@ var build: BuildMode
 var tribe: VillageManager
 var village_panel: VillagePanel
 var research := Research.new()
+var ads: AdMob            # null where there are no ads
+var rush := 0.0           # seconds of double speed left for the workshops
 var powers := Powers.new()
 var _shell: MeshInstance3D       # the ward round you while it lasts
 var guide := Guide.new()
@@ -86,6 +88,7 @@ func _ready() -> void:
 	state.from_data(data.get("world", {}))
 	research.from_data(data.get("research", {}))
 	powers.from_data(data.get("powers", {}))
+	rush = clampf(float(data.get("rush", 0.0)), 0.0, AdRewards.RUSH)
 	exchange.from_data(data.get("exchange", {}))
 	age = clampi(int(data.get("age", 1)), 1, Ages.AGES.size())
 	guide.from_data(data.get("guide", []))
@@ -192,6 +195,7 @@ func _ready() -> void:
 	var saved_spawn = data.get("spawn")
 	if saved_spawn is Array and saved_spawn.size() == 3:
 		player.spawn_point = Vector3(float(saved_spawn[0]), float(saved_spawn[1]), float(saved_spawn[2]))
+	_start_ads()
 	hud = HUD_SCENE.instantiate()
 	hud.inventory = inventory
 	hud.skills = skills
@@ -211,9 +215,11 @@ func _ready() -> void:
 	hud.attack_pressed.connect(attack)
 	hud.power_pressed.connect(func() -> void: use_power(powers.picked))
 	hud.bag.powers = powers
-	hud.bag.power_ad.connect(func() -> void: Ads.show(func() -> void:
-		powers.power = Powers.most(skills.level("arcana"))
-		hud.bag.refresh()))
+	hud.bag.power_ad.connect(func() -> void: _watch(func() -> void:
+		powers.power = Powers.most(skills.level("arcana"))))
+	hud.bag.supply_ad.connect(_supply_ad)
+	hud.bag.plan = func() -> Dictionary: return AdRewards.nearest_plan(state, player.global_position)
+	hud.bag.rush = func() -> float: return rush
 	hud.bag.power_picked.connect(func(id: String) -> void: powers.picked = id)
 	hud.dodge_pressed.connect(func() -> void:
 		if not hud.blocked and player.dodge():
@@ -233,7 +239,7 @@ func _ready() -> void:
 	village_panel.quests = quests
 	village_panel.quest_ctx = quest_ctx
 	village_panel.claim_quest.connect(_claim_quest)
-	village_panel.double_quest.connect(func(id: int) -> void: Ads.show(func() -> void: _claim_quest(id, 2)))
+	village_panel.double_quest.connect(func(id: int) -> void: _watch(func() -> void: _claim_quest(id, 2)))
 	village_panel.skip_quest.connect(func(id: int) -> void:
 		quests.skip(id, quest_ctx(), rng)
 		village_panel.refresh())
@@ -249,6 +255,7 @@ func _ready() -> void:
 	hud.add_child(research_panel)
 	research_panel.closed.connect(hud.close_panel)
 	research_panel.study.connect(_study)
+	research_panel.hurry_ad.connect(_hurry_ad)
 	research_panel.has_building = _has_structure
 	work_panel = WorkPanel.new()
 	work_panel.inventory = inventory
@@ -258,6 +265,8 @@ func _ready() -> void:
 	work_panel.closed.connect(hud.close_panel)
 	work_panel.start.connect(_start_machine)
 	work_panel.collect.connect(_collect_machine)
+	work_panel.rush_ad.connect(_supply_ad.bind("rush"))
+	work_panel.rush = func() -> float: return rush
 	factory_panel = FactoryPanel.new()
 	factory_panel.inventory = inventory
 	factory_panel.visible = false
@@ -336,6 +345,8 @@ func _ready() -> void:
 	hud.add_child(look_panel)
 	look_panel.changed.connect(player.set_look)
 	look_panel.closed.connect(_close_look)
+	hud.menu_pressed.connect(func() -> void: hud.menu.offer_choices(ads != null and ads.has_choices()))
+	hud.menu.choices_requested.connect(func() -> void: ads.open_choices())
 	hud.menu.look_requested.connect(func() -> void:
 		hud.close_menu()
 		open_look())
@@ -1223,6 +1234,7 @@ func save_game() -> void:
 		"age": age,
 		"research": research.to_data(),
 		"powers": powers.to_data(),
+		"rush": rush,
 		"exchange": exchange.to_data(),
 		"guide": guide.to_data(),
 		"stats": {"kills": kills, "home": been_home, "rockets": rockets, "kill_types": kill_types},
@@ -1246,8 +1258,10 @@ func _tick_progress(dt: float) -> void:
 	var needed := Research.building_for(research.current) if research.current != "" else ""
 	var has_building := _has_structure(needed) if needed != "" else (_has_structure("fire_circle") or _has_structure("library"))
 	var finished := research.tick(dt, tribe.scholars(), has_building)
+	var quick := AdRewards.RUSH_BOOST if rush > 0.0 else 1.0
+	rush = maxf(0.0, rush - dt)
 	for st in state.structures:
-		if Machine.is_machine(st["type"]) and Machine.tick(st, dt, Machine.boost(st, state)):
+		if Machine.is_machine(st["type"]) and Machine.tick(st, dt, Machine.boost(st, state) * quick):
 			structures.update_machine(st)
 			if work_panel.visible and work_panel.machine == st:
 				work_panel.refresh()
@@ -1342,6 +1356,91 @@ func _check_quests() -> void:
 			q["told"] = true
 			audio.play("chime", 0.6, 0.0)
 			hud.toasts.show_text("Job done: see %s at the totem" % q["giver"], Color(1.0, 0.9, 0.5))
+
+
+## Reward ads, on a phone that can show them. Without them no ad button is ever drawn.
+func _start_ads() -> void:
+	ads = AdMob.create()
+	Ads.provider = ads
+	if ads == null:
+		return
+	add_child(ads)
+	var wait := AdWait.new()
+	add_child(wait)
+	ads.waiting.connect(func(on: bool) -> void: wait.visible = on)
+	wait.cancelled.connect(ads.cancel)
+
+
+## Offers an ad; reward runs only if it was watched to the end.
+func _watch(reward: Callable) -> void:
+	Ads.show(func() -> void:
+		reward.call()
+		save_game()
+		_refresh_offers(), func(why: String) -> void:
+			hud.toasts.show_text(why, Color(1.0, 0.85, 0.6))
+			_refresh_offers())
+
+
+func _refresh_offers() -> void:
+	hud.bag.refresh()
+	for p in [research_panel, work_panel, village_panel]:
+		if p.visible:
+			p.refresh()
+
+
+func _hurry_ad() -> void:
+	var topic := research.current
+	_watch(func() -> void:
+		if research.current == topic:
+			research.halve()
+			hud.toasts.show_text("Half the time gone from %s!" % Research.node(topic)["name"], Color(0.7, 1.0, 0.7))
+		else:
+			_thank_you())
+
+
+## The thing they watched for finished by itself meanwhile, so nobody goes without.
+func _thank_you() -> void:
+	var items := AdRewards.crate("building", age)
+	_hand_back(items)
+	hud.toasts.show_text("That finished by itself, so have %s instead" % AdRewards.text(items), Color(0.7, 1.0, 0.7))
+
+
+func _supply_ad(kind: String) -> void:
+	if kind == "rush":
+		_watch(func() -> void:
+			rush = AdRewards.RUSH
+			hud.toasts.show_text("Workshops at double speed for %d minutes!" % int(AdRewards.RUSH / 60.0), Color(0.7, 1.0, 0.7)))
+		return
+	if kind == "plan":
+		var g := AdRewards.nearest_plan(state, player.global_position)
+		if g.is_empty():
+			return
+		var help := AdRewards.building_help(g)
+		_watch(func() -> void: _help_build(g, help))
+		return
+	var items := AdRewards.crate(kind, age)
+	_watch(func() -> void:
+		_hand_back(items)
+		audio.play("chime", 0.8, 0.0)
+		hud.toasts.show_text("+ %s" % AdRewards.text(items), Color(0.7, 1.0, 0.7)))
+
+
+## Puts promised materials into a planned building. What it no longer needs goes in your bag.
+func _help_build(g: Dictionary, help: Dictionary) -> void:
+	var spare := {}
+	var here := state.ghosts.has(g)
+	for id in help:
+		var used := Ghosts.give(g, id, int(help[id])) if here else 0
+		if int(help[id]) > used:
+			spare[id] = int(help[id]) - used
+	_hand_back(spare)
+	if here and Ghosts.is_complete(g):
+		_finish_ghost(g)
+	elif here:
+		structures.refresh_ghost(g)
+		hud.toasts.show_text("Delivered! It still needs %s" % Ghosts.missing_text(g), Color(0.7, 1.0, 0.7))
+	else:
+		hud.toasts.show_text("It's already built, so the materials are in your bag", Color(0.7, 1.0, 0.7))
 
 
 func _claim_quest(id: int, times := 1) -> void:

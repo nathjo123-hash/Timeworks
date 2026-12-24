@@ -182,6 +182,17 @@ func tick(delta: float, scholars: int, has_building: bool) -> String:
 	return finished
 
 
+## Seconds of study left at this pace (0 when nothing is being studied).
+func seconds_left(scholars: int) -> float:
+	return 0.0 if current == "" else maxf(0.0, float(NODES[current]["time"]) - progress) / speed(scholars)
+
+
+## Skips half of what is left of the topic in hand.
+func halve() -> void:
+	if current != "":
+		progress += maxf(0.0, float(NODES[current]["time"]) - progress) * 0.5
+
+
 func fraction() -> float:
 	if current == "":
 		return 0.0

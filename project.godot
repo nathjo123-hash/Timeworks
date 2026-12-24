@@ -24,3 +24,13 @@ pointing/emulate_touch_from_mouse=true
 
 renderer/rendering_method="mobile"
 textures/vram_compression/import_etc2_astc=true
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/ads/plugin.cfg")
+
+[ads]
+
+; Blank means Google's test ads. Real ones come from admob.google.com and are used only in the Play Store build.
+app_id="ca-app-pub-4325577576721492~9615941929"
+rewarded_id="ca-app-pub-4325577576721492/6974989227"

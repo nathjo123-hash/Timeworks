@@ -44,6 +44,15 @@ jobs:
           fi
           ls "$T"
 
+      - name: Cache Gradle downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ env.GODOT_VERSION }}-${{ hashFiles('addons/ads/export_plugin.gd') }}
+          restore-keys: gradle-${{ env.GODOT_VERSION }}-
+
       - name: Import project and point Godot at the Android SDK
         run: |
           ~/godot/godot --headless --editor --quit || true
@@ -86,8 +95,13 @@ jobs:
           fi
           sed -i "s/^version\/code=.*/version\/code=${{ github.run_number }}/" export_presets.cfg
           mkdir -p build
-          ~/godot/godot --headless --export-debug "Android" build/timeworks.apk 2>&1 | tee export.log
+          ~/godot/godot --headless --install-android-build-template --export-debug "Android" build/timeworks.apk 2>&1 | tee export.log
           test -s build/timeworks.apk
+          # The ads must be in it, with Google's test app and never a real one.
+          A=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          "$A/aapt2" dump xmltree --file AndroidManifest.xml build/timeworks.apk > manifest.log
+          grep -q PoingGodotAdMobRewardedAd manifest.log
+          grep -q "ca-app-pub-3940256099942544~3347511713" manifest.log
           ls -la build
 
       - name: Publish as the latest-build release

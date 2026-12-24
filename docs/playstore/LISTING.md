@@ -43,6 +43,11 @@ FIGHT AND TRADE
 
 Play at your own pace, on your own, with no internet needed.
 
+NO POP-UP ADS
+• Nothing ever interrupts you
+• If you'd like a hand, you can choose to watch an ad for supplies or a speed-up
+• You never need to
+
 **Category:** Adventure (or Simulation)
 **Tags:** Sandbox, Crafting, Survival, Building, Offline
 

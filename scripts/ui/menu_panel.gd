@@ -11,6 +11,8 @@ signal new_world_requested
 signal look_requested
 signal edit_requested
 signal closed
+## The player wants to change their ad privacy choice.
+signal choices_requested
 
 const ROWS := [["music", "Music"], ["fps", "Frames a second"], ["look_speed", "Look speed"], ["vibrate", "Vibration"], ["raids", "Raids on the village"], ["show_fps", "Show the frame counter"]]
 
@@ -19,6 +21,9 @@ var _volume_buttons := {}
 var _status: Label
 var _confirm_new := false
 var _new_button: Button
+var _choices: Button
+
+const PRIVACY := "https://github.com/nathjo123-hash/Timeworks/blob/main/docs/playstore/PRIVACY.md"
 
 
 func _ready() -> void:
@@ -39,6 +44,9 @@ func _ready() -> void:
 	_action(right, "Move the buttons", func() -> void: edit_requested.emit())
 	_action(right, "Save now", func() -> void: save_requested.emit())
 	_new_button = _action(right, "New world", _on_new)
+	_action(right, "Privacy policy", func() -> void: OS.shell_open(PRIVACY))
+	_choices = _action(right, "Ad choices", func() -> void: choices_requested.emit())
+	_choices.visible = false
 	_status = _label("", 26)
 	_status.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right.add_child(_status)
@@ -97,6 +105,11 @@ func show_quality(q: String) -> void:
 
 func show_volume(q: String) -> void:
 	_show(_volume_buttons, q)
+
+
+## Shown only where the law gives the player a choice to change.
+func offer_choices(on: bool) -> void:
+	_choices.visible = on
 
 
 func set_status(text: String) -> void:

@@ -2,3 +2,6 @@
 /build/
 *.keystore
 export_credentials.cfg
+/android/build/
+/android/.build_version
+/android/.gdignore
