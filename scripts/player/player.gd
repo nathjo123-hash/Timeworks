@@ -2,6 +2,9 @@ class_name Player
 extends CharacterBody3D
 ## The time traveller. Moves relative to the camera's yaw.
 
+## Your axe or pick has just landed, at this spot.
+signal struck(at: Vector3)
+
 const SPEED := 6.0
 const JUMP_VELOCITY := 5.0
 const RESPAWN_Y := -50.0
@@ -27,6 +30,11 @@ var blocking := false
 ## While true (gathering or cooking) the body does a working animation.
 var working := false
 var work_kind := "hammer"
+## The spot being chopped or mined, and the step across to stand right for it.
+var mark := {}
+var _step_to := Vector3.INF
+var _step_yaw := 0.0
+var _step_left := 0.0
 ## "saddle", "seat" or "" (see Humanoid.riding).
 var riding := ""
 ## Riding: how many times walking speed, and where the rider sits (up, back).
@@ -72,6 +80,7 @@ func _ready() -> void:
 	add_child(shape)
 	_model = _body()
 	add_child(_model)
+	_model.struck.connect(struck.emit)
 	_trail = SwingTrail.new()
 	_trail.body = _model
 	add_child(_trail)
@@ -123,11 +132,13 @@ func set_look(l: Dictionary) -> void:
 	var yaw := _model.rotation.y
 	var vis := _model.visible
 	var held_id := _model.held()
+	_model.struck.disconnect(struck.emit)
 	remove_child(_model)
 	_model.free()
 	_model = _body()
 	_trail.body = _model
 	add_child(_model)
+	_model.struck.connect(struck.emit)
 	_model.rotation.y = yaw
 	_model.visible = vis
 	_model.set_held(held_id)
@@ -210,6 +221,7 @@ func _process(delta: float) -> void:
 	_model.blocking = blocking
 	_model.working = working
 	_model.work_kind = work_kind
+	_model.mark = mark if working else {}
 	_model.riding = riding
 	_model.rise = velocity.y
 	_model.jog = jog
@@ -248,6 +260,18 @@ func _physics_process(delta: float) -> void:
 	var speed := SPEED * ground_speed * ride_speed * (SWIM_SPEED if swimming else 1.0) * (BLOCK_SPEED if blocking else 1.0)
 	velocity.x = dir.x * speed
 	velocity.z = dir.z * speed
+	if _step_left > 0.0:      # shuffling into place in front of a tree or rock
+		_step_left -= delta
+		var gap := Vector2(_step_to.x - global_position.x, _step_to.z - global_position.z)
+		if gap.length() < 0.03 or dir.length() > 0.05:
+			_step_left = 0.0
+		else:
+			var go := gap.normalized() * minf(2.6, gap.length() / delta)
+			velocity.x = go.x
+			velocity.z = go.y
+		_model.rotation.y = lerp_angle(_model.rotation.y, _step_yaw, clampf(12.0 * delta, 0.0, 1.0))
+		if _step_left <= 0.0:
+			_model.rotation.y = _step_yaw
 	if _dodge_time > 0.0:
 		_dodge_time -= delta
 		velocity.x = _dodge_dir.x * DODGE_SPEED
@@ -261,6 +285,17 @@ func _physics_process(delta: float) -> void:
 	if global_position.y < bottom:
 		global_position = spawn_point
 		velocity = Vector3.ZERO
+
+
+## Steps to feet and turns to yaw. Gives up after a moment if something is in the way.
+func step_to(feet: Vector3, yaw: float) -> void:
+	_step_to = feet
+	_step_yaw = yaw
+	_step_left = 1.1
+
+
+func is_stepping() -> bool:
+	return _step_left > 0.0
 
 
 ## Turns the body to face a world position (used while gathering).

@@ -31,6 +31,7 @@ var manager: VillageManager
 
 var mode := "idle"
 var _target := {}
+var _spot := {}          # where to stand to fell it
 var _timer := 0.0
 var _carry := {}            # item id -> count
 var _wander := Vector3.ZERO
@@ -403,7 +404,16 @@ func _gather(delta: float, job: String) -> void:
 				_idle(delta)
 			return
 	mode = "to_work"
-	if not _walk_to(_target["pos"], delta, 2.2 if job != "fisher" else 3.0):
+	if job == "woodcutter":     # right up to the trunk, where the axe will land on it
+		if _spot.is_empty() or _spot["key"] != _target["key"]:
+			var ch: Chunk = manager.chunks.get_chunk(_target["chunk"])
+			_model.mark = Toil.contact("chop", ch.props[_target["id"]], _target["id"], position)
+			var stand := Toil.place("chop", _model.mark)
+			_spot = {"key": _target["key"], "feet": stand[0], "yaw": stand[1]}
+		if not _walk_to(_spot["feet"], delta, 0.05):
+			return
+		_model.rotation.y = _spot["yaw"]
+	elif not _walk_to(_target["pos"], delta, 2.2 if job != "fisher" else 3.0):
 		return
 	mode = "working"
 	_timer += delta * Village.speed(data)
@@ -417,6 +427,7 @@ func _gather(delta: float, job: String) -> void:
 		manager.deplete(_target)
 		manager.village.release(data["name"])
 		_target = {}
+		_spot = {}
 
 
 func _farm(delta: float) -> void:

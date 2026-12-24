@@ -38,6 +38,16 @@ static func make(kind: String) -> CPUParticles3D:
 			p.gravity = Vector3(0.0, -9.0, 0.0)
 			p.explosiveness = 0.8
 			return p
+		"chips", "grit":
+			var wood := kind == "chips"
+			var p := _base(9, 0.7, 0.075 if wood else 0.06, [Color(0.93, 0.76, 0.5), Color(0.72, 0.5, 0.3), Color(0.6, 0.42, 0.25, 0.0)] if wood else [Color(1.0, 0.9, 0.6), Color(0.62, 0.62, 0.65), Color(0.5, 0.5, 0.53, 0.0)], false)
+			p.spread = 38.0
+			p.initial_velocity_min = 1.4
+			p.initial_velocity_max = 3.0
+			p.gravity = Vector3(0.0, -9.0, 0.0)
+			p.explosiveness = 1.0
+			p.one_shot = true
+			return p
 		"splash":
 			var p := _base(18, 0.9, 0.16, [Color(0.8, 0.92, 1.0, 0.9), Color(0.7, 0.85, 1.0, 0.8), Color(0.8, 0.92, 1.0, 0.0)], false)
 			p.direction = Vector3(0.0, 1.0, 0.3)
@@ -63,6 +73,16 @@ static var _puffs := {}
 
 
 ## A soft round picture for one particle: a bright dot for sparks, a lumpy lit-from-above puff for smoke.
+## A one-off spray at a spot, which clears itself away.
+static func burst(parent: Node, kind: String, at: Vector3, out: Vector3) -> void:
+	var p := make(kind)
+	p.direction = (out + Vector3(0, 0.45, 0)).normalized()
+	parent.add_child(p)
+	p.global_position = at
+	p.finished.connect(p.queue_free)
+	p.emitting = true
+
+
 static func _puff(spark: bool) -> ImageTexture:
 	if not _puffs.has(spark):
 		var n := 32

@@ -1,7 +1,7 @@
 class_name AudioManager
 extends Node
 ## Plays the game's sounds: a small pool for effects, footsteps while you walk, and looping
-## ambience (wind, birds by day, crickets by night, water near the shore) that follows the time of day.
+## ambience (wind, the odd bird by day, crickets by night, water near the shore) that follows the time of day.
 ## Animals are heard from where they stand, and each age has its own quiet tune.
 
 const POOL := 8
@@ -11,7 +11,7 @@ const SHORE_CHECK := 0.5
 const SHORE_RADIUS := 7.0
 const LEVELS := {"off": 0.0, "low": 0.35, "medium": 0.7, "high": 1.0}
 ## How loud each ambience layer is at its best (0 to 1).
-const LAYER_GAIN := {"wind": 0.35, "birds": 0.5, "crickets": 0.4, "water": 0.45, "rain": 0.6}
+const LAYER_GAIN := {"wind": 0.35, "crickets": 0.4, "water": 0.45, "rain": 0.6}
 
 ## Music: how loud, how long a tune plays before a rest, and how long the rest is (seconds).
 const TUNE := 0.34
@@ -19,6 +19,9 @@ const BOSS_TUNE := 0.55
 const PLAY_FOR := 100.0
 const REST := [45.0, 100.0]
 const HEAR := 48.0           # animals further off than this aren't heard
+
+## A bird sings now and then, never the same one twice running, and then keeps quiet for a good while (seconds).
+const BIRD_REST := [40.0, 110.0]
 
 ## With no speakers there is no point in working out voices and tunes, unless a test asks for them.
 static var always := false
@@ -38,6 +41,8 @@ var _have_pos := false
 var _step_dist := 0.0
 var _shore_timer := 0.0
 var _near_water := false
+var _bird_wait := 25.0
+var _last_bird := ""
 var _last_played := {}
 var _around: Array[AudioStreamPlayer3D] = []
 var _next_around := 0
@@ -187,6 +192,7 @@ func _process(delta: float) -> void:
 		_build_layer(_to_build.pop_front())
 	_footsteps()
 	_ambience(delta)
+	_birdsong(delta)
 	_music(delta)
 
 
@@ -234,7 +240,6 @@ func _ambience(delta: float) -> void:
 	var light := DayNight.daylight(day_night.time)
 	var targets := {
 		"wind": LAYER_GAIN["wind"] * lerpf(0.7, 1.0, 1.0 - light),
-		"birds": LAYER_GAIN["birds"] * smoothstep(0.35, 0.8, light) * (1.0 - day_night.rain),
 		"crickets": LAYER_GAIN["crickets"] * (1.0 - smoothstep(0.1, 0.5, light)),
 		"water": LAYER_GAIN["water"] if _near_water else 0.0,
 		"rain": 0.0 if snowing else LAYER_GAIN["rain"] * day_night.rain,
@@ -253,6 +258,21 @@ func _ambience(delta: float) -> void:
 		p.volume_db = linear_to_db(float(layer["level"]))
 		if not p.playing:
 			p.play()
+
+
+## One phrase from a tree somewhere near, by day and in the dry.
+func _birdsong(delta: float) -> void:
+	if day_night == null or day_night.underground or day_night.on_moon or day_night.rain > 0.2 or DayNight.daylight(day_night.time) < 0.5:
+		return
+	_bird_wait -= delta
+	if _bird_wait > 0.0 or player == null or not player.is_inside_tree():
+		return
+	_bird_wait = randf_range(BIRD_REST[0], BIRD_REST[1])
+	var songs := Sfx.SONGS.keys()
+	songs.erase(_last_bird)
+	_last_bird = songs[randi() % songs.size()]
+	var a := randf() * TAU
+	call_out(_last_bird, player.global_position + Vector3(cos(a) * 15.0, 6.0, sin(a) * 15.0), 0.4)
 
 
 ## True when water lies within a few metres of the player.
