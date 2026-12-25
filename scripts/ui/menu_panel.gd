@@ -11,10 +11,12 @@ signal new_world_requested
 signal look_requested
 signal edit_requested
 signal closed
+signal journal_requested
+signal photo_requested
 ## The player wants to change their ad privacy choice.
 signal choices_requested
 
-const ROWS := [["music", "Music"], ["fps", "Frames a second"], ["look_speed", "Look speed"], ["vibrate", "Vibration"], ["raids", "Raids on the village"], ["show_fps", "Show the frame counter"]]
+const ROWS := [["music", "Music"], ["fps", "Frames a second"], ["look_speed", "Look speed"], ["vibrate", "Vibration"], ["raids", "Raids on the village"], ["fishing", "Fishing"], ["show_fps", "Show the frame counter"]]
 
 var _view_buttons := {}
 var _volume_buttons := {}
@@ -40,6 +42,14 @@ func _ready() -> void:
 		var id: String = r[0]
 		_row(left, r[1], Settings.CHOICES[id]["options"], Settings.choice(id), func(v: String) -> void: choice_changed.emit(id, v))
 	right.add_child(_label("Game", 38))
+	var pair := HBoxContainer.new()
+	pair.add_theme_constant_override("separation", 12)
+	right.add_child(pair)
+	for q in [["Journal", func() -> void: journal_requested.emit()], ["Photo", func() -> void: photo_requested.emit()]]:
+		var b := _button(q[0])
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.pressed.connect(q[1])
+		pair.add_child(b)
 	_action(right, "Change look", func() -> void: look_requested.emit())
 	_action(right, "Move the buttons", func() -> void: edit_requested.emit())
 	_action(right, "Save now", func() -> void: save_requested.emit())

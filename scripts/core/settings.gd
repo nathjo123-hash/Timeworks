@@ -50,6 +50,7 @@ const CHOICES := {
 	"look_speed": {"section": "controls", "options": ["slow", "normal", "fast"], "default": "normal"},
 	"vibrate": {"section": "controls", "options": ["off", "on"], "default": "on"},
 	"raids": {"section": "game", "options": ["off", "on"], "default": "on"},
+	"fishing": {"section": "game", "options": ["reel in", "automatic"], "default": "reel in"},
 	"show_fps": {"section": "graphics", "options": ["off", "on"], "default": "on"},
 }
 const LOOK_SPEEDS := {"slow": 0.6, "normal": 1.0, "fast": 1.6}

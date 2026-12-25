@@ -13,6 +13,8 @@ const MEAL_TIME := 240.0
 
 var meal := ""
 var meal_left := 0.0
+var potions := {}         # kind -> seconds left (see Potions)
+var hearty := 1.0         # how much longer meals last, from a cooking perk
 var health := MAX
 var food := MAX
 ## Seconds of being well rested still to come, and how many times faster you heal while it lasts.
@@ -27,6 +29,10 @@ func tick(delta: float) -> bool:
 		meal_left -= delta
 		if meal_left <= 0.0:
 			meal = ""
+	for k in potions.keys():
+		potions[k] -= delta
+		if potions[k] <= 0.0:
+			potions.erase(k)
 	food = maxf(0.0, food - FOOD_DRAIN * delta)
 	if food <= 0.0:
 		health -= STARVE_DAMAGE * delta
@@ -42,12 +48,22 @@ func eat(food_amount: float, heal: float) -> void:
 
 func enjoy(kind: String) -> void:
 	meal = kind
-	meal_left = MEAL_TIME
+	meal_left = MEAL_TIME * hearty
+
+
+func drink(kind: String) -> void:
+	potions[kind] = Potions.TIME
+
+
+func potion(kind: String) -> bool:
+	return potions.has(kind)
 
 
 ## How much a meal helps with one thing now (1 = not at all).
 func helped(kind: String, by: float) -> float:
-	return by if meal == kind or meal == "all" else 1.0
+	var out := by if meal == kind or meal == "all" else 1.0
+	var p: Array = {"quick": ["swift", 1.3], "strong": ["might", 1.33], "tough": ["stone", 0.67]}.get(kind, ["", 1.0])
+	return out * (float(p[1]) if potions.has(p[0]) else 1.0)
 
 
 ## A night in a home with this much comfort.
@@ -59,13 +75,14 @@ func rest(points: int) -> void:
 
 func reset() -> void:
 	rested = 0.0
+	potions.clear()
 	meal = ""
 	health = MAX
 	food = MAX
 
 
 func to_data() -> Dictionary:
-	return {"health": health, "food": food, "rested": rested, "boost": boost, "meal": meal, "meal_left": meal_left}
+	return {"health": health, "food": food, "rested": rested, "boost": boost, "meal": meal, "meal_left": meal_left, "potions": potions.duplicate()}
 
 
 func from_data(d: Dictionary) -> void:
@@ -75,5 +92,9 @@ func from_data(d: Dictionary) -> void:
 	meal = str(d.get("meal", ""))
 	if not MEALS.has(meal):
 		meal = ""
-	meal_left = clampf(float(d.get("meal_left", 0.0)), 0.0, MEAL_TIME)
+	meal_left = clampf(float(d.get("meal_left", 0.0)), 0.0, MEAL_TIME * 3.0)
+	potions.clear()
+	if d.get("potions") is Dictionary:
+		for k in d["potions"]:
+			potions[str(k)] = clampf(float(d["potions"][k]), 0.0, Potions.TIME)
 	boost = clampf(float(d.get("boost", 1.0)), 1.0, 4.0)

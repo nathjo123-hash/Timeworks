@@ -9,6 +9,7 @@ signal closed
 signal power_picked(id: String)
 ## Fill up on power by watching an ad (only offered when there are ads).
 signal power_ad
+signal perk_wanted(skill: String)
 ## Supplies to earn by watching an ad: a crate ("building", "goods", "food"), "plan" or "rush".
 signal supply_ad(kind: String)
 
@@ -326,8 +327,8 @@ func _fill_powers() -> void:
 		return
 	var arcana := skills.level("arcana")
 	_content.add_child(_label("Power %d of %d. It fills slowly by itself, or tap an ember shard (+%d) or rune shard (+%d) in your bag. Pick one for the round power button." % [
-		int(powers.power), int(Powers.most(arcana)), int(Powers.SHARDS["ember_shard"]), int(Powers.SHARDS["rune_shard"])], 24, Color(0.85, 0.8, 1.0)))
-	if Ads.available() and powers.power < Powers.most(arcana) - 1.0:
+		int(powers.power), int(powers.full(arcana)), int(Powers.SHARDS["ember_shard"]), int(Powers.SHARDS["rune_shard"])], 24, Color(0.85, 0.8, 1.0)))
+	if Ads.available() and powers.power < powers.full(arcana) - 1.0:
 		var fill := _button("Fill up (watch an ad)", Vector2(360, 72))
 		fill.pressed.connect(func() -> void: power_ad.emit())
 		_content.add_child(fill)
@@ -404,7 +405,8 @@ func _fill_skills() -> void:
 		var xp := skills.xp(n)
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 16)
-		var name := _label("%s  %d" % [n.capitalize(), lvl], 30, Color.WHITE, false)
+		var have := Perks.text(skills, n)
+		var name := _label("%s  %d%s" % [n.capitalize(), lvl, "\n" + have if have != "" else ""], 30 if have == "" else 25, Color.WHITE, false)
 		name.custom_minimum_size = Vector2(340, 0)
 		name.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		row.add_child(name)
@@ -427,6 +429,12 @@ func _fill_skills() -> void:
 		fill.set_corner_radius_all(8)
 		bar.add_theme_stylebox_override("background", track)
 		bar.add_theme_stylebox_override("fill", fill)
+		if Perks.waiting(skills, n) > 0:
+			var pick := _button("Choose a perk", Vector2(240, 66))
+			pick.add_theme_font_size_override("font_size", 24)
+			pick.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
+			pick.pressed.connect(func() -> void: perk_wanted.emit(n))
+			row.add_child(pick)
 		var txt := "Max level" if lvl >= Skills.MAX_LEVEL else "%d / %d XP" % [xp, hi]
 		var xl := _label(txt, 22, Color(0.8, 0.8, 0.8), false)
 		xl.custom_minimum_size = Vector2(240, 0)

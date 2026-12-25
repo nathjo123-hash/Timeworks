@@ -171,8 +171,13 @@ static func job_unlocked(job: String, skills: Skills, research: Research = null)
 static func retrain(v: Dictionary, job: String) -> void:
 	if str(v.get("job", "")) == job:
 		return
+	# What they learned before isn't forgotten: go back to an old job and they pick it up where they left it.
+	var known: Dictionary = v.get("known", {})
+	known[str(v.get("job", ""))] = int(v.get("job_xp", 0))
+	v["known"] = known
 	v["job"] = job
-	v["job_xp"] = int(v.get("job_xp", 0)) / 2
+	v["job_xp"] = maxi(int(v.get("job_xp", 0)) / 2, int(known.get(job, 0)))
+	v["rank"] = rank(v)
 
 
 ## How many people do each job ("" = no job). People still waiting for something from you aren't counted.
@@ -200,6 +205,49 @@ func move_worker(from: String, to: String) -> Dictionary:
 
 static func job_level(v: Dictionary) -> int:
 	return clampi(1 + int(v.get("job_xp", 0)) / XP_PER_LEVEL, 1, MAX_JOB_LEVEL)
+
+
+## Specialists: "Expert" from level 5 and "Master" from level 10. They bring back more and carry more, and a
+## Master teaches everyone else who does the same job.
+const EXPERT := 5
+
+static func rank(v: Dictionary) -> int:
+	if str(v.get("job", "")) == "":
+		return 0
+	var l := job_level(v)
+	return 2 if l >= MAX_JOB_LEVEL else (1 if l >= EXPERT else 0)
+
+
+static func rank_name(v: Dictionary) -> String:
+	return ["", "Expert ", "Master "][rank(v)]
+
+
+## The chance of bringing back one more of whatever they were after.
+static func knack(v: Dictionary) -> float:
+	return [0.0, 0.25, 0.5][rank(v)]
+
+
+## Jobs with a Master in the tribe.
+var masters := {}
+
+
+## Notes who has gone up a rank since last time: [[name, job, rank], ...].
+func update_ranks() -> Array:
+	var out := []
+	masters.clear()
+	for v in villagers:
+		var r := rank(v)
+		if r == 2:
+			masters[v["job"]] = true
+		if r > int(v.get("rank", r)):
+			out.append([v["name"], v["job"], r])
+		v["rank"] = r
+	return out
+
+
+## Job experience, doubled by a Master to learn from.
+func learn(v: Dictionary, n: int) -> void:
+	v["job_xp"] = int(v["job_xp"]) + n * (2 if masters.has(v["job"]) and rank(v) < 2 else 1)
 
 
 ## Each job level is 10% faster.
@@ -282,4 +330,5 @@ func from_data(d: Dictionary) -> void:
 				"food": float(v.get("food", 80.0)), "happiness": float(v.get("happiness", 60.0)),
 				"quest": str(v.get("quest", "")), "quest_step": int(v.get("quest_step", 0)),
 				"pos": p if p is Array and p.size() == 3 else [0.0, 0.0, 0.0],
+				"known": v["known"].duplicate() if v.get("known") is Dictionary else {}, "rank": int(v.get("rank", 0)),
 			})

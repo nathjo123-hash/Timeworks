@@ -108,6 +108,9 @@ static func task_for(state: WorldState, from: Vector3, incoming: Dictionary) -> 
 static func complete(state: WorldState, g: Dictionary) -> Dictionary:
 	state.ghosts.erase(g)
 	var s := state.add_structure(g["type"], state.structure_position(g), float(g.get("rot", 0.0)))
+	for k in ["paint", "recipe"]:      # from a pasted layout
+		if g.has(k):
+			s[k] = g[k]
 	if BuildPieces.is_storage(g["type"]):
 		s["items"] = []
 	if g.has("ore"):

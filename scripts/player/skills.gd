@@ -13,6 +13,10 @@ static var _table: PackedInt32Array
 var _xp := {}
 
 
+## Perks chosen: skill -> ["a", "b", ...] (see Perks).
+var perks := {}
+
+
 func _init() -> void:
 	for n in NAMES:
 		_xp[n] = 0

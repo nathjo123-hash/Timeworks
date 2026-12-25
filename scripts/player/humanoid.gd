@@ -962,6 +962,59 @@ func _drape(delta: float, t: float, leg: Array, sat: float, run: float) -> void:
 
 
 ## Puts something in the arms: a "log", "fish" or "basket" with an item in it, or a "book". "" empties them.
+var _lamp: Node3D
+static var _lamp_mesh: Array = []
+
+
+## A lantern in the left hand, for going about after dark.
+func lantern(on: bool) -> void:
+	if on == (_lamp != null) or _elbows.is_empty():
+		return
+	if not on:
+		_lamp.queue_free()
+		_lamp = null
+		return
+	_lamp = Node3D.new()
+	_lamp.position = Vector3(0, -0.33, 0)
+	_elbows[0].add_child(_lamp)
+	var iron := Color(0.2, 0.18, 0.17)
+	for q in [[Vector3(0.11, 0.02, 0.11), Vector3(0, -0.03, 0)], [Vector3(0.12, 0.025, 0.12), Vector3(0, -0.2, 0)], [Vector3(0.05, 0.05, 0.05), Vector3(0, 0.0, 0)]]:
+		_box(_lamp, q[0], q[1], iron)
+	_box(_lamp, Vector3(0.075, 0.14, 0.075), Vector3(0, -0.115, 0), Color(1.0, 0.75, 0.35), true)
+	MeshKit.bake(_lamp, 0.2, 0.006, false)
+	var halo := MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.95, 0.95)
+	halo.mesh = quad
+	halo.material_override = _halo()
+	halo.position.y = -0.115
+	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_lamp.add_child(halo)
+
+
+static func _halo() -> StandardMaterial3D:
+	if _lamp_mesh.is_empty():
+		var g := Gradient.new()
+		g.set_color(0, Color(1.0, 0.72, 0.35, 0.75))
+		g.set_color(1, Color(1.0, 0.5, 0.15, 0.0))
+		g.add_point(0.35, Color(1.0, 0.62, 0.25, 0.2))
+		var t := GradientTexture2D.new()
+		t.gradient = g
+		t.fill = GradientTexture2D.FILL_RADIAL
+		t.fill_from = Vector2(0.5, 0.5)
+		t.fill_to = Vector2(0.5, 0.0)
+		t.width = 64
+		t.height = 64
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		m.albedo_texture = t
+		_lamp_mesh.append(m)
+	return _lamp_mesh[0]
+
+
 func carry(what: String, id := "") -> void:
 	var key := what + ":" + id
 	if (_load != null and String(_load.get_meta("key")) == key) or (_load == null and what == ""):

@@ -9,14 +9,18 @@ const SLOT := 112.0
 const GAP := 8.0
 const TAB := 58.0
 const ARROW := 56.0
-const EXTRA := ["turn", "remove"]
-const EXTRA_LABELS := {"turn": "Turn", "remove": "Remove"}
+const EXTRA := ["turn", "remove", "undo", "copy", "paste"]
+const COLUMNS := 4         # copy and paste share the last one, one above the other
+const EXTRA_LABELS := {"turn": "Turn", "remove": "Remove", "undo": "Undo", "copy": "Copy", "paste": "Paste"}
 
 var inventory: Inventory
 var research: Research
 var age := 1
 var selected := "foundation"
 var removing := false
+var copying := ""
+var can_undo := false
+var has_copy := false
 var tab := 0
 var page := 0
 ## A line above the tabs (how comfortable your home is).
@@ -32,12 +36,12 @@ func _ready() -> void:
 
 ## How many pieces fit on a page.
 func per_page() -> int:
-	return 7 if get_viewport_rect().size.x >= 2100.0 else 5
+	return 6 if get_viewport_rect().size.x >= 2100.0 else 4
 
 
 ## Sizes the bar, and moves off a tab or page that no longer has anything on it.
 func refit() -> void:
-	size = Vector2(per_page() * (SLOT + GAP) + (ARROW + GAP) * 2.0 + EXTRA.size() * (SLOT + GAP) - GAP, SLOT + TAB + GAP)
+	size = Vector2(per_page() * (SLOT + GAP) + (ARROW + GAP) * 2.0 + COLUMNS * (SLOT + GAP) - GAP, SLOT + TAB + GAP)
 	tab = clampi(tab, 0, tabs().size() - 1)
 	page = clampi(page, 0, pages() - 1)
 	queue_redraw()
@@ -94,7 +98,10 @@ func _arrow_rect(right: bool) -> Rect2:
 
 
 func _extra_rect(i: int) -> Rect2:
-	return Rect2(size.x - (EXTRA.size() - i) * (SLOT + GAP) + GAP, TAB + GAP, SLOT, SLOT)
+	if i >= COLUMNS - 1:
+		var half := (SLOT - GAP) * 0.5
+		return Rect2(size.x - SLOT, TAB + GAP + (i - COLUMNS + 1) * (half + GAP), SLOT, half)
+	return Rect2(size.x - (COLUMNS - i) * (SLOT + GAP) + GAP, TAB + GAP, SLOT, SLOT)
 
 
 func action_at(global_pos: Vector2) -> String:
@@ -141,7 +148,7 @@ func _draw() -> void:
 	for i in list.size():
 		var id: String = list[i]
 		var r := _cell_rect(i)
-		_plate(r, id == selected and not removing, 0.55)
+		_plate(r, id == selected and not removing and copying == "", 0.55)
 		if id.begins_with("paint:"):
 			var paint: Array = BuildPieces.PAINTS[int(id.substr(6))]
 			draw_rect(Rect2(r.position + Vector2(16, 12), Vector2(SLOT - 32, 58)), paint[1])
@@ -159,8 +166,9 @@ func _draw() -> void:
 			_centered(font, "+%d comfort" % piece["comfort"], r, y, 15, Color(1.0, 0.85, 0.5))
 	for i in EXTRA.size():
 		var r := _extra_rect(i)
-		_plate(r, EXTRA[i] == "remove" and removing, 0.55)
-		_centered(font, EXTRA_LABELS[EXTRA[i]], r, 62.0, 22, Color.WHITE)
+		_plate(r, (EXTRA[i] == "remove" and removing) or (EXTRA[i] == "copy" and copying == "mark") or (EXTRA[i] == "paste" and copying == "paste"), 0.55)
+		var able: bool = EXTRA[i] not in ["undo", "paste"] or (can_undo if EXTRA[i] == "undo" else has_copy)
+		_centered(font, EXTRA_LABELS[EXTRA[i]], r, r.size.y * 0.5 + 8.0, 22, Color.WHITE if able else Color(1, 1, 1, 0.4))
 
 
 func _plate(r: Rect2, chosen: bool, dark: float) -> void:

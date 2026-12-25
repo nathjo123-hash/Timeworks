@@ -60,6 +60,12 @@ var kill_types := {}   # creature type -> how many you've killed (for hunting qu
 var rockets := 0
 var adventure: Adventure     # bosses, pets and rides, raids, pens, islands and the Moon
 var trodden: Trodden
+var fishing: FishingGame
+var counts := {}             # things done, for trophies: name -> how many
+var trophies: Array = []     # ids of those won
+var journal: JournalPanel
+## Whether a new world opens with the crash. Off for tests, which have no screen.
+var show_opening := DisplayServer.get_name() != "headless"
 var rng := RandomNumberGenerator.new()
 
 var _autosave := 0.0
@@ -100,6 +106,14 @@ func _ready() -> void:
 		for k in kt:
 			kill_types[str(k)] = int(kt[k])
 	quests.from_data(data.get("quests", {}))
+	skills.perks = Perks.clean(data.get("perks"))
+	var cn = data.get("stats", {}).get("counts", {})
+	if cn is Dictionary:
+		for k in cn:
+			counts[str(k)] = int(cn[k])
+	var tr = data.get("stats", {}).get("trophies", [])
+	if tr is Array:
+		trophies = tr.filter(func(id) -> bool: return not Trophies.find(str(id)).is_empty())
 	_add_environment()
 	day_night.time = float(data.get("time", 0.3))
 	chunks = ChunkManager.new()
@@ -135,6 +149,7 @@ func _ready() -> void:
 	gatherer.skills = skills
 	gatherer.structures = structures
 	gatherer.research = research
+	gatherer.reel = show_opening and Settings.choice("fishing") == "reel in"
 	add_child(gatherer)
 	weather = Weather.new()
 	weather.gen = gen
@@ -216,12 +231,15 @@ func _ready() -> void:
 	hud.power_pressed.connect(func() -> void: use_power(powers.picked))
 	hud.bag.powers = powers
 	hud.bag.power_ad.connect(func() -> void: _watch(func() -> void:
-		powers.power = Powers.most(skills.level("arcana"))))
+		powers.power = powers.full(skills.level("arcana"))))
 	hud.bag.supply_ad.connect(_supply_ad)
 	hud.bag.plan = func() -> Dictionary: return AdRewards.nearest_plan(state, player.global_position)
 	hud.bag.rush = func() -> float: return rush
 	hud.bag.power_picked.connect(func(id: String) -> void: powers.picked = id)
 	hud.dodge_pressed.connect(func() -> void:
+		if not hud.blocked and cave == null and (player.afloat() or player.is_swimming()):
+			adventure.depths.press()
+			return
 		if not hud.blocked and player.dodge():
 			gatherer.stop())
 	build.message.connect(func(t: String) -> void: hud.toasts.show_text(t))
@@ -321,6 +339,9 @@ func _ready() -> void:
 	hud.menu.choice_changed.connect(func(id: String, value: String) -> void:
 		Settings.set_choice(id, value)
 		Engine.max_fps = Settings.max_fps()
+		if id == "fishing":
+			gatherer.stop()
+			gatherer.reel = value == "reel in"
 		if id == "vibrate":
 			Settings.buzz(40))
 	hud.guide_pressed.connect(func() -> void: hud.guide.toggle(hint()))
@@ -357,20 +378,98 @@ func _ready() -> void:
 		audio.play("level_up", 0.9, 0.0)
 		player.gesture("cheer")
 		PixelFx.play(self, "gold", player.global_position, 3.2)
-		hud.toasts.show_text("%s level %d!" % [s.capitalize(), l], Color(1.0, 0.85, 0.3)))
+		hud.toasts.show_text("%s level %d!" % [s.capitalize(), l], Color(1.0, 0.85, 0.3))
+		if l % Perks.EVERY == 0:
+			hud.toasts.show_text("You can choose a perk: look in Bag, Skills", Color(0.75, 0.9, 1.0)))
 	adventure = Adventure.new()
 	adventure.main = self
 	add_child(adventure)
 	gatherer.choose_crop.connect(_choose_crop)
+	gatherer.choose_dish.connect(_choose_dish)
+	gatherer.felled.connect(func(t: Dictionary) -> void:
+		var ch = gatherer._place(t["chunk"])
+		if ch != null and cave == null:
+			Felling.drop(self, ch.props[t["id"]], t["id"], player.global_position))
+	tribe.felled.connect(func(ch: Chunk, id: int, from: Vector3) -> void: Felling.drop(self, ch.props[id], id, from))
+	tribe.raised.connect(func(s: Dictionary) -> void:
+		if state.structure_position(s).distance_to(player.global_position) < 90.0:
+			structures.raise(s, 9.0))
+	var prints := Footprints.new()
+	prints.main = self
+	add_child(prints)
+	hud.menu.photo_requested.connect(func() -> void:
+		hud.close_menu()
+		var ph := PhotoMode.new()
+		ph.main = self
+		add_child(ph))
+	gatherer.gained.connect(func(item: String, n: int) -> void:
+		if item == "log":
+			tally("log", n))
+	fishing = FishingGame.new()
+	fishing.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fishing.visible = false
+	fishing.held = func() -> bool: return hud.is_held("action")
+	hud._root.add_child(fishing)
+	gatherer.cast.connect(_cast)
+	gatherer.changed.connect(func() -> void:
+		if not gatherer.reeling():
+			fishing.stop())
+	fishing.lost.connect(func(why: String) -> void:
+		hud.toasts.show_text(why)
+		_cast_again())
+	fishing.landed.connect(func(id: String, size: float) -> void:
+		audio.play("splash", 0.9)
+		Settings.buzz(50)
+		tally("catch")
+		if id != "raw_fish":
+			if not counts.has("fish:" + id):
+				tally("rare_kinds")
+			tally("fish:" + id)
+			player.gesture("cheer")
+			PixelFx.play(self, "gold", player.global_position + Vector3(0, 0.6, 0), 2.6)
+		gatherer.land_fish(id, size)
+		_cast_again())
+	hud.bag.perk_wanted.connect(_choose_perk)
+	_apply_perks()
+	village_panel.story = adventure.story
+	village_panel.claim_tale.connect(func(id: String) -> void:
+		adventure.story.claim(id)
+		village_panel.refresh())
 	var first_time := not data.has("guide")
 	guide.update(_guide_facts())
 	if first_time:
 		hud.guide.say(Guide.INTRO + " " + hint())
 	else:
 		_step_key = next_step().get("key", "")
+	journal = JournalPanel.new()
+	journal.story = adventure.story
+	hud.add_child(journal)
+	journal.closed.connect(hud.close_panel)
+	hud.menu.journal_requested.connect(func() -> void:
+		hud.close_menu()
+		journal.show_tab("story")
+		hud.open_panel(journal))
 	if first_time and not data.has("look"):
-		open_look.call_deferred()
+		if show_opening:
+			_open_with_crash()
+		else:
+			open_look.call_deferred()
 	save_game()
+
+
+## A new world: see how you got here, then choose what you look like.
+func _open_with_crash() -> void:
+	var o := Opening.new()
+	o.main = self
+	o.at = state.structure_position(time_machine())
+	hud.blocked = true
+	hud.visible = false
+	add_child(o)
+	o.finished.connect(func() -> void:
+		hud.visible = true
+		hud.blocked = false
+		hud.guide.say(Guide.INTRO + " " + hint())
+		open_look())
 
 
 func _saved_position(data: Dictionary) -> Vector3:
@@ -415,7 +514,7 @@ func _process(delta: float) -> void:
 	if _progress >= PROGRESS_EVERY:
 		_tick_progress(_progress)
 		_progress = 0.0
-	creatures.calm = hud.blocked
+	creatures.calm = hud.blocked or adventure.bosses.entering()
 	powers.tick(delta, skills.level("arcana"))
 	if _shell != null and powers.ward <= 0.0:
 		_shell.queue_free()
@@ -429,11 +528,12 @@ func _process(delta: float) -> void:
 
 func _refresh_target() -> void:
 	player.hold(_held_item())
+	player.wear({"head": Combat.equipped(inventory, "head"), "body": Combat.equipped(inventory, "body"), "legs": Combat.equipped(inventory, "legs")})
 	player.ground_speed = (BuildPieces.path_speed_at(state.structures, player.global_position) if cave == null else 1.0) * vitals.helped("quick", 1.2)
 	audio.snowing = weather.cold
 	trodden.outside = cave == null
 	player.mood = _mood()
-	weather.sheltered = tribe._under_roof(player.global_position)
+	weather.sheltered = tribe._under_roof(player.global_position) or adventure.depths.under()
 	hud.compass.show_from(player.global_position, rig.yaw, places(false))
 	_show_power()
 	if build.active:
@@ -441,11 +541,14 @@ func _refresh_target() -> void:
 		var verb := "Place"
 		if BuildPieces.is_brush(build.piece):
 			verb = {"flatten": "Flatten", "raise": "Raise", "paint": "Paint"}[build.piece]
+		if build.copying != "":
+			verb = "Place" if build.copying == "paste" or build.mark_from == null else "Copy"
+		hud.build_bar.can_undo = build.history.can()
 		hud.set_action("Remove" if build.removing else verb, true)
 		return
 	if gatherer.busy:
 		marker.hide_it()
-		hud.set_action("Stop", true)
+		hud.set_action({"bite": "Strike", "reel": "Reel"}.get(fishing.stage, "Wait") if gatherer.reeling() else "Stop", true)
 		return
 	_target = adventure.better(gatherer.find_target(player.global_position))
 	if _target.is_empty() or hud.blocked:
@@ -504,6 +607,15 @@ func _physics_process(delta: float) -> void:
 
 
 func _on_action() -> void:
+	if build.active and build.copying != "":
+		if build.copying == "mark":
+			_copy_marked()
+		elif build.paste():
+			audio.play("place", 1.0)
+			_show_comfort()
+		_show_bar()
+		_refresh_target()
+		return
 	if build.active:
 		var before := state.structures.size()
 		var removing := build.removing
@@ -519,6 +631,8 @@ func _on_action() -> void:
 			_show_comfort()
 			if not removing:
 				_dust(state.structures.back())
+		return
+	if gatherer.reeling() and fishing.tap():
 		return
 	if gatherer.busy:
 		gatherer.stop()
@@ -604,14 +718,23 @@ func _go_under(under: bool) -> void:
 	day_night.apply()
 	player.bottom = Cave.DEEP - 40.0 if under else Player.RESPAWN_Y
 	player.water_level = Cave.DEEP - 40.0 if under else 0.0
+	_light_up()
+
+
+## The light you carry: in caves, and anywhere with a lantern potion.
+func _light_up() -> void:
+	var on := (cave != null and not cave is Moon) or vitals.potion("sight")
 	if _lantern == null:
+		if not on:
+			return
 		_lantern = OmniLight3D.new()
 		_lantern.light_color = Color(1.0, 0.8, 0.55)
-		_lantern.light_energy = 1.7
 		_lantern.omni_range = 10.0
 		_lantern.position = Vector3(0, 2.2, 0)
 		player.add_child(_lantern)
-	_lantern.visible = under and not cave is Moon
+	_lantern.visible = on
+	_lantern.light_energy = 2.4 if vitals.potion("sight") else 1.7
+	_lantern.omni_range = 15.0 if vitals.potion("sight") else 10.0
 
 
 func _toggle_build() -> void:
@@ -625,6 +748,7 @@ func _toggle_build() -> void:
 		gatherer.stop()
 		adventure.stable.get_off()
 		build.start()
+		_show_bar()
 		hud.build_bar.age = age
 		_show_comfort()
 		hud.set_building(true)
@@ -649,6 +773,17 @@ func _on_build_bar(action: String) -> void:
 			build.rotate()
 		"remove":
 			build.toggle_remove()
+		"undo":
+			hud.toasts.show_text(build.history.back())
+			audio.play("remove", 0.7)
+			_show_comfort()
+		"copy":
+			if build.copying == "mark":
+				build.stop_copying()
+			else:
+				build.start_copy()
+		"paste":
+			_choose_layout()
 		"done":
 			_toggle_build()
 			return
@@ -658,9 +793,59 @@ func _on_build_bar(action: String) -> void:
 		_:
 			build.choose(action)
 	hud.build_bar.selected = action if action.begins_with("paint:") else build.piece
-	hud.build_bar.removing = build.removing
-	hud.build_bar.queue_redraw()
+	_show_bar()
 	_refresh_target()
+
+
+func _show_bar() -> void:
+	hud.build_bar.removing = build.removing
+	hud.build_bar.copying = build.copying
+	hud.build_bar.can_undo = build.history.can()
+	hud.build_bar.has_copy = not layouts().is_empty()
+	hud.build_bar.queue_redraw()
+
+
+## Layouts you have copied, newest first. Saved with the world.
+func layouts() -> Array:
+	if not state.adventure.get("layouts") is Array:
+		state.adventure["layouts"] = []
+	return state.adventure["layouts"]
+
+
+func _copy_marked() -> void:
+	var plan := build.mark()
+	if plan.is_empty():
+		return
+	layouts().push_front(plan)
+	if layouts().size() > Blueprint.KEEP:
+		layouts().pop_back()
+	audio.play("chime", 0.7, 0.0)
+	hud.toasts.show_text("Copied %d pieces" % plan["items"].size(), Color(0.7, 1.0, 0.7))
+	build.start_paste(plan)
+
+
+## One layout goes straight to your hand; with more, pick which.
+func _choose_layout() -> void:
+	var list := layouts().filter(Blueprint.valid)
+	if list.is_empty():
+		hud.toasts.show_text("Copy something first: tap Copy, then mark two corners")
+		return
+	if list.size() == 1:
+		build.start_paste(list[0])
+		return
+	var panel := ChoicePanel.new()
+	hud.add_child(panel)
+	var done := func() -> void:
+		hud.close_panel()
+		panel.queue_free()
+	panel.closed.connect(done)
+	panel.picked.connect(func(id: String) -> void:
+		done.call()
+		build.start_paste(list[int(id)])
+		_show_bar())
+	panel.show_choices("Which layout?", list.map(func(p: Dictionary) -> Dictionary:
+		return {"id": str(list.find(p)), "name": p["name"], "text": "%d pieces, %d by %d metres. All of it takes %s" % [p["items"].size(), int(p["w"]), int(p["d"]), AdRewards.text(Blueprint.cost(p))], "button": "Paste"}))
+	hud.open_panel(panel)
 
 
 func _use_structure(s: Dictionary) -> void:
@@ -722,6 +907,15 @@ func _use_structure(s: Dictionary) -> void:
 			machine_panel.been_home = been_home
 			machine_panel.refresh()
 			hud.open_panel(machine_panel)
+		"waystone":
+			adventure.travel.use_stone(s)
+		"caravan_post":
+			adventure.travel.use_post(s)
+		"cauldron":
+			_choose_potion()
+		"trophy_wall":
+			journal.show_tab("trophies")
+			hud.open_panel(journal)
 		"grave":
 			var loot := Inventory.new()
 			loot.from_data(s.get("items", []))
@@ -758,6 +952,120 @@ func _choose_crop(plot: Dictionary, crops: Array) -> void:
 	panel.show_choices("What will you plant?", crops.map(func(c: String) -> Dictionary:
 		return {"id": c, "name": Crops.ALL[c]["name"], "text": "You have %d" % inventory.count(Crops.ALL[c]["seed"]), "button": "Plant"}))
 	hud.open_panel(panel)
+
+
+## More than one thing you could cook: ask which.
+func _choose_dish(fire: Dictionary, list: Array) -> void:
+	adventure.story._ask("What will you cook?", list.map(func(id: String) -> Dictionary:
+		var r := Recipes.find(id)
+		var item := ItemDB.get_item(r["out"])
+		return {"id": id, "name": ItemDB.item_name(r["out"]), "text": "%s   ·   food %d%s" % [AdRewards.text(r["needs"]), int(item.get("food", 0)), "   ·   for a while, " + Vitals.MEALS[item["meal"]] if item.has("meal") else ""], "button": "Cook"}),
+		func(id: String) -> void:
+			gatherer.dish = id
+			gatherer.start(fire)
+			_refresh_target())
+
+
+## What the cauldron can make, and what each potion does.
+func _choose_potion() -> void:
+	var list := Potions.ALL.keys().filter(func(id: String) -> bool: return int(Potions.ALL[id]["age"]) <= age)
+	var rows := [{"id": "", "name": "Herbs turn up while you gather", "text": "Sage in long grass, firebloom in wild wheat, moonbells under berry bushes, glow caps on dead trees and in caves", "plain": true}]
+	rows.append_array(list.map(func(id: String) -> Dictionary:
+		return {"id": id, "name": ItemDB.item_name(id), "text": "For %d minutes, %s\n%s" % [int(Potions.TIME / 60.0), Potions.ALL[id]["does"], Potions.needs_text(id, inventory)] if Potions.ALL[id]["kind"] != "" else "Drink it and it %s\n%s" % [Potions.ALL[id]["does"], Potions.needs_text(id, inventory)], "button": "Brew", "off": not Potions.can(id, inventory)}))
+	adventure.story._ask("Cauldron", rows, func(id: String) -> void:
+		if not Potions.brew(id, inventory):
+			hud.toasts.show_text("There's no room in your bag for that")
+			return
+		player.gesture("craft")
+		audio.play("glow", 0.8)
+		tally("brew")
+		skills.add_xp("cooking", int(Potions.ALL[id]["xp"]))
+		skills.add_xp("arcana", int(Potions.ALL[id]["xp"]) / 2)
+		hud.toasts.show_text("+1 %s" % ItemDB.item_name(id), Color(0.75, 1.0, 0.8))
+		_choose_potion())
+
+
+func _drink(slot: int, id: String) -> void:
+	var p: Dictionary = Potions.ALL[id]
+	if p["kind"] == "" and vitals.health >= Vitals.MAX - 1.0:
+		hud.toasts.show_text("You're not hurt")
+		return
+	inventory.remove_at(slot, 1)
+	audio.play("eat", 0.8)
+	player.gesture("eat")
+	PowerFx.motes(self, player.global_position, ItemDB.colour(id))
+	if p["kind"] == "":
+		vitals.health = minf(Vitals.MAX, vitals.health + 60.0)
+	else:
+		vitals.drink(p["kind"])
+	hud.toasts.show_text("%s: %s" % [ItemDB.item_name(id), p["does"]], ItemDB.colour(id).lightened(0.4))
+
+
+## Choosing a perk for a skill that has one waiting.
+func _choose_perk(skill: String) -> void:
+	hud.close_bag()
+	adventure.story._ask("%s perk" % skill.capitalize(), ["a", "b"].map(func(w: String) -> Dictionary:
+		var n := Perks.rank(skills, skill, w)
+		return {"id": w, "name": Perks.ALL[skill][w][0] + (" (you have %d)" % n if n > 0 else ""), "text": Perks.ALL[skill][w][1], "button": "Choose"}),
+		func(w: String) -> void:
+			if Perks.choose(skills, skill, w):
+				audio.play("level_up", 0.8, 0.0)
+				hud.toasts.show_text("%s: %s" % Perks.ALL[skill][w], Color(1.0, 0.85, 0.3))
+				_apply_perks()
+				save_game())
+
+
+func _apply_perks() -> void:
+	vitals.hearty = 1.0 + 0.25 * Perks.rank(skills, "cooking", "b")
+	powers.extra = 12.0 * Perks.rank(skills, "arcana", "a")
+	powers.quick = 1.0 - 0.08 * Perks.rank(skills, "arcana", "b")
+
+
+func _cast() -> void:
+	var screen := hud.screen_size()
+	fishing.size = Vector2(760, 210)
+	fishing.position = Vector2((screen.x - 760.0) * 0.5, screen.y * 0.52)
+	fishing.steady = Perks.rank(skills, "fishing", "b")
+	fishing.cast(skills.level("fishing"), (2.0 if vitals.potion("luck") else 1.0) * (1.0 + 0.3 * fishing.steady))
+	_refresh_target()
+
+
+## Another cast by itself, for as long as you stand there.
+func _cast_again() -> void:
+	get_tree().create_timer(0.9, false).timeout.connect(func() -> void:
+		if gatherer.reeling() and fishing.stage == "":
+			_cast())
+
+
+## Counts something for the trophies.
+func tally(what: String, n := 1) -> void:
+	counts[what] = int(counts.get(what, 0)) + n
+
+
+func _trophy_facts() -> Dictionary:
+	var st: Dictionary = adventure.story.data()
+	var out := counts.duplicate()
+	out.merge({"kills": kills, "bosses": state.beaten.size(), "people": tribe.village.villagers.size(), "age": age, "isles": adventure.isles.opened().size(), "pages": st["pages"].size(),
+		"ruins": st["ruins"].size(), "clues": st["clues"].size(), "endings": st["endings"].size(), "tales": st["tales"].keys().filter(func(id) -> bool: return Tales.over(st["tales"], id)).size(),
+		"best_skill": Skills.NAMES.map(func(s: String) -> int: return skills.level(s)).max()}, true)
+	return out
+
+
+func _check_trophies() -> void:
+	for t in Trophies.fresh(trophies, _trophy_facts()):
+		trophies.append(t["id"])
+		_hand_back({"coin": Trophies.PAY[t["tier"]]})
+		audio.play("level_up", 0.9, 0.0)
+		hud.toasts.show_text("Trophy: %s! +%d coins" % [t["name"], Trophies.PAY[t["tier"]]], Color(1.0, 0.82, 0.35))
+	_fill_shelves()
+
+
+func _fill_shelves() -> void:
+	var won := Trophies.shelf(trophies)
+	for s in state.structures:
+		if s["type"] == "trophy_wall" and s.get("won", []) != won:
+			s["won"] = won
+			structures.refresh(s)
 
 
 ## Skips to morning, and the world goes on without you: crops grow, trees come back, research and
@@ -809,6 +1117,8 @@ func _finish_ghost(g: Dictionary) -> void:
 func _dust(s: Dictionary) -> void:
 	var size: Vector3 = BuildPieces.get_piece(s["type"]).get("size", Vector3.ONE)
 	PixelFx.play(self, "land", state.structure_position(s) + Vector3(0, 0.1, 0), clampf(maxf(size.x, size.z) * 0.45, 0.6, 3.0))
+	if BuildPieces.get_piece(s["type"]).get("layer", "") in ["object", "wall"] and not BuildPieces.is_furniture(s["type"]) and s["type"] != "belt":
+		structures.raise(s, clampf(size.y * 0.5, 1.2, 4.0), func() -> void: audio.play("place", 0.5))
 
 
 ## What the player holds: the tool for the job while gathering, otherwise the best weapon.
@@ -867,6 +1177,8 @@ func use_slot(slot: int) -> void:
 		if item.has("meal"):
 			vitals.enjoy(item["meal"])
 			hud.toasts.show_text("For a while, %s" % Vitals.MEALS[item["meal"]], Color(1.0, 0.85, 0.5))
+	elif item.has("potion"):
+		_drink(slot, s["id"])
 	elif Stable.FROM_ITEM.has(s["id"]):
 		if adventure.stable.unpack(s["id"]):
 			inventory.remove_at(slot, 1)
@@ -875,7 +1187,7 @@ func use_slot(slot: int) -> void:
 			inventory.remove_at(slot, 1)
 			audio.play("glow", 0.8)
 			PowerFx.motes(self, player.global_position, ItemDB.colour(s["id"]))
-			hud.toasts.show_text("Power %d of %d" % [int(powers.power), int(Powers.most(skills.level("arcana")))], Color(0.8, 0.7, 1.0))
+			hud.toasts.show_text("Power %d of %d" % [int(powers.power), int(powers.full(skills.level("arcana")))], Color(0.8, 0.7, 1.0))
 			_show_power()
 		else:
 			hud.toasts.show_text("You're full of power already")
@@ -954,9 +1266,17 @@ func craft(recipe_id: String, times := 1) -> void:
 		return
 	audio.play("place", 0.6)
 	player.gesture("craft")
+	if ItemDB.stack(r["out"]) > 1:
+		var spare := 0
+		for i in made:
+			if rng.randf() < 0.12 * Perks.rank(skills, "crafting", "a"):
+				spare += 1
+		if spare > 0:
+			inventory.add(r["out"], spare)
+			hud.toasts.show_text("+%d spare" % spare, Color(0.7, 1.0, 0.7))
 	var n: int = made * int(r["count"])
 	hud.toasts.show_text("Made %s%s" % ["%d " % n if n > 1 else "", ItemDB.item_name(r["out"]).to_lower()])
-	var xp := Recipes.craft_xp(r) * made
+	var xp := int(Recipes.craft_xp(r) * made * (1.0 + 0.2 * Perks.rank(skills, "crafting", "b")))
 	if xp > 0:
 		skills.add_xp("crafting", xp)
 		hud.toasts.show_text("+%d Crafting XP" % xp, Color(0.6, 0.9, 1.0))
@@ -1005,7 +1325,7 @@ func _land_blow(target: Variant, w: Dictionary) -> void:
 	player.impact()
 	rig.kick(0.45)
 	_hit_fx(target, 0.0)
-	var dmg := Combat.damage_dealt(float(w["damage"]), level) * rng.randf_range(0.8, 1.1) * vitals.helped("strong", 1.25)
+	var dmg := Combat.damage_dealt(float(w["damage"]), level) * rng.randf_range(0.8, 1.1) * vitals.helped("strong", 1.25) * (1.0 + 0.06 * Perks.rank(skills, "combat", "a"))
 	var xp := int(round(dmg * Combat.XP_PER_DAMAGE))
 	skills.add_xp("combat", xp)
 	if target.hurt(dmg, player.global_position):
@@ -1024,7 +1344,7 @@ func _show_power() -> void:
 	var arcana := skills.level("arcana")
 	var id := powers.picked
 	var left := powers.waiting(id)
-	hud.set_power(true, "%d" % ceili(left) if left > 0.0 else Powers.title(id, age, true), powers.problem(id, research, arcana) == "", powers.power, Powers.most(arcana))
+	hud.set_power(true, "%d" % ceili(left) if left > 0.0 else Powers.title(id, age, true), powers.problem(id, research, arcana) == "", powers.power, powers.full(arcana))
 
 
 ## Uses one of the powers, if it can be used here and now.
@@ -1135,7 +1455,7 @@ func _shoot(r: Dictionary, target: Creature) -> void:
 	if not hit:
 		target.miss()
 		return
-	var dmg := Combat.damage_dealt(float(r["damage"]), skills.level("combat")) * rng.randf_range(0.9, 1.1)
+	var dmg := Combat.damage_dealt(float(r["damage"]), skills.level("combat")) * rng.randf_range(0.9, 1.1) * vitals.helped("strong", 1.25) * (1.0 + 0.06 * Perks.rank(skills, "combat", "a"))
 	skills.add_xp("combat", int(round(dmg * Combat.XP_PER_DAMAGE)))
 	if target.hurt(dmg, player.global_position):
 		_on_kill(target)
@@ -1174,7 +1494,7 @@ func _on_kill(c: Creature) -> void:
 func _on_player_hit(amount: float, by: Creature) -> void:
 	if player.is_dodging():
 		return
-	var dmg := Combat.damage_taken(amount, Combat.armour(inventory), player.blocking) * (Powers.WARD_LETS if powers.ward > 0.0 else 1.0) * vitals.helped("tough", 0.7)
+	var dmg := Combat.damage_taken(amount, Combat.armour(inventory), player.blocking) * (Powers.WARD_LETS if powers.ward > 0.0 else 1.0) * vitals.helped("tough", 0.7) * (1.0 - 0.05 * Perks.rank(skills, "combat", "b"))
 	vitals.health -= dmg
 	audio.play("hurt", 0.9)
 	hud.hurt()
@@ -1237,7 +1557,8 @@ func save_game() -> void:
 		"rush": rush,
 		"exchange": exchange.to_data(),
 		"guide": guide.to_data(),
-		"stats": {"kills": kills, "home": been_home, "rockets": rockets, "kill_types": kill_types},
+		"stats": {"kills": kills, "home": been_home, "rockets": rockets, "kill_types": kill_types, "counts": counts, "trophies": trophies},
+		"perks": skills.perks.duplicate(true),
 		"quests": quests.to_data(),
 		"look": player.look,
 	})
@@ -1258,7 +1579,16 @@ func _tick_progress(dt: float) -> void:
 	var needed := Research.building_for(research.current) if research.current != "" else ""
 	var has_building := _has_structure(needed) if needed != "" else (_has_structure("fire_circle") or _has_structure("library"))
 	var finished := research.tick(dt, tribe.scholars(), has_building)
-	var quick := AdRewards.RUSH_BOOST if rush > 0.0 else 1.0
+	var quick := (AdRewards.RUSH_BOOST if rush > 0.0 else 1.0) * (1.0 + 0.08 * Perks.rank(skills, "smithing", "a"))
+	gatherer.luck = 2.0 if vitals.potion("luck") else 1.0
+	_check_trophies()
+	_light_up()
+	for up in tribe.village.update_ranks():
+		hud.toasts.show_text("%s is now a%s %s!" % [up[0], "n Expert" if up[2] == 1 else " Master", up[1]], Color(1.0, 0.85, 0.4))
+		var body := tribe.node_for(up[0])
+		if body:
+			body.update_label()
+			body.cheer()
 	rush = maxf(0.0, rush - dt)
 	for st in state.structures:
 		if Machine.is_machine(st["type"]) and Machine.tick(st, dt, Machine.boost(st, state) * quick):
@@ -1544,6 +1874,10 @@ func _start_machine(recipe: String) -> void:
 
 func _collect_machine() -> void:
 	var r := Machine.collect(work_panel.machine, inventory)
+	if not r["taken"].is_empty() and rng.randf() < 0.12 * Perks.rank(skills, "smithing", "b"):
+		var bonus: String = r["taken"].keys()[0]
+		if inventory.add(bonus, 1) == 0:
+			hud.toasts.show_text("+1 %s: not a scrap wasted" % ItemDB.item_name(bonus), Color(0.7, 1.0, 0.7))
 	if r["taken"].is_empty():
 		hud.toasts.show_text("Your bag is full")
 		return
@@ -1627,21 +1961,13 @@ func _age_up() -> void:
 	save_game()
 
 
-## The end of the story: the traveller goes home, sees it again, and comes back to keep building.
+## The end of the story: go home, or stay with your tribe. Either way you can carry on building.
 func _go_home() -> void:
 	if not Ages.can_go_home(time_machine(), age):
 		hud.toasts.show_text("The machine isn't ready yet")
 		return
-	var first := not been_home
-	been_home = true
-	audio.play("age_up", 1.0, 0.0)
 	hud.close_panel()
-	if first:
-		hud.age_overlay.play("Home at last", "The machine roars, and you're home. Everyone you left is there. But your tribe is waiting across time, so you come back. The world is yours to keep building.")
-		hud.guide.say("You did it! Every part, every age. Build whatever you like now: the machine will take you home whenever you want.")
-	else:
-		hud.age_overlay.play("A visit home", "A quick hello to home, and back to your tribe.")
-	save_game()
+	adventure.story.ask_ending()
 
 
 ## The town grows up with you: a new town centre and new clothes now; homes are rebuilt over the next while.

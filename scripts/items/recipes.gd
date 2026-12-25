@@ -23,6 +23,8 @@ const ALL := [
 	{"id": "farm_plot", "out": "farm_plot", "count": 1, "needs": {"stick": 4}, "tool": "hoe"},
 	{"id": "cooked_fish", "out": "cooked_fish", "count": 1, "needs": {"raw_fish": 1}, "station": "campfire", "skill": "cooking", "level": 1, "xp": 30},
 	{"id": "cooked_meat", "out": "cooked_meat", "count": 1, "needs": {"raw_meat": 1}, "station": "campfire", "skill": "cooking", "level": 1, "xp": 35},
+	{"id": "grilled_trout", "out": "grilled_trout", "count": 1, "needs": {"silver_trout": 1}, "station": "campfire", "skill": "cooking", "level": 3, "xp": 55},
+	{"id": "salmon_supper", "out": "salmon_supper", "count": 1, "needs": {"river_salmon": 1, "sage": 1}, "station": "campfire", "skill": "cooking", "level": 8, "xp": 95},
 	{"id": "flatbread", "out": "flatbread", "count": 1, "needs": {"wheat": 3}, "station": "campfire", "skill": "cooking", "level": 5, "xp": 50},
 	{"id": "roast_potato", "out": "roast_potato", "count": 1, "needs": {"potato": 2}, "station": "campfire", "skill": "cooking", "level": 2, "xp": 45},
 	{"id": "carrot_soup", "out": "carrot_soup", "count": 1, "needs": {"carrot": 3}, "station": "campfire", "skill": "cooking", "level": 4, "xp": 60},

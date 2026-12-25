@@ -33,6 +33,16 @@ static func noise() -> ImageTexture:
 
 
 ## One shared material per shader.
+## The colours of the sky, for everything that shines it back.
+static func sky(top: Color, low: Color, sun: Vector3, sun_col: Color, glow: float) -> void:
+	for id in ["water", "ground"]:
+		material(id).set_shader_parameter("sky_top", Vector3(top.r, top.g, top.b))
+		material(id).set_shader_parameter("sky_low", Vector3(low.r, low.g, low.b))
+	material("water").set_shader_parameter("sun_dir", sun)
+	material("water").set_shader_parameter("sun_col", Vector3(sun_col.r, sun_col.g, sun_col.b))
+	material("water").set_shader_parameter("glow", glow)
+
+
 static func material(name: String) -> ShaderMaterial:
 	if not _cache.has(name):
 		var sh := Shader.new()
@@ -52,12 +62,13 @@ static func material(name: String) -> ShaderMaterial:
 
 ## Tells the land, plants, sea and buildings about the light and weather: daylight, cloud and rain from 0 to 1,
 ## and where you stand (grass leans away from your feet).
-static func weather(light: float, cloud: float, rain: float, at: Vector3) -> void:
+static func weather(light: float, cloud: float, rain: float, at: Vector3, soak := 0.0) -> void:
 	var shade := light * (1.0 - cloud) * 0.42
 	for id in ["ground", "grass", "foliage", "evergreen"]:
 		material(id).set_shader_parameter("shade", shade)
 	material("ground").set_shader_parameter("wet", rain)
 	material("ground").set_shader_parameter("light", light)
+	material("ground").set_shader_parameter("soak", soak)
 	material("surface").set_shader_parameter("wet", rain)
 	material("surface").set_shader_parameter("rim", 0.05 + 0.2 * light * (1.0 - cloud * 0.6))
 	material("surface").set_shader_parameter("lamps", 1.0 + 1.6 * (1.0 - light))
@@ -172,6 +183,9 @@ uniform sampler2D worn_tex : filter_linear, repeat_enable;     // where feet hav
 uniform vec2 worn_mid = vec2(0.0);
 uniform float shade = 0.0;     // how strong the shadows of passing clouds are
 uniform float wet = 0.0;
+uniform float soak = 0.0;      // how much water is lying about: fills in the rain, dries slowly after
+uniform vec3 sky_top = vec3(0.2, 0.45, 0.85);
+uniform vec3 sky_low = vec3(0.7, 0.8, 0.9);
 uniform float light = 1.0;
 uniform vec3 season = vec3(0.0);   // spring, autumn, winter
 varying vec3 col;
@@ -254,7 +268,32 @@ void fragment() {
 	}
 	// Shadows of clouds sliding over the land, and dark ground in the rain.
 	c *= 1.0 - shade * smoothstep(0.47, 0.62, texture(noise_tex, wpos.xz * 0.0031 + TIME * 0.0016).r);
-	c *= 1.0 - wet * (0.28 + 0.2 * smoothstep(0.5, 0.7, big.g));
+	float damp = max(wet, soak * 0.7);
+	c *= 1.0 - damp * (0.28 + 0.2 * smoothstep(0.5, 0.7, big.g));
+	// Puddles in the hollows, most of all where the ground is bare: the sky lies in them.
+	if (soak > 0.02 && wnrm.y > 0.965 && wpos.y > 0.35 && season.z < 0.5) {
+		float hollow = big.b * 0.5 + wide.r * 0.2 + fine.b * 0.12 + worn * 0.13 + (1.0 - green) * 0.05 + (wnrm.y - 0.985) * 3.0;
+		float pool = smoothstep(0.66 - soak * 0.14, 0.7 - soak * 0.14, hollow);
+		if (pool > 0.0) {
+			vec3 v = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+			vec2 rip = vec2(0.0);
+			if (wet > 0.05) {      // rings where the drops land
+				vec2 cell = floor(wpos.xz * 2.6);
+				float q = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+				float t = fract(TIME * 1.3 + q * 7.0);
+				vec2 at = fract(wpos.xz * 2.6) - 0.3 - 0.4 * vec2(q, fract(q * 17.0));
+				rip = normalize(at + 0.001) * smoothstep(0.07, 0.0, abs(length(at) - t * 0.4)) * (1.0 - t) * wet;
+			}
+			vec3 n = normalize(vec3(rip.x * 0.5, 1.0, rip.y * 0.5));
+			vec3 up = reflect(-v, n);
+			float fres = 0.12 + 0.88 * pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 3.0);
+			vec3 sky = mix(sky_low, sky_top, pow(clamp(up.y, 0.0, 1.0), 0.55));
+			float cl = textureLod(noise_tex, up.xz / (up.y + 0.16) * 0.06 + TIME * 0.0009, 0.0).r;
+			sky = mix(sky, vec3(dot(sky, vec3(0.33)) * 1.35), smoothstep(0.42, 0.62, cl) * 0.6);
+			c = mix(c * mix(1.0, 0.55, pool), vec3(0.0), pool * fres * 0.85);
+			EMISSION = sky * fres * pool * 0.9;
+		}
+	}
 	ALBEDO = c;
 }
 """
@@ -396,6 +435,11 @@ shader_type spatial;
 render_mode diffuse_lambert, specular_schlick_ggx, cull_disabled;
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform float light = 1.0;
+uniform vec3 sky_top = vec3(0.2, 0.45, 0.85);
+uniform vec3 sky_low = vec3(0.7, 0.8, 0.9);
+uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0);
+uniform vec3 sun_col = vec3(1.0, 0.95, 0.8);
+uniform float glow = 0.0;
 uniform float sparkle = 1.0;
 uniform float rain = 0.0;
 uniform float wind = 1.0;
@@ -443,9 +487,21 @@ void fragment() {
 	float foam = clamp(max(surf * lace * 0.9, edge * (0.35 + 0.65 * lace)) + horses * lace * 0.8 + max(ring, 0.0) * wade * 0.3, 0.0, 1.0);
 	// The sky in it, more the lower you look.
 	vec3 v = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
-	float fres = 0.02 + 0.98 * pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 5.0);
-	vec3 up = reflect(-v, n);
-	vec3 sky = mix(vec3(0.62, 0.73, 0.82), vec3(0.16, 0.36, 0.66), smoothstep(0.0, 0.55, up.y)) * (0.05 + 0.95 * light) * (1.0 - rain * 0.35);
+	vec3 calm = normalize(vec3(-slope.x * 0.24, 1.0, -slope.y * 0.24));      // a mirror wants smaller waves than the light does
+	float fres = 0.03 + 0.97 * pow(1.0 - clamp(dot(calm, v), 0.0, 1.0), 4.0);
+	vec3 up = reflect(-v, calm);
+	up.y = abs(up.y);
+	vec3 sky = mix(sky_low, sky_top, pow(clamp(up.y, 0.0, 1.0), 0.55));
+	// The same clouds that are overhead, and the colours round a low sun.
+	float cl = textureLod(noise_tex, up.xz / (up.y + 0.16) * 0.06 + TIME * 0.0009, 0.0).r * 0.74 + textureLod(noise_tex, up.xz / (up.y + 0.16) * 0.186 + TIME * 0.0016, 0.0).g * 0.3;
+	sky = mix(sky, mix(sky_low, vec3(1.0), 0.6 * light), smoothstep(0.5, 0.68, cl) * smoothstep(0.03, 0.25, up.y) * 0.7 * light);
+	float sunny = max(dot(up, sun_dir), 0.0);
+	sky = mix(sky, vec3(1.0, 0.42, 0.14), glow * pow(sunny, 3.0) * 0.7) + sun_col * pow(sunny, 90.0) * sparkle * 0.8;
+	// The bank stands in it upside down: a dark, broken line of land and trees, close in to the shore.
+	float ridge = 0.05 + 0.2 * texture(noise_tex, vec2(atan(up.x, up.z) * 0.62, 0.31)).r + 0.05 * texture(noise_tex, vec2(atan(up.x, up.z) * 3.7, 0.7)).g;
+	float bank = smoothstep(ridge + 0.03, ridge - 0.03, up.y) * (1.0 - smoothstep(0.3, 0.95, depth)) * (1.0 - smoothstep(60.0, 110.0, far));
+	sky = mix(sky, mix(vec3(0.05, 0.13, 0.05), vec3(0.32, 0.27, 0.17), smoothstep(0.05, 0.0, up.y)) * (0.12 + 0.6 * light), bank * 0.85);
+	sky *= 1.0 - rain * 0.35;
 	// Rings from raindrops, and glints of sun on the ripples.
 	if (rain > 0.01) {
 		vec2 cell = floor(p * 1.6);
@@ -456,8 +512,8 @@ void fragment() {
 	}
 	vec3 g2 = texture(noise_tex, p * 0.27 - TIME * 0.026).rgb;
 	float glint = smoothstep(0.5, 0.56, e.b * g2.b) * sparkle;
-	ALBEDO = mix(c, vec3(0.92, 0.96, 0.97), foam);
-	EMISSION = sky * fres * 0.72 * (1.0 - foam) + vec3(1.0, 0.95, 0.82) * glint * 0.55;
+	ALBEDO = mix(c * (1.0 - fres * 0.85), vec3(0.92, 0.96, 0.97), foam);
+	EMISSION = sky * fres * 0.85 * (1.0 - foam) + vec3(1.0, 0.95, 0.82) * glint * 0.55;
 	ALPHA = clamp(mix(0.42, 0.96, smoothstep(0.0, 0.42, depth)) * smoothstep(-0.002, 0.012, depth + 0.004) + foam * 0.5 + fres * 0.5, 0.0, 1.0);
 	ROUGHNESS = mix(0.09, 0.85, foam);
 	SPECULAR = 0.5;
@@ -465,6 +521,7 @@ void fragment() {
 """
 
 ## Reeds, lily pads and water weed (see Shore).
+
 const SHORE := """
 shader_type spatial;
 render_mode diffuse_lambert, specular_disabled, cull_disabled;
@@ -841,6 +898,21 @@ void sky() {
 		c += vec3(0.7, 0.8, 1.0) * dim * 0.4 * night * smoothstep(0.05, 0.3, h) * (1.0 - cloudy);
 		float m = max(dot(EYEDIR, moon_dir), 0.0);
 		c += vec3(0.85, 0.9, 1.0) * (smoothstep(0.9990, 0.9994, m) * 1.1 + pow(m, 60.0) * 0.12) * night;
+	}
+	if (day < 0.35 && cloudy < 0.6 && space < 0.5) {      // now and then a star falls
+		float n = floor(TIME / 6.0);
+		float t = (TIME - n * 6.0) / 0.9;
+		if (t < 1.0 && hash(vec3(n, 3.0, 7.0)) > 0.35) {
+			float az = hash(vec3(n, 1.0, 2.0)) * 6.2832;
+			vec3 a = normalize(vec3(cos(az), 0.55 + 0.4 * hash(vec3(n, 5.0, 1.0)), sin(az)));
+			vec3 w = normalize(cross(a, vec3(0.0, 1.0, 0.0)) * (hash(vec3(n, 9.0, 4.0)) > 0.5 ? 1.0 : -1.0) - vec3(0.0, 0.55, 0.0));
+			vec3 d = EYEDIR - a;
+			float along = dot(d, w);
+			float off = length(d - w * along);
+			float head = t * 0.5;
+			float tail = smoothstep(head - 0.2, head, along) * step(along, head);
+			c += vec3(0.95, 0.97, 1.0) * tail * smoothstep(0.0035, 0.0, off) * (1.0 - t) * 2.2 * step(0.0, dot(EYEDIR, a));
+		}
 	}
 	// Clouds on a flat ceiling, fading out towards the horizon.
 	if (h > 0.02 && space < 0.5) {

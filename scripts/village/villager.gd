@@ -61,6 +61,7 @@ func _ready() -> void:
 	_model = _build_model()
 	add_child(_model)
 	_label = Label3D.new()
+	_label.add_to_group("names")
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_label.font_size = 48
 	_label.outline_size = 10
@@ -88,7 +89,7 @@ func update_label() -> void:
 	if not Village.can_work(data):
 		line += "  !"
 	elif job != "":
-		line += "\n%s %d" % [job.capitalize(), Village.job_level(data)]
+		line += "\n%s%s %d" % ["★" .repeat(Village.rank(data)) + (" " if Village.rank(data) > 0 else ""), job.capitalize(), Village.job_level(data)]
 	_label.text = line
 	_label.modulate = Color(1.0, 0.9, 0.4) if not Village.can_work(data) else Color.WHITE
 
@@ -129,7 +130,13 @@ func _process(delta: float) -> void:
 	var what := _in_arms()
 	_model.carry(what[0], what[1])
 	_model.set_held("" if mode in ["sleeping", "studying", "evening"] or what[0] == "basket" else _tool())
+	_model.lantern(has_lantern() and what[0] == "")
 	_model.animate(delta, minf(speed, WALK_SPEED * 1.5))
+
+
+## Anyone up and about after dark carries a light.
+func has_lantern() -> bool:
+	return manager.age >= 2 and not mode in ["sleeping", "studying", "working"] and DayNight.daylight(manager.day_night.time) < 0.3
 
 
 ## What to hold for the job, as good as the age allows.
@@ -373,7 +380,7 @@ func _guard(delta: float) -> void:
 				_model.aim()
 			else:
 				_model.swing()
-			data["job_xp"] = int(data["job_xp"]) + 3
+			manager.village.learn(data, 3)
 			manager.raids.hit(foe, (5.0 + 2.0 * Village.job_level(data)) * (1.0 + 0.3 * (manager.age - 1)), position)
 		return
 	mode = "to_work"
@@ -421,10 +428,10 @@ func _gather(delta: float, job: String) -> void:
 		return
 	_timer = 0.0
 	var r: Dictionary = _target["rule"]
-	_add_carry(r["item"], r["amount"][0])
-	data["job_xp"] = int(data["job_xp"]) + 2
+	_add_carry(r["item"], r["amount"][0] + (1 if _rng.randf() < Village.knack(data) else 0))
+	manager.village.learn(data, 2)
 	if _rng.randf() < r["deplete"]:
-		manager.deplete(_target)
+		manager.deplete(_target, position)
 		manager.village.release(data["name"])
 		_target = {}
 		_spot = {}
@@ -451,10 +458,10 @@ func _farm(delta: float) -> void:
 		_add_carry("wheat", 3)
 		_add_carry("wheat_seeds", 1)
 		plot["crop"] = ""
-		data["job_xp"] = int(data["job_xp"]) + 5
+		manager.village.learn(data, 5)
 	elif progress < 0.0 and Village.take(manager.state, "wheat_seeds", 1) == 1:
 		manager.state.plant(plot, "wheat")
-		data["job_xp"] = int(data["job_xp"]) + 2
+		manager.village.learn(data, 2)
 	manager.structures.update_crop(plot)
 
 
@@ -485,7 +492,7 @@ func _cook(delta: float) -> void:
 	_carry.clear()
 	if _rng.randf() >= 0.1:
 		_add_carry(made, 1)
-		data["job_xp"] = int(data["job_xp"]) + 3
+		manager.village.learn(data, 3)
 	mode = "to_store"
 
 
@@ -508,7 +515,7 @@ func _study(delta: float) -> void:
 	_timer += delta * Village.speed(data)
 	if _timer >= WORK_TIME["scholar"]:
 		_timer = 0.0
-		data["job_xp"] = int(data["job_xp"]) + 2
+		manager.village.learn(data, 2)
 
 
 ## Builders fetch what ghost buildings still need from the village chests and carry it over.
@@ -531,7 +538,7 @@ func _build(delta: float) -> void:
 			_carry[id] = int(_carry[id]) - used
 			if int(_carry[id]) <= 0:
 				_carry.erase(id)
-		data["job_xp"] = int(data["job_xp"]) + 3
+		manager.village.learn(data, 3)
 		var g := _ghost
 		_ghost = {}
 		_fixing = 1.5 if Ghosts.need(g).is_empty() else 0.0     # the last piece gets knocked into place
@@ -582,7 +589,7 @@ func _chest_with(id: String) -> Dictionary:
 
 
 func capacity() -> int:
-	return CARRY * manager.cart_factor()
+	return (CARRY + 2 * Village.rank(data)) * manager.cart_factor()
 
 
 ## Feeds the kiln and furnace from the village chests and carries the finished goods back.
@@ -599,7 +606,7 @@ func _smith(delta: float) -> void:
 		var out := Machine.take_output(m)
 		for id in out:
 			_add_carry(id, int(out[id]))
-		data["job_xp"] = int(data["job_xp"]) + 3
+		manager.village.learn(data, 3)
 		mode = "to_store"
 		return
 	if not Machine.busy(m):

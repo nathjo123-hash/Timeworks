@@ -97,6 +97,10 @@ const PIECES := {
 	"neon_sign": {"name": "Neon sign", "snap": "edge2", "layer": "hang", "size": Vector3(1.4, 0.8, 0.1), "cost": {"glass": 3, "copper_wire": 4}, "age": 8, "comfort": 6, "turns": 4},
 	"arcade": {"name": "Arcade machine", "snap": "cell1", "layer": "object", "size": Vector3(0.8, 1.9, 0.8), "cost": {"circuit_board": 3, "glass": 3, "steel_plate": 2}, "age": 8, "comfort": 8, "turns": 4},
 	"hologram": {"name": "Hologram globe", "snap": "cell1", "layer": "object", "size": Vector3(0.9, 1.8, 0.9), "cost": {"processor": 1, "glass": 4}, "age": 9, "comfort": 10, "turns": 4},
+	"waystone": {"name": "Waystone", "snap": "cell2", "layer": "object", "size": Vector3(1.4, 2.6, 1.4), "cost": {"stone": 20, "ember_shard": 2}, "age": 2},
+	"cauldron": {"name": "Cauldron", "snap": "cell2", "layer": "object", "size": Vector3(1.3, 1.3, 1.3), "cost": {"stone": 12, "clay": 8, "log": 4}, "age": 1},
+	"caravan_post": {"name": "Caravan post", "snap": "cell4", "layer": "object", "size": Vector3(3.6, 2.8, 2.6), "cost": {"log": 24, "fiber": 16, "iron_bar": 2}, "age": 3},
+	"trophy_wall": {"name": "Trophy shelf", "snap": "cell2", "layer": "object", "size": Vector3(1.9, 2.0, 0.5), "cost": {"log": 8, "stick": 4}, "age": 1, "turns": 4},
 	# Tools rather than things: they shape the ground or colour what is already there.
 	"flatten": {"name": "Flatten", "snap": "cell4", "layer": "tool", "size": Vector3(4, 0.1, 4), "cost": {}},
 	"raise": {"name": "Raise ground", "snap": "cell4", "layer": "tool", "size": Vector3(4, 0.1, 4), "cost": {"stone": 2}},
@@ -121,7 +125,7 @@ const PATH_SPEED := {"dirt_path": 1.15, "cobble_path": 1.25, "road": 1.35}
 ## factory zones, and once any town zone exists they only go up in town zones.
 const ZONES := {"town_zone": "town", "factory_zone": "factory"}
 ## Pieces that clear trees and rocks from under themselves for good.
-const CLEARS_PROPS := ["animal_pen", "watchtower", "fire_circle", "library", "kiln", "furnace", "blast_furnace", "anvil", "waterwheel", "hand_cart", "windmill", "castle_tower", "market", "track", "ore_cart", "grand_exchange", "steam_engine", "foundry", "factory", "generator", "apartment_block", "smelter", "constructor", "assembler", "rocket"]
+const CLEARS_PROPS := ["waystone", "cauldron", "caravan_post", "animal_pen", "watchtower", "fire_circle", "library", "kiln", "furnace", "blast_furnace", "anvil", "waterwheel", "hand_cart", "windmill", "castle_tower", "market", "track", "ore_cart", "grand_exchange", "steam_engine", "foundry", "factory", "generator", "apartment_block", "smelter", "constructor", "assembler", "rocket"]
 ## Tools in the build bar that aren't buildings.
 const TOOLS := ["flatten", "raise", "paint"]
 const LAND_TOOLS := ["flatten", "raise"]
@@ -139,13 +143,13 @@ const PAINTS := [
 ]
 ## The build bar's tabs: [name, pieces]. "paint" swatches are added by the bar itself.
 const GROUPS := [
-	["Home", ["foundation", "stone_floor", "concrete_floor", "wall", "stone_wall", "concrete_wall", "glass_wall", "window_wall", "stone_window", "modern_window", "doorway", "roof", "tile_roof", "flat_roof", "bridge", "fence", "bed", "chest", "reed_basket"]],
+	["Home", ["foundation", "stone_floor", "concrete_floor", "wall", "stone_wall", "concrete_wall", "glass_wall", "window_wall", "stone_window", "modern_window", "doorway", "roof", "tile_roof", "flat_roof", "bridge", "fence", "bed", "chest", "reed_basket", "trophy_wall"]],
 	["Furniture", ["curtains", "fur_rug", "log_stool", "low_table", "wall_torch", "cave_painting", "house_plant", "clay_pots", "dining_table", "chair", "oil_lamp", "candle_stand", "shelf", "tapestry", "fireplace", "wardrobe", "bookcase", "grand_clock", "framed_picture", "armchair", "gas_lamp", "floor_lamp", "radio", "sofa", "tv", "fridge", "neon_sign", "arcade", "hologram"]],
 	["Colours", ["paint"]],
 	["Land", ["flatten", "raise"]],
-	["Town", ["dirt_path", "cobble_path", "road", "town_zone", "factory_zone", "totem", "fire_circle", "library", "hand_cart", "market", "castle_wall", "castle_gate",
+	["Town", ["dirt_path", "cobble_path", "road", "town_zone", "factory_zone", "totem", "waystone", "fire_circle", "library", "hand_cart", "market", "caravan_post", "castle_wall", "castle_gate",
 		"watchtower", "castle_tower", "track", "ore_cart", "grand_exchange", "street_lamp", "apartment_block", "radio_mast", "rocket"]],
-	["Work", ["animal_pen", "kiln", "furnace", "anvil", "blast_furnace", "waterwheel", "windmill", "steam_engine", "foundry", "factory", "generator", "power_pole"]],
+	["Work", ["animal_pen", "cauldron", "kiln", "furnace", "anvil", "blast_furnace", "waterwheel", "windmill", "steam_engine", "foundry", "factory", "generator", "power_pole"]],
 	["Factory", ["belt", "splitter", "merger", "storage_container", "miner", "smelter", "constructor", "assembler"]],
 ]
 ## Storage: chests and baskets hold items and count as village storage.
@@ -161,7 +165,7 @@ const OTHER_FOOTPRINTS := {
 	"home": {"layer": "object", "size": Vector3(4.4, 4.0, 4.4)},
 }
 
-const ORDER := ["dirt_path", "cobble_path", "town_zone", "factory_zone", "foundation", "stone_floor", "wall", "stone_wall", "doorway", "roof", "fence", "chest", "reed_basket", "bed", "totem", "fire_circle", "library", "kiln", "furnace", "blast_furnace", "anvil", "waterwheel", "hand_cart", "windmill", "castle_wall", "castle_gate", "castle_tower", "market", "track", "ore_cart", "grand_exchange", "steam_engine", "foundry", "factory", "belt", "splitter", "merger", "storage_container", "miner", "smelter", "constructor", "assembler", "generator", "power_pole", "street_lamp", "concrete_floor", "road", "concrete_wall", "glass_wall", "apartment_block", "radio_mast", "rocket",
+const ORDER := ["waystone", "cauldron", "caravan_post", "trophy_wall", "dirt_path", "cobble_path", "town_zone", "factory_zone", "foundation", "stone_floor", "wall", "stone_wall", "doorway", "roof", "fence", "chest", "reed_basket", "bed", "totem", "fire_circle", "library", "kiln", "furnace", "blast_furnace", "anvil", "waterwheel", "hand_cart", "windmill", "castle_wall", "castle_gate", "castle_tower", "market", "track", "ore_cart", "grand_exchange", "steam_engine", "foundry", "factory", "belt", "splitter", "merger", "storage_container", "miner", "smelter", "constructor", "assembler", "generator", "power_pole", "street_lamp", "concrete_floor", "road", "concrete_wall", "glass_wall", "apartment_block", "radio_mast", "rocket",
 	"fur_rug", "log_stool", "low_table", "wall_torch", "cave_painting", "house_plant", "clay_pots", "dining_table", "chair", "oil_lamp", "candle_stand", "shelf", "tapestry", "fireplace", "wardrobe", "bookcase", "grand_clock", "framed_picture", "armchair", "gas_lamp", "floor_lamp", "radio", "sofa", "tv", "fridge", "neon_sign", "arcade", "hologram",
 	"curtains", "window_wall", "stone_window", "modern_window", "tile_roof", "flat_roof", "bridge", "animal_pen", "watchtower", "flatten", "raise", "paint"]
 
