@@ -31,6 +31,7 @@ func setup(d: Dictionary, m: Node3D) -> void:
 	_model.scale = Vector3.ONE * float(KINDS[d["type"]]["size"]) * float(info["size"])
 	add_child(_model)
 	_label = Label3D.new()
+	_label.add_to_group("names")
 	_label.text = d["name"]
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_label.font_size = 40

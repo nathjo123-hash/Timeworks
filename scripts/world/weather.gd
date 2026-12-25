@@ -26,6 +26,7 @@ var _drops: MultiMeshInstance3D
 var _birds: MultiMeshInstance3D
 var _flutter: MultiMeshInstance3D
 var _rng := RandomNumberGenerator.new()
+var soak := 0.0
 var _look := 0.0
 var _leaves: MultiMeshInstance3D
 var _season := ""
@@ -96,7 +97,10 @@ func _process(delta: float) -> void:
 	m.set_shader_parameter("light", 0.25 + 0.75 * light)
 	_birds.visible = light > 0.3 and rain < 0.4
 	_flutter.visible = light > 0.5 and rain < 0.1 and not cold
-	Shaders.weather(light, cloud, rain * (0.0 if cold else 1.0), p)
+	# Puddles fill in a minute or so of rain and take a few minutes to dry, quicker in the sun.
+	var falls := rain * (0.0 if cold else 1.0)
+	soak = clampf(soak + (falls * 0.02 if falls > 0.15 else -0.0035 * (0.5 + light)) * delta, 0.0, 1.0) if forced == null else rain
+	Shaders.weather(light, cloud, falls, p, soak)
 
 
 func _send_birds(p: Vector3) -> void:

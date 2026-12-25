@@ -53,6 +53,11 @@ func toggle(text: String) -> void:
 		say(text)
 
 
+## Where the speech bubble ends, so messages can go under it. 0 when nothing is being said.
+func bottom() -> float:
+	return position.y + _bubble.size.y if _bubble.visible else 0.0
+
+
 func is_open() -> bool:
 	return _bubble.visible
 

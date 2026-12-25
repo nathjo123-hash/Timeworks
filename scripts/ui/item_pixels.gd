@@ -15,6 +15,7 @@ const CLOTH := Color(0.86, 0.8, 0.66)
 const PLATE := Color(0.88, 0.9, 0.93)
 const RED := Color(0.8, 0.2, 0.16)
 const SHINY := 0.8
+const TALL := ["potion_swift", "potion_breath", "potion_stone"]    # square bottles
 
 
 static func paint(id: String, shape: String, c: Color, m: Color) -> Image:
@@ -160,6 +161,42 @@ static func paint(id: String, shape: String, c: Color, m: Color) -> Image:
 			p.ball(23, 20.5, 3.0, 2.8, Color(0.98, 0.8, 0.22), 0.4); p.ball(6.5, 21, 2.6, 2.4, RED, 0.8); p.ball(19, 23.6, 2.4, 1.8, LEAF); p.ball(11.5, 23.8, 2.8, 1.7, LEAF.lightened(0.1)); p.crease([9, 13, 13, 11], 1)
 		"fish":
 			_fish(p, c, id)
+		"fish_plate":
+			p.ball(16, 20, 14.0, 7.6, Color(0.9, 0.9, 0.93), 0.5); p.ball(16, 19, 11.0, 5.2, Color(0.78, 0.8, 0.85), 0, 0, 0, false)
+			_fish(p, c, id)
+			p.ball(25, 21.5, 3.2, 2.2, Color(0.95, 0.85, 0.3), 0.2, 0, 0.4); p.ball(7, 22, 3.4, 2.0, LEAF, 0, 0, -0.5)
+		"pearl":
+			p.ball(16, 23, 13.0, 6.2, Color(0.72, 0.6, 0.62), 0.2, 0.1); p.ball(16, 21.5, 11.0, 4.4, Color(0.92, 0.84, 0.86), 0.5, 0, 0, false)
+			for k in 5:
+				p.crease([16, 28, 6 + k * 5, 20], -1)
+			p.ball(16, 14.5, 7.2, 7.2, c, 1.0); p.dots([13, 11, 14, 11, 13, 12], Color.WHITE, 5)
+		"herb":
+			p.rod([16, 29, 16, 8], 2.0, 1.4, Color(0.4, 0.5, 0.3))
+			for q in [[11, 22, -0.6], [21, 20, 0.6], [10.5, 15, -0.7], [21.5, 13, 0.7], [16, 6.5, 1.57]]:
+				p.ball(q[0], q[1], 6.2, 3.0, c, 0, 0.15, -q[2]); p.crease([int(q[0]) - 3, int(q[1]), int(q[0]) + 3, int(q[1])], -1)
+		"bloom":
+			p.rod([16, 30, 16, 16], 2.2, 1.8, Color(0.3, 0.5, 0.22)); p.ball(11, 25, 4.8, 2.3, LEAF, 0, 0, 0.5); p.ball(21, 26, 4.8, 2.3, LEAF, 0, 0, -0.5)
+			for k in 6:
+				var a := k * TAU / 6.0
+				p.ball(16 + cos(a) * 6.4, 12 + sin(a) * 6.0, 4.4, 3.2, c, 0.2, 0, -a)
+			p.ball(16, 12, 3.8, 3.6, Color(1.0, 0.82, 0.3), 0.4)
+		"bell":
+			p.rod([9, 30, 12, 14, 20, 6], 2.0, 1.4, Color(0.32, 0.48, 0.34)); p.ball(8, 23, 5.6, 2.4, LEAF, 0, 0, -0.9)
+			for q in [[13.5, 17, 1.0], [22, 14, 1.15], [18, 25, 0.85]]:
+				p.slab([q[0] - 2.2 * q[2], q[1] - 5 * q[2], q[0] + 2.2 * q[2], q[1] - 5 * q[2], q[0] + 4.2 * q[2], q[1] + 1.4, q[0] + 5.2 * q[2], q[1] + 4 * q[2], q[0] - 5.2 * q[2], q[1] + 4 * q[2], q[0] - 4.2 * q[2], q[1] + 1.4], c, 1.8, 0.3)
+				p.ball(q[0], q[1] + 4.6 * q[2], 1.3, 1.3, Color(1.0, 0.95, 0.7))
+		"mushroom":
+			for q in [[11, 13, 1.0], [23, 19, 0.66]]:
+				p.rod([q[0], 29, q[0] + 0.6, q[1]], 4.6 * q[2], 3.6 * q[2], Color(0.86, 0.9, 0.86))
+				p.ball(q[0], q[1], 9.6 * q[2], 6.2 * q[2], c, 0.6)
+				p.dots([int(q[0]) - 3, int(q[1]) - 2, int(q[0]) + 2, int(q[1]) - 3, int(q[0]) + 4, int(q[1])], Color.WHITE, 5)
+		"potion":
+			p.rod([16, 9, 16, 3], 5.4, 5.4, Color(0.62, 0.42, 0.24)); p.rod([16, 14, 16, 8], 6.4, 5.6, Color(0.75, 0.88, 0.92), SHINY)
+			if TALL.has(id):
+				p.slab([10, 13, 22, 13, 24, 28, 8, 28], c, 3.0, SHINY); p.slab([11, 13, 21, 13, 21.6, 17, 10.4, 17], Color(0.78, 0.9, 0.95), 1.4, SHINY, 0, false)
+			else:
+				p.ball(16, 20.5, 10.6, 9.4, c, 1.0); p.ball(16, 14.6, 7.0, 2.6, Color(0.8, 0.92, 0.96), 0.6, 0, 0, false)
+			p.dots([11, 19, 11, 20, 12, 18], Color.WHITE, 5); p.dots([19, 23, 17, 25, 20, 20], c.lightened(0.4), 5)
 		"flatbread":
 			p.ball(16, 18, 13.0, 8.6, c.darkened(0.1)); p.ball(16, 16.8, 12.6, 7.8, c, 0, 0.1)
 			for q in [[10, 15, 2.2], [18, 13, 1.8], [21, 18, 2.4], [13, 20, 1.7]]:
@@ -471,7 +508,7 @@ static func _fish(p: PixelArt, c: Color, id: String) -> void:
 	p.slab([23, 15.6, 30, 8.6, 28.4, 16, 30, 23.6, 23, 17.4], c.darkened(0.12), 1.2)
 	p.slab([11, 11, 16, 5.4, 21, 7, 21, 12], c.darkened(0.12), 1.2); p.slab([12, 20, 15, 25.6, 18, 20], c.darkened(0.12), 1.0)
 	p.ball(14, 16, 11.8, 6.6, c, 0.5)
-	if id == "raw_fish":
+	if id in ["raw_fish", "silver_trout", "river_salmon", "golden_carp", "coelacanth"]:
 		p.ball(13, 19.4, 8.6, 2.6, Color(0.9, 0.93, 0.95), 0, 0, 0, false)
 		for k in 3:
 			for j in 3:
@@ -480,6 +517,16 @@ static func _fish(p: PixelArt, c: Color, id: String) -> void:
 		var bar := Color(0.33, 0.17, 0.09) if id == "cooked_fish" else Color(0.55, 0.28, 0.12)
 		for k in 4:
 			p.line([10 + k * 4, 12, 8 + k * 4, 19], bar, 3)
+	match id:      # each rare fish has its own markings
+		"silver_trout":
+			p.line([7, 16, 22, 16], Color(0.95, 0.55, 0.6), 3.4)
+		"river_salmon":
+			p.dots([11, 11, 14, 12, 17, 11, 20, 13, 13, 14, 18, 14], Color(0.3, 0.12, 0.14), 2)
+		"golden_carp":
+			p.slab([10, 11, 13, 3.4, 19, 4.4, 22, 11], c.lightened(0.15), 1.2, 0.5); p.rod([4, 18, 1.5, 22], 1.2, 0.8, c)
+		"coelacanth":
+			p.ball(18, 24, 3.0, 5.0, c.darkened(0.2), 0, 0, 0.5); p.ball(9, 24, 2.6, 4.6, c.darkened(0.2), 0, 0, 0.3)
+			p.dots([10, 11, 13, 13, 16, 11, 19, 14, 12, 16, 16, 17, 20, 17, 21, 12], Color(0.85, 0.9, 0.95), 4)
 	p.crease([8, 12, 9, 16, 8, 20], -1.5); p.dots([5, 14, 6, 14, 5, 15, 6, 15], Color(0.96, 0.96, 0.92), 4); p.dots([5, 15], Color(0.05, 0.05, 0.08), 1); p.crease([3, 18, 5, 18], -2)
 
 

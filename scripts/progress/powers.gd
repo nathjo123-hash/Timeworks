@@ -53,13 +53,22 @@ static func known(research: Research) -> Array:
 
 
 func tick(delta: float, arcana: int) -> void:
-	if power < most(arcana):
-		power = minf(most(arcana), power + REFILL * delta)
+	if power < full(arcana):
+		power = minf(full(arcana), power + REFILL * delta)
 	ward = maxf(0.0, ward - delta)
 	for id in _wait.keys():
 		_wait[id] -= delta
 		if _wait[id] <= 0.0:
 			_wait.erase(id)
+
+
+## The most you can hold now, perks and all.
+func full(arcana: int) -> float:
+	return most(arcana) + extra
+
+
+var extra := 0.0        # more power, and shorter waits, from perks
+var quick := 1.0
 
 
 func waiting(id: String) -> float:
@@ -83,7 +92,7 @@ func problem(id: String, research: Research, arcana: int) -> String:
 ## Spends the power. Returns the Arcana XP it earned.
 func use(id: String) -> int:
 	power -= float(ALL[id]["cost"])
-	_wait[id] = float(ALL[id]["wait"])
+	_wait[id] = float(ALL[id]["wait"]) * quick
 	if id == "ward":
 		ward = WARD_TIME
 	changed.emit()
@@ -92,9 +101,9 @@ func use(id: String) -> int:
 
 ## Fills up from one shard. False when it is full already.
 func feed(shard: String, arcana: int) -> bool:
-	if not SHARDS.has(shard) or power >= most(arcana) - 1.0:
+	if not SHARDS.has(shard) or power >= full(arcana) - 1.0:
 		return false
-	power = minf(most(arcana), power + float(SHARDS[shard]))
+	power = minf(full(arcana), power + float(SHARDS[shard]))
 	changed.emit()
 	return true
 

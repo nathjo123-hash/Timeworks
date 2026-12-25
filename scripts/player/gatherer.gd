@@ -14,16 +14,24 @@ signal ghost_used(ghost: Dictionary)
 signal opened(target: Dictionary)
 ## You have more than one kind of seed: which goes in this plot?
 signal choose_crop(plot: Dictionary, crops: Array)
+## There is more than one dish you could cook here.
+signal choose_dish(fire: Dictionary, recipes: Array)
+## Something was gathered: used for trophies.
+signal gained(item: String, count: int)
+## A line went into the water (see FishingGame).
+signal cast
+## A tree or anything else with wood in it was cut right through.
+signal felled(target: Dictionary)
 
 const USABLE := {"campfire": true, "farm_plot": true, "chest": true, "bed": true, "totem": true,
 	"reed_basket": true, "fire_circle": true, "time_machine": true, "grave": true,
 	"library": true, "kiln": true, "furnace": true, "blast_furnace": true, "anvil": true, "trader": true, "windmill": true, "market": true, "grand_exchange": true, "foundry": true, "factory": true, "storage_container": true,
-	"miner": true, "smelter": true, "constructor": true, "assembler": true, "rocket": true}
+	"miner": true, "smelter": true, "constructor": true, "assembler": true, "rocket": true, "waystone": true, "cauldron": true, "caravan_post": true, "trophy_wall": true}
 ## Structures that open a screen (or sleep) instead of being worked.
 const OPENS := ["chest", "reed_basket", "storage_container", "bed", "totem", "fire_circle", "library", "kiln", "furnace", "blast_furnace", "anvil", "windmill", "foundry", "factory", "trader", "market", "grand_exchange", "time_machine", "grave",
-	"miner", "smelter", "constructor", "assembler", "rocket"]
+	"miner", "smelter", "constructor", "assembler", "rocket", "waystone", "cauldron", "caravan_post", "trophy_wall"]
 ## Bigger structures can be used from further away.
-const REACH := {"fire_circle": 3.2, "time_machine": 3.6, "library": 3.2, "trader": 2.8, "kiln": 2.6, "furnace": 2.6, "blast_furnace": 2.8, "windmill": 3.0, "market": 3.0, "grand_exchange": 4.5, "foundry": 2.8, "factory": 3.4, "rocket": 5.5}
+const REACH := {"fire_circle": 3.2, "time_machine": 3.6, "library": 3.2, "trader": 2.8, "kiln": 2.6, "furnace": 2.6, "blast_furnace": 2.8, "windmill": 3.0, "market": 3.0, "grand_exchange": 4.5, "foundry": 2.8, "factory": 3.4, "rocket": 5.5, "caravan_post": 3.4}
 
 const TICK := 1.2
 const STRUCTURE_REACH := 2.6
@@ -44,6 +52,9 @@ var _timer := 0.0
 var settling := 0.0
 ## The cave you are in, or null on the surface.
 var cave: Cave = null
+var reel := false            # fish with the reeling game rather than by themselves
+var luck := 1.0              # above 1 with a lucky potion: more extras, and rarer fish
+var dish := ""               # what is being cooked
 
 
 ## Nearest usable thing within reach of pos, or an empty dictionary.
@@ -113,6 +124,14 @@ func label_for(t: Dictionary) -> String:
 			return "Check"
 		"trader", "market", "grand_exchange":
 			return "Trade"
+		"waystone":
+			return "Travel"
+		"cauldron":
+			return "Brew"
+		"caravan_post":
+			return "Caravan"
+		"trophy_wall":
+			return "Look"
 		"time_machine":
 			return "Machine"
 		"rocket":
@@ -169,9 +188,15 @@ func start(t: Dictionary) -> void:
 		if t["type"] == "farm_plot":
 			_use_farm(t["structure"])
 			return
-		if _cook_recipe().is_empty():
+		var can := dishes()
+		if can.is_empty():
 			message.emit("Nothing to cook. Raw fish, raw meat, or 3 wheat at Cooking 5")
 			return
+		if can.size() > 1 and not can.has(dish):
+			choose_dish.emit(t, can)
+			return
+		if can.size() == 1:
+			dish = can[0]
 	else:
 		var r: Dictionary = t["rule"]
 		if r.has("opens"):
@@ -202,6 +227,8 @@ func start(t: Dictionary) -> void:
 	busy = true
 	_timer = 0.0
 	player.mark = {}
+	if reeling():
+		cast.emit()
 	var kind := work_kind(t)
 	if Toil.strikes(kind):      # stand where the tool will reach, and let the blows do the rest
 		var home = _place(t["chunk"])
@@ -215,6 +242,7 @@ func stop() -> void:
 	if busy:
 		busy = false
 		target = {}
+		dish = ""
 		changed.emit()
 
 
@@ -235,6 +263,8 @@ func _process(delta: float) -> void:
 		stop()
 		return
 	if player.is_stepping():
+		return
+	if reeling():
 		return
 	_timer += delta
 	# Blows do their own counting (see land_blow); this is only in case one never lands.
@@ -263,6 +293,31 @@ func _still_valid() -> bool:
 	return true
 
 
+func reeling() -> bool:
+	return reel and target.get("kind", "") == "prop" and target["rule"]["action"] == "Fish"
+
+
+## The reeling game was won: size is 0 to 1.
+func land_fish(id: String, size: float) -> void:
+	if not busy or target.get("kind", "") != "prop":
+		return
+	var r: Dictionary = target["rule"]
+	var n := 1
+	if id == "raw_fish":
+		n = 2 + int(size * 2.0) + skills.level("fishing") / 15
+	if rng.randf() < 0.25 * Perks.rank(skills, "fishing", "a"):
+		n += 1
+	var left := inventory.add(id, n)
+	message.emit("+%d %s%s" % [n - left, ItemDB.item_name(id), "" if id == "raw_fish" else "! A rare one"])
+	var xp := int(r["xp"]) * (2 + int(FishingGame.fight(id) * 2.0 - 2.0) * 2)
+	skills.add_xp("fishing", xp)
+	xp_gained.emit("fishing", xp)
+	gained.emit(id, n - left)
+	if left > 0:
+		message.emit("Your bag is full")
+		stop()
+
+
 func _gather() -> void:
 	var r: Dictionary = target["rule"]
 	if inventory.is_full_for(r["item"]):
@@ -270,19 +325,24 @@ func _gather() -> void:
 		stop()
 		return
 	var lvl := skills.level(r["skill"]) if r["skill"] != "" else 1
-	var chance := minf(0.95, Harvest.success_chance(lvl, r["level"]) + inventory.tool_power(r["tool"]))
+	var chance := minf(0.95, Harvest.success_chance(lvl, r["level"]) + inventory.tool_power(r["tool"]) + 0.07 * Perks.rank(skills, r["skill"], "b") * (1.0 if r["skill"] in ["woodcutting", "mining"] else 0.0))
 	if not Harvest.is_instant(r) and rng.randf() > chance:
 		return
 	var amount := rng.randi_range(r["amount"][0], r["amount"][1])
+	if r["skill"] in ["woodcutting", "mining", "fishing"] and rng.randf() < 0.2 * Perks.rank(skills, r["skill"], "a"):
+		amount += 1
 	var left := inventory.add(r["item"], amount)
 	message.emit("+%d %s" % [amount - left, ItemDB.item_name(r["item"])])
+	gained.emit(r["item"], amount - left)
 	if r["xp"] > 0:
 		skills.add_xp(r["skill"], r["xp"])
 		xp_gained.emit(r["skill"], r["xp"])
 	for extra in r.get("extra", {}):
-		if rng.randf() < r["extra"][extra] and inventory.add(extra, 1) == 0:
+		if rng.randf() < r["extra"][extra] * luck and inventory.add(extra, 1) == 0:
 			message.emit("+1 %s" % ItemDB.item_name(extra))
 	if rng.randf() < r["deplete"]:
+		if r["skill"] == "woodcutting":
+			felled.emit(target)
 		state.deplete(target["chunk"], target["id"], r["regrow"])
 		var ch = _place(target["chunk"])
 		if ch:
@@ -291,20 +351,23 @@ func _gather() -> void:
 
 
 func _cook_recipe() -> Dictionary:
-	for id in ["cooked_fish", "cooked_meat", "flatbread"]:
-		var r := Recipes.find(id)
-		if Recipes.can_craft(r, inventory, true, skills):
-			return r
-	return {}
+	var r := Recipes.find(dish)
+	return r if Recipes.can_craft(r, inventory, true, skills, research) else {}
+
+
+## Everything you could cook on a fire right now.
+func dishes() -> Array:
+	return Recipes.ALL.filter(func(r: Dictionary) -> bool: return r.get("station", "") == "campfire" and Recipes.can_craft(r, inventory, true, skills, research)).map(func(r: Dictionary) -> String: return r["id"])
 
 
 func _cook() -> void:
 	var r := _cook_recipe()
 	if r.is_empty():
 		message.emit("Finished cooking")
+		dish = ""
 		stop()
 		return
-	var burn := clampf(0.5 - 0.03 * skills.level("cooking"), 0.02, 0.5)
+	var burn := clampf(0.5 - 0.03 * skills.level("cooking"), 0.02, 0.5) * (1.0 - minf(1.0, 0.25 * Perks.rank(skills, "cooking", "a")))
 	if rng.randf() < burn:
 		for id in r["needs"]:
 			inventory.remove(id, r["needs"][id])
@@ -339,6 +402,10 @@ func _use_farm(s: Dictionary) -> void:
 	var c: Dictionary = Crops.ALL.get(crop, Crops.ALL["wheat"])
 	var got := {crop: rng.randi_range(c["gives"][0], c["gives"][1])}
 	var seeds := rng.randi_range(c["seeds"][0], c["seeds"][1])
+	if rng.randf() < 0.25 * Perks.rank(skills, "farming", "a"):
+		got[crop] += maxi(1, int(got[crop]) / 2)
+	if rng.randf() < 0.25 * Perks.rank(skills, "farming", "b"):
+		seeds += 1
 	if seeds > 0:
 		got[c["seed"]] = seeds
 	if not inventory.fits(got):

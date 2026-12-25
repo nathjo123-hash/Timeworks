@@ -236,6 +236,13 @@ func _cable(a: Vector3, b: Vector3) -> void:
 		_wires.add_child(mi)
 
 
+## A building going up in stages behind scaffolding.
+func raise(s: Dictionary, time := 2.6, sound := Callable()) -> void:
+	var root: Node3D = _nodes.get(_id(s))
+	if root != null and is_inside_tree():
+		Scaffold.raise(root, BuildPieces.get_piece(s["type"]).get("size", Vector3.ONE), time, sound)
+
+
 ## Redraws one structure after its data changed (wreck parts, totem tier).
 func refresh(s: Dictionary) -> void:
 	remove(s)
@@ -454,6 +461,13 @@ func _assemble(s: Dictionary) -> Node3D:
 			marker.position = Vector3(1.2, 1.2, -1.2)
 			root.add_child(marker)
 			_block(root, Vector3(0.5, 0.35, 0.1), Vector3(1.2, 2.2, -1.12), PAINT_RED, false)
+		"waystone", "cauldron", "caravan_post", "trophy_wall":
+			Extras.build(root, s, age)
+			var big: Vector3 = BuildPieces.get_piece(s["type"])["size"]
+			if s["type"] == "caravan_post":
+				_collider(root, Vector3(2.5, 1.2, 0.9), Vector3(-0.4, 0.6, -0.6))
+			else:
+				_collider(root, Vector3(big.x * 0.75, big.y, big.z * 0.75), Vector3(0, big.y * 0.5, 0))
 		"animal_pen":
 			Pens.build(root)
 			for q in [[Vector3(7.4, 1.4, 0.2), Vector3(0, 0.7, 3.6)], [Vector3(7.4, 1.4, 0.2), Vector3(0, 0.7, -3.6)], [Vector3(0.2, 1.4, 7.4), Vector3(3.6, 0.7, 0)], [Vector3(0.2, 1.4, 7.4), Vector3(-3.6, 0.7, 0)]]:
@@ -913,7 +927,7 @@ func _assemble(s: Dictionary) -> Node3D:
 					arrow.mesh = _box(Vector3(0.45, 0.02, 0.08))
 					arrow.material_override = Player._flat(LINE_WHITE.darkened(0.3))
 					arrow.position = Vector3(side * 0.17, 0.35, z)
-					arrow.rotation.y = side * deg_to_rad(35.0)
+					arrow.rotation.y = -side * deg_to_rad(35.0)   # the outer ends trail behind the point
 					root.add_child(arrow)
 		"splitter", "merger":
 			var tint := Color(0.95, 0.65, 0.15) if s["type"] == "splitter" else Color(0.3, 0.6, 0.95)

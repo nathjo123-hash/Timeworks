@@ -107,11 +107,11 @@ func _home_row() -> Control:
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(col)
 	col.add_child(UiKit.label("Home", 28, Color.WHITE))
-	var text := "The machine is whole again. You can visit home and come back any time." if been_home \
-		else ("The machine is whole again. It's time to go home." if ready
+	var text := "The machine is whole again. Go home, or stay: the door is always open." if been_home \
+		else ("The machine is whole again. It's time to choose." if ready
 		else "Build the %s and the machine can carry you home." % Ages.part_name(Ages.part_for(age)))
 	col.add_child(UiKit.label(text, 22, Color(0.85, 0.85, 0.85)))
-	var go := UiKit.button("Go home", Vector2(190, 80))
+	var go := UiKit.button("Step up to it", Vector2(210, 80))
 	go.disabled = not ready
 	go.pressed.connect(func() -> void: go_home.emit())
 	row.add_child(go)

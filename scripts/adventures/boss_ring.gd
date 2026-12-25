@@ -8,6 +8,7 @@ const WAKE := 60.0
 
 var main: Node3D
 var bar: BossBar
+var _card: BossCard
 var _t := 0.0
 var _lairs := {}            # boss id -> Vector3
 var _rings := {}            # boss id -> Node3D
@@ -19,7 +20,8 @@ func _ready() -> void:
 	main.creatures.killed.connect(_on_killed)
 	main.creatures.boss_woke.connect(func(b: Boss) -> void:
 		main.audio.play("rumble", 1.0, 0.0)
-		main.hud.guide.say("%s. %s" % [b.info["name"], b.info["text"]]))
+		main.hud.guide.say("%s. %s" % [b.info["name"], b.info["text"]])
+		_enter(b))
 	main.creatures.boss_noise.connect(func(s: String) -> void:
 		main.audio.play(s, 0.9)
 		if s == "rumble":
@@ -59,7 +61,7 @@ func _process(delta: float) -> void:
 	var b: Boss = main.creatures.boss
 	var on: bool = b != null and is_instance_valid(b) and b.fighting() and main.cave == null
 	bar.show_boss(b if on else null)
-	main.hud.toasts.position.y = 215.0 if on else 130.0
+	main.hud.toasts.position.y = maxf(215.0 if on else 130.0, main.hud.guide.bottom() + 12.0)
 	main.rig.watch(b.position if on else Vector3.INF, delta)
 	if b != null and is_instance_valid(b) and b.alive():   # don't fill the screen when it gets behind you
 		var eye: Vector3 = main.rig.camera.global_position
@@ -111,7 +113,30 @@ func _on_killed(c: Creature) -> void:
 	main.adventure.give(prize, "%s is beaten!" % c.info["name"])
 	if first:
 		main.hud.guide.say("You beat %s! You found the %s. Its ring is quiet now, but it will be back in three days for another go." % [c.info["name"], ItemDB.item_name(Bosses.ALL[id]["loot"])])
+		main.adventure.story.boss_beaten(id)
 	main.save_game()
+
+
+## The first time you meet, the camera swings round it and its name comes up. It waits for you to look.
+func _enter(b: Boss) -> void:
+	var a: Dictionary = main.state.adventure
+	if a.get("met_bosses", []).has(b.type):
+		return
+	a["met_bosses"] = a.get("met_bosses", []) + [b.type]
+	var card := BossCard.new()
+	_card = card
+	card.main = main
+	card.boss = b
+	card.title = b.info["name"]
+	var g: String = StoryText.BOSSES[b.type]["guards"]
+	card.sub = "Guards " + (g if g.begins_with("Silas") else g[0].to_lower() + g.substr(1))
+	card.colour = Bosses.ALL[b.type]["bolt"]
+	main.hud.add_child(card)
+	main.adventure.story.later(StoryText.BOSSES[b.type]["before"])
+
+
+func entering() -> bool:
+	return is_instance_valid(_card) and not _card.is_queued_for_deletion()
 
 
 ## Ten leaning stones with a rune on each, a cracked floor, and four fires.

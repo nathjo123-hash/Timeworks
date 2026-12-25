@@ -7,12 +7,14 @@ signal claim_quest(id: int)
 ## Claim it for twice the coins by watching an ad (only offered when there are ads).
 signal double_quest(id: int)
 signal skip_quest(id: int)
+signal claim_tale(id: String)
 
 var manager: VillageManager
 var skills: Skills
 var research: Research
 var inventory: Inventory
 var quests: Quests
+var story: Story
 var quest_ctx := Callable()   # () -> Dictionary, see Quests.context
 
 const MAX_ROWS := 40
@@ -60,7 +62,7 @@ func refresh() -> void:
 	_add_quests()
 	_add_job_board()
 	_content.add_child(_label(
-		"New people arrive in the morning when there is room and 10 food per newcomer in the chests. Make beds in the Stone Age; from the Bronze Age the homes your tribe builds count too. The bigger the tribe, the more come at once. Jobs open up once you reach level 5 in that skill yourself (Scholar comes from Storytelling).",
+		"New people arrive in the morning when there is room and 10 food per newcomer in the chests. Make beds in the Stone Age; from the Bronze Age the homes your tribe builds count too. The bigger the tribe, the more come at once. Jobs open up once you reach level 5 in that skill yourself (Scholar comes from Storytelling). At job level 5 people become Experts and at level 10 Masters: they carry more and bring back more, and a Master teaches the others.",
 		22, Color(0.75, 0.75, 0.75)))
 	# Whoever wants something from you comes first; a big town's list is kept short.
 	var waiting := v.villagers.filter(func(x): return not Village.can_work(x))
@@ -132,7 +134,7 @@ func _row(vil: Dictionary) -> Control:
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(info)
 	var job: String = vil["job"]
-	var title := "%s  —  %s" % [vil["name"], (job.capitalize() + " level %d" % Village.job_level(vil)) if job != "" else "No job"]
+	var title := "%s  —  %s" % [vil["name"], (Village.rank_name(vil) + (job.capitalize() if Village.rank(vil) == 0 else job) + ", level %d" % Village.job_level(vil)) if job != "" else "No job"]
 	info.add_child(_label(title, 28, Color.WHITE))
 	info.add_child(_label("Food %d%%   Happiness %d%%%s" % [int(vil["food"]), int(vil["happiness"]),
 		"   (too unhappy to work)" if float(vil["happiness"]) < 25.0 else ""], 22, Color(0.8, 0.85, 0.8)))
@@ -202,8 +204,34 @@ func _add_quests() -> void:
 	_content.add_child(_label("Jobs for you", 28, Color(1.0, 0.85, 0.4)))
 	if quests.list.is_empty():
 		_content.add_child(_label("No jobs right now. New ones come each morning.", 22, Color(0.75, 0.75, 0.75)))
+	_add_tales(ctx)
 	for q in quests.list:
 		_content.add_child(_quest_row(q, ctx))
+
+
+## A story somebody is telling you, one step at a time.
+func _add_tales(ctx: Dictionary) -> void:
+	if story == null:
+		return
+	var d: Dictionary = story.data()["tales"]
+	for id in story.village_tales():
+		var done := Tales.ready(d, id, ctx)
+		var panel := PanelContainer.new()
+		panel.add_theme_stylebox_override("panel", UiKit.row_style(done))
+		var row := HBoxContainer.new()
+		panel.add_child(row)
+		var info := VBoxContainer.new()
+		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(info)
+		info.add_child(_label("A story: %s" % Tales.title(d, id), 24, Color(0.75, 0.9, 1.0)))
+		info.add_child(_label("%s: \"%s\"" % [d[id]["by"], Tales.words(d, id)], 24, Color.WHITE))
+		info.add_child(_label("%s   ·   %s   ·   Reward: %s" % [Tales.describe(d, id), Tales.how_far(d, id, ctx), AdRewards.text(Tales.step(d, id)["reward"])], 22, Color(0.6, 1.0, 0.6) if done else Color(0.85, 0.85, 0.85)))
+		var b := _button("Done!", Vector2(140, 76))
+		b.disabled = not done
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		b.pressed.connect(func() -> void: claim_tale.emit(id))
+		row.add_child(b)
+		_content.add_child(panel)
 
 
 func _quest_row(q: Dictionary, ctx: Dictionary) -> Control:

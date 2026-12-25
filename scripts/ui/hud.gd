@@ -356,7 +356,9 @@ func open_panel(p: Control, on_left := false) -> void:
 	_on_left = on_left
 	p.visible = true
 	_center(p, on_left)
-	get_tree().process_frame.connect(_center.bind(p, on_left), CONNECT_ONE_SHOT)
+	_center.bind(p, on_left).call_deferred()
+	if not get_tree().process_frame.is_connected(_center.bind(p, on_left)):
+		get_tree().process_frame.connect(_center.bind(p, on_left), CONNECT_ONE_SHOT)
 
 
 ## Centres a panel, or puts it against the left edge (to leave the player visible on the right).
@@ -392,6 +394,18 @@ func set_building(v: bool) -> void:
 ## True while a finger is holding that button (used for Block).
 func is_held(name: String) -> bool:
 	return _buttons.has(name) and _buttons[name].held
+
+
+var _dive := -1
+
+
+## In deep water the dodge button takes you down, and back up.
+func set_dive(swimming: bool, diving: bool) -> void:
+	var now := 0 if not swimming else (2 if diving else 1)
+	if now == _dive:
+		return
+	_dive = now
+	_buttons["dodge"].set_label(["Dodge", "Dive", "Rise"][now], true)
 
 
 var _can_ride := false

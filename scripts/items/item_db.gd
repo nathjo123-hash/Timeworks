@@ -135,6 +135,26 @@ const ITEMS := {
 	"processor": {"name": "Processor", "colour": Color(0.15, 0.17, 0.2)},
 	"light_alloy": {"name": "Light alloy", "colour": Color(0.86, 0.88, 0.92)},
 	"rocket_fuel": {"name": "Rocket fuel", "colour": Color(0.95, 0.45, 0.15)},
+	# From the water.
+	"silver_trout": {"name": "Silver trout", "colour": Color(0.78, 0.84, 0.88)},
+	"river_salmon": {"name": "River salmon", "colour": Color(0.92, 0.5, 0.42)},
+	"golden_carp": {"name": "Golden carp", "colour": Color(1.0, 0.74, 0.2)},
+	"coelacanth": {"name": "Coelacanth", "colour": Color(0.24, 0.36, 0.62)},
+	"grilled_trout": {"name": "Grilled trout", "colour": Color(0.72, 0.52, 0.32), "food": 38, "heal": 16, "meal": "quick"},
+	"salmon_supper": {"name": "Salmon supper", "colour": Color(0.95, 0.58, 0.42), "food": 50, "heal": 24, "meal": "strong"},
+	"pearl": {"name": "Pearl", "colour": Color(0.95, 0.92, 0.94)},
+	# Herbs, and what a cauldron makes of them.
+	"sage": {"name": "Sage", "colour": Color(0.55, 0.7, 0.5)},
+	"firebloom": {"name": "Firebloom", "colour": Color(0.95, 0.35, 0.15)},
+	"moonbell": {"name": "Moonbell", "colour": Color(0.6, 0.65, 1.0)},
+	"glow_cap": {"name": "Glow cap", "colour": Color(0.35, 0.95, 0.85)},
+	"potion_healing": {"name": "Healing potion", "colour": Color(0.92, 0.2, 0.25), "stack": 10, "potion": true},
+	"potion_swift": {"name": "Swift potion", "colour": Color(0.95, 0.85, 0.25), "stack": 10, "potion": true},
+	"potion_might": {"name": "Might potion", "colour": Color(0.95, 0.5, 0.12), "stack": 10, "potion": true},
+	"potion_stone": {"name": "Stoneskin potion", "colour": Color(0.55, 0.57, 0.62), "stack": 10, "potion": true},
+	"potion_breath": {"name": "Deep breath potion", "colour": Color(0.25, 0.65, 0.95), "stack": 10, "potion": true},
+	"potion_luck": {"name": "Lucky potion", "colour": Color(0.35, 0.85, 0.35), "stack": 10, "potion": true},
+	"potion_sight": {"name": "Lantern potion", "colour": Color(0.8, 0.55, 1.0), "stack": 10, "potion": true},
 }
 
 const DEFAULT_STACK := 50

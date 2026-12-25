@@ -11,6 +11,9 @@ var pens: Pens
 var raids: Raids
 var isles: Isles
 var space: SpaceTrip
+var story: Story
+var travel: Travel
+var depths: Depths
 
 
 func _ready() -> void:
@@ -20,7 +23,10 @@ func _ready() -> void:
 	raids = Raids.new()
 	isles = Isles.new()
 	space = SpaceTrip.new()
-	for part in [bosses, stable, pens, raids, isles, space]:
+	story = Story.new()
+	travel = Travel.new()
+	depths = Depths.new()
+	for part in [bosses, stable, pens, raids, isles, space, story, travel, depths]:
 		part.main = main
 		add_child(part)
 	main.tribe.raids = raids
@@ -40,7 +46,7 @@ func better(found: Dictionary) -> Dictionary:
 	var at: Vector3 = main.player.global_position
 	var best := found
 	var near := Gatherer._flat_dist(at, found["pos"]) if not found.is_empty() else INF
-	for part in [stable, pens, isles, space]:
+	for part in [stable, pens, isles, space, story, depths]:
 		var t: Dictionary = part.target(at)
 		if t.is_empty():
 			continue
@@ -63,6 +69,12 @@ func places(all := true) -> Array:
 	var out: Array = bosses.places() if all else bosses.nearest()
 	out.append_array(raids.places())
 	out.append_array(isles.places() if all else isles.places().slice(0, 1))
+	out.append_array(story.places(all))
+	if all:
+		out.append_array(travel.places())
+		out.append_array(depths.places())
+	else:
+		out.append_array(depths.places().slice(0, 1))
 	return out
 
 

@@ -44,6 +44,7 @@ func _ready() -> void:
 		_model.scale = Vector3(sz, sz, sz)
 	add_child(_model)
 	_label = Label3D.new()
+	_label.add_to_group("names")
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_label.font_size = 44
 	_label.outline_size = 10

@@ -19,6 +19,12 @@ var active := false
 var piece := "foundation"
 var rot_index := 0
 var removing := false
+## Copying: "" for ordinary building, "mark" while choosing the ground to copy, "paste" while putting a copy down.
+var copying := ""
+var mark_from = null      # the first corner of the ground being copied, or null
+var layout := {}          # the Blueprint being pasted
+var history := Undo.new()
+var _tiles: MultiMeshInstance3D   # a box for each piece of the layout
 var colour := 1      # which of BuildPieces.PAINTS the brush holds
 
 var _ghost: MeshInstance3D
@@ -51,6 +57,7 @@ func _ready() -> void:
 
 func start() -> void:
 	active = true
+	history.build = self
 	removing = false
 	_set_ghost_mesh(piece)
 	if structures:
@@ -59,6 +66,7 @@ func start() -> void:
 
 func stop() -> void:
 	active = false
+	stop_copying()
 	_ghost.visible = false
 	_cancel_belt()
 	if structures:
@@ -71,6 +79,7 @@ func choose(id: String) -> void:
 		id = "paint"
 	piece = id
 	removing = false
+	stop_copying()
 	_cancel_belt()
 	_set_ghost_mesh(id)
 
@@ -94,7 +103,179 @@ func conveyor_dir() -> Vector2i:
 	return d
 
 
+func stop_copying() -> void:
+	copying = ""
+	mark_from = null
+	if _tiles:
+		_tiles.visible = false
+
+
+## Copy: mark one corner, then the other.
+func start_copy() -> void:
+	removing = false
+	_cancel_belt()
+	stop_copying()
+	copying = "mark"
+	message.emit("Aim at one corner of what you want to copy and tap Place")
+
+
+## Paste: the whole layout follows where you look until you put it down.
+func start_paste(plan: Dictionary) -> void:
+	removing = false
+	_cancel_belt()
+	stop_copying()
+	layout = plan
+	copying = "paste"
+	rot_index = 0
+	_ghost.visible = false
+	message.emit("Aim, turn it if you like, then tap Place. Tap a piece in the bar to stop")
+
+
+func _plan_copy() -> void:
+	var here := aim_point()
+	var from: Vector3 = mark_from if mark_from != null else here
+	var r := Blueprint.area(from, here)
+	if not _ghost.mesh is BoxMesh or not _ghost.has_meta("area"):
+		_ghost.mesh = BoxMesh.new()
+		_ghost.set_meta("area", true)
+	(_ghost.mesh as BoxMesh).size = Vector3(r.size.x, 3.0, r.size.y)
+	_ghost.visible = true
+	_ghost.rotation = Vector3.ZERO
+	_ghost.global_position = Vector3(r.get_center().x, chunks.ground_height(r.get_center().x, r.get_center().y) + 1.4, r.get_center().y)
+	_ghost.material_override = _plan_mat
+
+
+## Copies what is between the two corners. Returns the layout, or {} when it isn't finished.
+func mark() -> Dictionary:
+	if mark_from == null:
+		mark_from = aim_point()
+		message.emit("Now aim at the opposite corner and tap Place again")
+		return {}
+	var r := Blueprint.area(mark_from, aim_point())
+	if r.size.x > 60.0 or r.size.y > 60.0:
+		message.emit("That's too big to copy in one go")
+		return {}
+	var plan := Blueprint.capture(state, r)
+	if plan["items"].is_empty():
+		message.emit("There's nothing built there to copy")
+		mark_from = null
+		return {}
+	return plan
+
+
+## Where every piece of the layout would go now: Blueprint.lay with real heights, and whether each one fits.
+func laid_out() -> Array:
+	var size := Blueprint.size_of(layout, rot_index)
+	var at := Blueprint.corner(aim_point() + Vector3(0, 0, -size.y * 0.35).rotated(Vector3.UP, rig.yaw) - Vector3(size.x * 0.5 - 2.0, 0, size.y * 0.5 - 2.0))
+	var list := Blueprint.lay(layout, at, rot_index)
+	var floors := list.filter(func(c) -> bool: return BuildPieces.is_floor(c["type"]))
+	var base := -INF
+	for f in floors:
+		base = maxf(base, ground_for(f["type"], f["pos"]) - f["pos"].y)
+	for c in list:
+		var on: bool = floors.any(func(f) -> bool: return BuildGrid.on_foundation(c["pos"], f["pos"], 0.3))
+		var y: float = base + c["pos"].y if on else ground_for(c["type"], c["pos"])
+		c["ok"] = not is_nan(y)
+		c["pos"].y = y if c["ok"] else chunks.ground_height(c["pos"].x, c["pos"].z)
+		if chunks.ground_height(c["pos"].x, c["pos"].z) < WorldGen.SEA_LEVEL + 0.1 and c["type"] != "bridge":
+			c["ok"] = false
+		if c["ok"] and BuildGrid.conflicts(c["type"], c["pos"], c["rot"], state.structures + state.ghosts):
+			c["ok"] = false
+		if c["ok"] and c["type"] == "miner":
+			c["ore"] = ore_at(c["pos"])
+			c["ok"] = c["ore"] != ""
+		if c["ok"] and BuildPieces.NEEDS_WATER.has(c["type"]):
+			c["ok"] = BuildPieces.near_water(chunks.ground_height, c["pos"], WorldGen.SEA_LEVEL)
+	return list
+
+
+var _laid_at := ""
+
+func _plan_paste() -> void:
+	var a := aim_point()
+	var key := "%d:%d:%d:%d" % [floori(a.x), floori(a.z), rot_index, state.structures.size() + state.ghosts.size()]
+	if _tiles == null:
+		_tiles = MultiMeshInstance3D.new()
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = BoxMesh.new()
+		_tiles.multimesh = mm
+		_tiles.material_override = _ghost_material(Color.WHITE)
+		(_tiles.material_override as StandardMaterial3D).vertex_color_use_as_albedo = true
+		_tiles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_tiles)
+	if key == _laid_at and _tiles.visible:
+		return
+	_laid_at = key
+	_ghost.visible = false
+	var list := laid_out()
+	_tiles.visible = true
+	_tiles.multimesh.instance_count = list.size()
+	for i in list.size():
+		var c: Dictionary = list[i]
+		var size: Vector3 = BuildPieces.get_piece(c["type"])["size"]
+		size.y = maxf(size.y, 0.2)
+		var b := Basis(Vector3.UP, c["rot"]).scaled_local(size * 0.98)
+		_tiles.multimesh.set_instance_transform(i, Transform3D(b, c["pos"] + _ghost_offset(c["type"])))
+		_tiles.multimesh.set_instance_color(i, Color(0.35, 0.65, 1.0, 0.4) if c["ok"] else Color(1.0, 0.3, 0.25, 0.4))
+
+
+## Puts the layout down. What you can pay for is built; the rest goes down as plans.
+func paste() -> bool:
+	var made := []
+	var built := 0
+	var skipped := 0
+	for c in laid_out():
+		if not c["ok"]:
+			skipped += 1
+			continue
+		var s := put(c["type"], c["pos"], c["rot"], c)
+		made.append(s)
+		if not s.has("need"):
+			built += 1
+	if made.is_empty():
+		message.emit("None of it fits there")
+		return false
+	history.added(made)
+	var parts := []
+	if built > 0:
+		parts.append("built %d" % built)
+	if made.size() > built:
+		parts.append("planned %d" % (made.size() - built))
+	if skipped > 0:
+		parts.append("%d wouldn't fit" % skipped)
+	message.emit("Pasted: " + ", ".join(parts))
+	return true
+
+
+## Builds one piece, paying for it, or plans it when you can't. extra carries its paint, recipe and ore.
+func put(type: String, pos: Vector3, rot: float, extra := {}) -> Dictionary:
+	var cost: Dictionary = BuildPieces.PIECES[type]["cost"]
+	var s: Dictionary
+	var pay := BuildPieces.can_afford(type, inventory)
+	if pay:
+		for item in cost:
+			inventory.remove(item, cost[item])
+		s = state.add_structure(type, pos, rot)
+		if BuildPieces.is_storage(type):
+			s["items"] = []
+	else:
+		s = state.add_ghost(type, pos, rot, cost)
+	for k in ["paint", "recipe", "ore"]:
+		if extra.has(k):
+			s[k] = extra[k]
+	if pay:
+		if BuildPieces.clears_props(type):
+			_clear_props(BuildGrid.footprint(type, pos, rot))
+		structures.add(s)
+	else:
+		structures.add_ghost(s)
+	return s
+
+
 func toggle_remove() -> void:
+	stop_copying()
 	removing = not removing
 	if not removing:
 		_set_ghost_mesh(piece)
@@ -108,7 +289,11 @@ func aim_point() -> Vector3:
 func _process(_d: float) -> void:
 	if not active:
 		return
-	if removing:
+	if copying == "mark":
+		_plan_copy()
+	elif copying == "paste":
+		_plan_paste()
+	elif removing:
 		_plan_remove()
 	else:
 		_plan_place()
@@ -191,6 +376,10 @@ func _plan_land(pos: Vector3) -> void:
 func _shape_land() -> bool:
 	for item in BuildPieces.PIECES[piece]["cost"]:
 		inventory.remove(item, BuildPieces.PIECES[piece]["cost"][item])
+	var was := {}
+	for p: Vector2i in _plan["points"]:
+		was[p] = chunks.land.get(p, null)
+	history.shaped(was, BuildPieces.PIECES[piece]["cost"])
 	chunks.shape(_plan["points"])
 	# Whoever was standing there comes up with the ground.
 	var p := player.global_position
@@ -221,6 +410,7 @@ func _paint() -> bool:
 	if int(s.get("paint", 0)) == colour:
 		message.emit("It's already that colour")
 		return false
+	history.painted(s)
 	if colour == 0:
 		s.erase("paint")
 	else:
@@ -330,6 +520,7 @@ func confirm() -> bool:
 		var p: Vector3 = _plan["pos"]
 		var kind := state.toggle_zone(p.x, p.z, BuildPieces.ZONES[piece], p.y)
 		structures.refresh_zones()
+		history.zoned(p, piece)
 		message.emit("Marked as %s zone" % kind if kind != "" else "Zone cleared")
 		return true
 	if _plan.get("ghost", false):
@@ -337,6 +528,7 @@ func confirm() -> bool:
 		if piece == "miner":
 			g["ore"] = _plan["ore"]
 		structures.add_ghost(g)
+		history.added([g])
 		message.emit("Planned %s. It needs %s: tap it to put things in, or give someone the Builder job" % [BuildPieces.PIECES[piece]["name"].to_lower(), Ghosts.missing_text(g)])
 		return true
 	var cost: Dictionary = BuildPieces.PIECES[piece]["cost"]
@@ -350,6 +542,7 @@ func confirm() -> bool:
 	if piece == "miner":
 		s["ore"] = _plan["ore"]
 	structures.add(s)
+	history.added([s])
 	if piece == "miner":
 		message.emit("Built a miner on %s. It needs a steam engine close by or electric power" % ItemDB.item_name(_plan["ore"]).to_lower())
 	elif Factory.is_factory(piece):
@@ -387,6 +580,7 @@ func _confirm_belt() -> bool:
 	var built := 0
 	var planned := 0
 	var skipped := 0
+	var made := []
 	for c in cells:
 		var cell: Vector2i = c[0]
 		var rot := Conveyors.rot_for(c[1])
@@ -401,10 +595,14 @@ func _confirm_belt() -> bool:
 			var s := state.add_structure("belt", pos, rot)
 			_clear_props(BuildGrid.footprint("belt", pos, rot))
 			structures.add(s)
+			made.append(s)
 			built += 1
 		else:
-			structures.add_ghost(state.add_ghost("belt", pos, rot, BuildPieces.PIECES["belt"]["cost"]))
+			made.append(state.add_ghost("belt", pos, rot, BuildPieces.PIECES["belt"]["cost"]))
+			structures.add_ghost(made[-1])
 			planned += 1
+	if not made.is_empty():
+		history.added(made)
 	var parts := []
 	if built > 0:
 		parts.append("built %d" % built)
@@ -468,6 +666,7 @@ func _remove() -> bool:
 				message.emit("Your bag is full")
 		structures.remove_ghost(s)
 		state.ghosts.erase(s)
+		history.took(s, true)
 		message.emit("Removed the plan")
 		return true
 	if BuildPieces.is_storage(s["type"]) and not _chest_empty(s):
@@ -490,6 +689,7 @@ func _remove() -> bool:
 			message.emit("Your bag is full")
 	structures.remove(s)
 	state.remove_structure(s)
+	history.took(s, false)
 	message.emit("Removed %s" % BuildPieces.PIECES[s["type"]]["name"].to_lower())
 	return true
 
@@ -502,6 +702,8 @@ static func _chest_empty(s: Dictionary) -> bool:
 
 
 func _set_ghost_mesh(id: String) -> void:
+	if _ghost.has_meta("area"):
+		_ghost.remove_meta("area")
 	var size: Vector3 = BuildPieces.get_piece(id).get("size", Vector3.ONE)
 	if id in ["roof", "tile_roof"]:
 		var prism := PrismMesh.new()

@@ -129,3 +129,5 @@ func apply() -> void:
 		environment.fog_light_color = horizon.lerp(top, 0.15)
 		environment.fog_depth_curve = lerpf(2.2, 1.3, rain)
 	Shaders.material("water").set_shader_parameter("light", 0.12 + 0.88 * light)
+	if sun:
+		Shaders.sky(top.srgb_to_linear(), horizon.srgb_to_linear(), sun.basis.z if light > 0.02 else Vector3.DOWN, SUN_NOON.lerp(SUN_LOW, low), low * smoothstep(0.0, 0.12, light) * (1.0 - cloud))

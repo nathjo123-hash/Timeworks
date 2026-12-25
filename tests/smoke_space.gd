@@ -118,7 +118,9 @@ func _process(delta: float) -> bool:
 				m._give_step()
 			_check(Ages.part_complete(tm, "quantum_drive"), "Quantum Drive built")
 			m._go_home()
-			_check(m.been_home, "went home")
+			var ask = m.hud.get_children().filter(func(c) -> bool: return c is ChoicePanel and c.visible)[-1]
+			ask.picked.emit("home")
+			_check(m.been_home and m.adventure.story.data()["endings"] == ["home"], "went home")
 			m._age_up()
 			_check(m.age == 9, "no age after the Space Age")
 			_check(bool(SaveGame.load(SAVE).get("stats", {}).get("home", false)), "going home is saved")

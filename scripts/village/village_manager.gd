@@ -126,6 +126,37 @@ func to_data() -> Dictionary:
 
 
 ## Everyone out and about throws their arms up.
+## Real light falls from the few lanterns nearest you; the rest only glow.
+const LIGHTS := 3
+var _lights: Array[OmniLight3D] = []
+var _light_wait := 0.0
+
+
+func _light_lanterns(delta: float) -> void:
+	_light_wait -= delta
+	var dark := DayNight.daylight(day_night.time) < 0.3
+	if _light_wait <= 0.0:
+		_light_wait = 0.4
+		if _lights.is_empty() and dark:
+			for i in LIGHTS:
+				var l := OmniLight3D.new()
+				l.light_color = Color(1.0, 0.7, 0.38)
+				l.light_energy = 1.3
+				l.omni_range = 6.5
+				l.visible = false
+				add_child(l)
+				_lights.append(l)
+		var near := _nodes.values().filter(func(v: Villager) -> bool: return v.has_lantern() and v.position.distance_squared_to(eye) < 1200.0) if dark else []
+		near.sort_custom(func(a, b) -> bool: return a.position.distance_squared_to(eye) < b.position.distance_squared_to(eye))
+		for i in _lights.size():
+			_lights[i].visible = i < near.size()
+			_lights[i].set_meta("who", near[i] if i < near.size() else null)
+	for l in _lights:
+		var who = l.get_meta("who") if l.visible else null
+		if who != null and is_instance_valid(who):
+			l.position = who.position + Vector3(0, 1.1, 0)
+
+
 func celebrate() -> void:
 	for n in _nodes.values():
 		n.cheer()
@@ -137,6 +168,7 @@ func totem_position() -> Vector3:
 
 
 func _process(delta: float) -> void:
+	_light_lanterns(delta)
 	_feed_timer += delta
 	if _feed_timer >= FEED_EVERY:
 		feed_all(_feed_timer)
@@ -284,6 +316,7 @@ func update_homes(steps: int) -> int:
 				clear_ground.call(Housing.plot_rect(pos))
 			if structures:
 				structures.add(s)
+				raised.emit(s)
 			changed += 1
 	# Then the oldest homes, nearest the totem first, are rebuilt in the new style.
 	for h in have:
@@ -293,6 +326,7 @@ func update_homes(steps: int) -> int:
 			h["style"] = style
 			if structures:
 				structures.refresh(h)
+				raised.emit(h)
 			changed += 1
 	if changed > 0:
 		_home_capacity = Housing.total_capacity(have)
@@ -513,8 +547,16 @@ func prop_available(t: Dictionary, who: String) -> bool:
 	return village.claim(t["key"], who)
 
 
-func deplete(t: Dictionary) -> void:
+## A villager has cut right through a tree near enough to see: (chunk, prop id, where they stand).
+signal felled(chunk: Chunk, id: int, from: Vector3)
+## A new home, or one rebuilt, is going up.
+signal raised(home: Dictionary)
+
+
+func deplete(t: Dictionary, by := Vector3.INF) -> void:
 	var r: Dictionary = t["rule"]
+	if by != Vector3.INF and r["skill"] == "woodcutting" and by.distance_to(eye) < 45.0 and chunks.get_chunk(t["chunk"]):
+		felled.emit(chunks.get_chunk(t["chunk"]), t["id"], by)
 	state.deplete(t["chunk"], t["id"], r["regrow"])
 	var ch: Chunk = chunks.get_chunk(t["chunk"])
 	if ch:

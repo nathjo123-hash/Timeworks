@@ -46,6 +46,8 @@ var jog := Vector2.ZERO
 var mood := ""
 ## In a boat: held on top of the water.
 var floating := false
+## Going down to the sea bed rather than up to the air.
+var diving := false
 ## 1 on Earth, about a sixth on the Moon.
 var weight := 1.0
 ## Walking speed multiplier from the path or road underfoot (set by main).
@@ -87,6 +89,21 @@ func _ready() -> void:
 
 
 var _suited := false
+var _armour := {}            # what is shown on the body: {head, body, legs}
+var _pieces: Array = []
+
+
+## Shows the armour you have on. Does nothing when it hasn't changed.
+func wear(on: Dictionary) -> void:
+	if on == _armour or _model == null:
+		return
+	_armour = on.duplicate()
+	for p in _pieces:
+		if is_instance_valid(p):
+			p.queue_free()
+	_pieces = []
+	if not _suited:
+		_pieces = Armour.wear(_model, _armour, Look.to_style(look).get("woman", false))
 
 
 ## The body in your own clothes, or in a white suit and a glass helmet on the Moon.
@@ -142,6 +159,10 @@ func set_look(l: Dictionary) -> void:
 	_model.rotation.y = yaw
 	_model.visible = vis
 	_model.set_held(held_id)
+	var on := _armour
+	_armour = {}
+	_pieces = []
+	wear(on)
 
 
 ## The direction the body faces, as an angle around the up axis.
@@ -236,7 +257,9 @@ func _process(delta: float) -> void:
 
 
 func jump() -> void:
-	if is_on_floor() and riding != "seat":
+	if diving:
+		diving = false
+	elif is_on_floor() and riding != "seat":
 		velocity.y = JUMP_VELOCITY
 
 
@@ -244,13 +267,13 @@ func _physics_process(delta: float) -> void:
 	if frozen:
 		velocity = Vector3.ZERO
 		return
-	var swimming := is_swimming()
+	var swimming := is_swimming() or (diving and afloat())
 	if swimming != _was_swimming:
 		_was_swimming = swimming
 		if swimming and is_inside_tree():
 			PixelFx.play(get_parent(), "splash", Vector3(global_position.x, WorldGen.SEA_LEVEL, global_position.z), 1.6)
 	if swimming:
-		velocity.y = move_toward(velocity.y, 1.5, 12.0 * delta)
+		velocity.y = move_toward(velocity.y, -2.6 if diving else 1.9 if global_position.y < water_level - SWIM_DEPTH - 0.6 else 1.5, 12.0 * delta)
 	elif floating:
 		velocity.y = (water_level - 0.05 - global_position.y) * 6.0
 	elif not is_on_floor():
@@ -303,6 +326,11 @@ func face_point(p: Vector3) -> void:
 	var d := p - global_position
 	if Vector2(d.x, d.z).length() > 0.05:
 		_model.rotation.y = atan2(-d.x, -d.z)
+
+
+## In water too deep to stand in, bobbing at the top included.
+func afloat() -> bool:
+	return global_position.y < water_level - SWIM_DEPTH + 0.4 and not floating and not is_on_floor()
 
 
 func is_swimming() -> bool:

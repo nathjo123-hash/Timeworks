@@ -43,6 +43,9 @@ const SHAPES := {
 	"egg": "egg", "milk": "jug", "wool": "wool", "wool_coat": "chest", "roast_potato": "potato", "carrot_soup": "bowl", "meat_stew": "bowl", "omelette": "omelette", "cheese": "cheese",
 	"corn_bread": "loaf", "pumpkin_pie": "pie", "cake": "cake", "feast": "feast", "raft": "raft", "sail_boat": "sail_boat", "motor_boat": "motor_boat", "motorcar": "motorcar",
 	"moonstone": "crystal", "helium": "canister", "lunar_blade": "sword", "lunar_suit": "chest",
+	"silver_trout": "fish", "river_salmon": "fish", "golden_carp": "fish", "coelacanth": "fish", "grilled_trout": "fish_plate", "salmon_supper": "fish_plate", "pearl": "pearl",
+	"sage": "herb", "firebloom": "bloom", "moonbell": "bell", "glow_cap": "mushroom",
+	"potion_healing": "potion", "potion_swift": "potion", "potion_might": "potion", "potion_stone": "potion", "potion_breath": "potion", "potion_luck": "potion", "potion_sight": "potion",
 	"silicon": "wafer", "processor": "chip", "light_alloy": "plate", "rocket_fuel": "canister",
 }
 

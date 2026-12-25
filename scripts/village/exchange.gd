@@ -11,7 +11,7 @@ signal offer_done(offer: Dictionary)
 const GOODS := {
 	"log": [0.6, 1, "Raw"], "stone": [0.5, 1, "Raw"], "flint": [0.5, 1, "Raw"], "fiber": [0.3, 1, "Raw"], "clay": [0.8, 1, "Raw"], "hide": [1.2, 1, "Raw"],
 	"copper_ore": [1.6, 1, "Raw"], "tin_ore": [1.9, 1, "Raw"], "iron_ore": [3.0, 1, "Raw"], "coal": [2.2, 6, "Raw"], "ember_shard": [7.5, 1, "Raw"], "rune_shard": [9.5, 1, "Raw"],
-	"berries": [0.4, 1, "Food"], "wheat": [0.5, 1, "Food"], "raw_fish": [0.8, 1, "Food"], "cooked_fish": [1.5, 1, "Food"], "cooked_meat": [2.0, 1, "Food"], "flour": [0.9, 1, "Food"], "bread": [2.4, 1, "Food"],
+	"berries": [0.4, 1, "Food"], "wheat": [0.5, 1, "Food"], "raw_fish": [0.8, 1, "Food"], "silver_trout": [4.0, 1, "Food"], "river_salmon": [7.0, 1, "Food"], "golden_carp": [40.0, 1, "Food"], "coelacanth": [150.0, 1, "Food"], "pearl": [22.0, 1, "Raw"], "cooked_fish": [1.5, 1, "Food"], "cooked_meat": [2.0, 1, "Food"], "flour": [0.9, 1, "Food"], "bread": [2.4, 1, "Food"],
 	"carrot": [0.6, 1, "Food"], "potato": [0.6, 1, "Food"], "corn": [0.8, 1, "Food"], "pumpkin": [1.8, 1, "Food"], "egg": [0.9, 1, "Food"], "milk": [1.1, 1, "Food"],
 	"cheese": [2.8, 1, "Food"], "meat_stew": [6.0, 1, "Food"], "pumpkin_pie": [6.5, 1, "Food"], "cake": [8.0, 1, "Food"], "wool": [1.8, 1, "Raw"], "moonstone": [26.0, 9, "Raw"], "helium": [18.0, 9, "Raw"],
 	"charcoal": [1.0, 1, "Made"], "brick": [1.6, 1, "Made"], "copper_bar": [4.4, 1, "Made"], "tin_bar": [5.0, 1, "Made"], "bronze_bar": [5.5, 1, "Made"], "iron_bar": [8.0, 1, "Made"],

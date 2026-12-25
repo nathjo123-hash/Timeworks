@@ -49,8 +49,8 @@ func _process(delta: float) -> bool:
 		return true
 	_t += delta
 	_wait -= delta
-	if _main and _main.conveyors and _main.conveyors.multimesh:
-		_seen_crates = maxi(_seen_crates, _main.conveyors.multimesh.visible_instance_count)
+	if _main and _main.conveyors:
+		_seen_crates = maxi(_seen_crates, _main.conveyors.riding_count())
 	if _t < 1.0 or _wait > 0.0:
 		return false
 	var m = _main
